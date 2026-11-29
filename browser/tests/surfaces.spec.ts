@@ -105,7 +105,9 @@ async function propertyDetail(page: Page): Promise<() => Promise<void>> {
   await picker(page).evaluate((node) => {
     (node as HTMLElement & { termTypes: string[] }).termTypes = ['property'];
   });
-  await picker(page).locator('input[type=search]').fill('related');
+  // The startup query uses the same fixture rows. Open the row only after the new
+  // query has answered, so its response cannot replace the detail being inspected.
+  await search(page, 'related');
   await picker(page)
     .getByRole('button', { name: /related to.*in 1 ontology/ })
     .click();
