@@ -306,28 +306,45 @@ for (const [index, label] of answerTabs.entries()) {
   });
 }
 
+/**
+ * Reach the row states in the order an author does: open a fold on the first tab, show the third
+ * tab and mark its first row, then open that row. Each state is scanned in a test of its own, so
+ * one test's deadline does not have to hold three scans. Every test takes every step up to its
+ * state, so each scan sees the page the combined test saw.
+ */
+async function openRowStates(
+  page: Page,
+  mode: string,
+  width: number,
+  until: 'opened fold' | 'marked row' | 'opened row',
+) {
+  await page.setViewportSize({ width, height: 900 });
+  await stubSearch(page, () => ANSWER);
+  await stubHierarchy(page, () => null);
+  await page.goto(`/?mode=${mode}`);
+  await picker(page).locator('.picker').waitFor();
+  await search(page, 'melanoma');
+  await picker(page).locator('.rowhead').first().click();
+  await expect(picker(page).locator('.child').first()).toHaveClass(/marked/);
+  if (until === 'opened fold') return;
+  await picker(page).locator('.tab').nth(2).click();
+  const rows = picker(page).locator('.row.pick');
+  await rows.first().click();
+  await expect(rows.first()).toHaveClass(/marked/);
+  if (until === 'marked row') return;
+  await rows.first().locator('.opens').press('Enter');
+}
+
 for (const [mode, width] of [
   ['constraint', 1280],
   ['constraints', 375],
 ] as const) {
-  test(`a marked row, an opened row and an opened fold, ${mode} at ${width}px`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 900 });
-    await stubSearch(page, () => ANSWER);
-    await stubHierarchy(page, () => null);
-    await page.goto(`/?mode=${mode}`);
-    await picker(page).locator('.picker').waitFor();
-    await search(page, 'melanoma');
-    await picker(page).locator('.rowhead').first().click();
-    await expect(picker(page).locator('.child').first()).toHaveClass(/marked/);
-    await expectAccessible(page, 'opened fold');
-    await picker(page).locator('.tab').nth(2).click();
-    const rows = picker(page).locator('.row.pick');
-    await rows.first().click();
-    await expect(rows.first()).toHaveClass(/marked/);
-    await expectAccessible(page, 'marked row');
-    await rows.first().locator('.opens').press('Enter');
-    await expectAccessible(page, 'opened row');
-  });
+  for (const state of ['opened fold', 'marked row', 'opened row'] as const) {
+    test(`${state}, ${mode} at ${width}px`, async ({ page }) => {
+      await openRowStates(page, mode, width, state);
+      await expectAccessible(page, state);
+    });
+  }
 }
 
 test('the narrowing panel', async ({ page }) => {
