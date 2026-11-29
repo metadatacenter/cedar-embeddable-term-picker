@@ -109,7 +109,15 @@ test('a source the host pins is searched at its release, not at latest', async (
         }
       : { sources: [], results: { class: results([]) } },
   );
+  // The development host starts an unpinned "disease" search before this test supplies
+  // sources. Finish that request before recording the contract after the pin is supplied.
+  const initialSearch = page.waitForResponse(
+    (response) => response.url().endsWith('/search') && response.request().postDataJSON()?.query === 'disease',
+  );
   await openPicker(page);
+  await initialSearch;
+  await expect(page.locator('cedar-embeddable-term-picker .working')).toHaveClass(/\bidle\b/);
+  recorded.bodies.length = 0;
   await page.locator('cedar-embeddable-term-picker').evaluate(
     (element, sources) => {
       Object.assign(element, { sources });
