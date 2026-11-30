@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { stubSearch, results } from './support';
+import { stubSearch, results, search } from './support';
 
 test('property-only table enforces the maximum and browses parents at the selected ontology version', async ({
   page,
@@ -74,7 +74,9 @@ test('property-only table enforces the maximum and browses parents at the select
   });
   const picker = page.locator('cedar-embeddable-term-picker');
   await expect(picker.getByRole('tab')).toHaveCount(1);
-  await picker.locator('input[type=search]').fill('part');
+  // The startup query uses the same fixture rows. Open the row only after the new
+  // query has answered, so its response cannot replace the detail being inspected.
+  await search(page, 'part');
   await picker.getByRole('button', { name: /part of.*in 1 ontology/ }).click();
   await picker.getByRole('button', { name: 'part of in RO' }).click();
   await expect(picker.getByRole('button', { name: 'related to', exact: true })).toBeVisible();

@@ -165,7 +165,9 @@ test('a property description is read in the language its literal carries', async
   await page.locator('cedar-embeddable-term-picker .picker').waitFor();
   const picker = page.locator('cedar-embeddable-term-picker');
   await picker.evaluate((node) => ((node as HTMLElement & { termTypes: string[] }).termTypes = ['property']));
-  await picker.locator('input[type=search]').fill('part');
+  // The startup query uses the same fixture rows. Open the row only after the new
+  // query has answered, so its response cannot replace the detail being inspected.
+  await search(page, 'part');
   await picker.getByRole('button', { name: /part of.*in 1 ontology/ }).click();
   await picker.getByRole('button', { name: 'part of in RO' }).click();
   const description = picker.locator('cetp-property-detail .description');

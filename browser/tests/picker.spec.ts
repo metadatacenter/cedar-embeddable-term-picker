@@ -109,6 +109,13 @@ test('a source the host pins is searched at its release, not at latest', async (
         }
       : { sources: [], results: { class: results([]) } },
   );
+  // Start below the corpus-wide query minimum, so the demo host cannot search or
+  // paginate before this test supplies its pinned sources. Keep every request recorded.
+  await page.route((url) => url.pathname === '/', async (route) => {
+    const response = await route.fetch();
+    const body = (await response.text()).replace('query="disease"', 'query="d"');
+    await route.fulfill({ response, body });
+  });
   await openPicker(page);
   await page.locator('cedar-embeddable-term-picker').evaluate(
     (element, sources) => {
@@ -1062,7 +1069,11 @@ test('the list fills itself, asks for one type, and keeps the ontologies it lear
   await expect(page.locator('cedar-embeddable-term-picker .tail')).not.toContainText('reading more');
 
   // Asked once past page one. A second request for page two, or one past the short page, shows here.
-  const paged = (recorded.bodies as (SearchBody & { page?: number })[]).filter((body) => (body.offset ?? 0) > 0);
+  // The development host's startup "disease" query can page too when its answer arrives before
+  // the query above replaces it, so only this query's requests count.
+  const paged = (recorded.bodies as (SearchBody & { page?: number })[]).filter(
+    (body) => body.query === 'melanoma' && (body.offset ?? 0) > 0,
+  );
   expect(paged.map((body) => body.offset)).toEqual([25]);
   expect(paged[0].types).toEqual(['class']);
   expect(paged[0].limit).toBe(25);
