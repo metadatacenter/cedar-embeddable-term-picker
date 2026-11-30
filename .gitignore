@@ -61,3 +61,9 @@ Thumbs.db
 /browser/node_modules
 /browser/test-results
 /browser/playwright-report
+
+# Per-invocation structured test evidence
+test-results/
+
+# Structured reports survive browser artifact cleanup
+test-reports/
