@@ -402,7 +402,17 @@ test('a control that shows a value is named by that value, then by what it is fo
   await expect(chip).toHaveAccessibleName('NCIT ontology');
   await chip.click();
   await picker(page).getByRole('checkbox', { name: /^MELO/ }).check();
+  // Narrowing asks again, and its answer closes any row opened before it lands, so the row below
+  // is opened only once the narrowed search has settled.
+  const narrowed = page.waitForResponse(
+    (response) =>
+      response.url().endsWith('/search') &&
+      response.request().method() === 'POST' &&
+      JSON.stringify(response.request().postDataJSON() ?? {}).includes('MELO'),
+  );
   await picker(page).getByRole('button', { name: 'Apply', exact: true }).click();
+  await narrowed;
+  await expect(page.locator('cedar-embeddable-term-picker .working')).toHaveClass(/\bidle\b/);
   await expect(chip.locator('.value')).toHaveText('NCIT, MELO');
   await expect(chip).toHaveAccessibleName('NCIT, MELO ontologies');
   // The title repeats the acronyms for a pointer and is not read a second time.
