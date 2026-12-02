@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { toControlledTermConfig } from './picked-constraint';
+import { PickedConstraint, toControlledTermConfig } from './picked-constraint';
 
 describe('a picked branch', () => {
   it('reaches every level below its root until the author narrows it', () => {
@@ -29,5 +29,173 @@ describe('shared constraint links', () => {
     };
     expect(toControlledTermConfig(hit).links).toEqual(links);
     expect(toControlledTermConfig(hit).version?.id).toBe('hash-v1');
+  });
+});
+
+describe('the constraint each kind of pick becomes', () => {
+  const base = { sourceAcronym: 'DOID', sourceSystem: 'bioportal', sourceIri: 'http://purl.obolibrary.org/obo/doid' };
+
+  it('records a class as the term it names, in the ontology it came from', () => {
+    expect(
+      toControlledTermConfig({
+        ...base,
+        type: 'class',
+        termIri: 'http://purl.obolibrary.org/obo/DOID_1909',
+        termLabel: 'melanoma',
+        sourceName: 'Human Disease Ontology',
+      }),
+    ).toEqual({
+      sourceType: 'ontology-term',
+      termType: 'OntologyClass',
+      sourceId: 'http://purl.obolibrary.org/obo/DOID_1909',
+      sourceName: 'melanoma',
+      ontologyId: 'DOID',
+      ontologyName: 'Human Disease Ontology',
+      sourceSystem: 'bioportal',
+      links: undefined,
+      iri: 'http://purl.obolibrary.org/obo/doid',
+      version: undefined,
+    });
+  });
+
+  it('records a value as a value, and any other term type as a class', () => {
+    const term = { ...base, type: 'class' as const, termIri: 'urn:term', termLabel: 'term' };
+    const typeOf = (termType?: string) => {
+      const config = toControlledTermConfig({ ...term, termType });
+      return config.sourceType === 'ontology-term' ? config.termType : undefined;
+    };
+    expect(typeOf('value')).toBe('Value');
+    expect(typeOf('class')).toBe('OntologyClass');
+    expect(typeOf(undefined)).toBe('OntologyClass');
+  });
+
+  it('records a branch by its root, and names the ontology by its acronym in sourceId', () => {
+    expect(
+      toControlledTermConfig({
+        ...base,
+        type: 'branch',
+        termBaseIri: 'http://purl.obolibrary.org/obo/DOID_4',
+        termBaseLabel: 'disease',
+        sourceName: 'Human Disease Ontology',
+      }),
+    ).toEqual({
+      sourceType: 'ontology-branch',
+      sourceId: 'DOID',
+      ontologyName: 'Human Disease Ontology',
+      branchRootId: 'http://purl.obolibrary.org/obo/DOID_4',
+      branchRootName: 'disease',
+      searchDepth: 0,
+      sourceSystem: 'bioportal',
+      links: undefined,
+      iri: 'http://purl.obolibrary.org/obo/doid',
+      version: undefined,
+    });
+  });
+
+  it('records an ontology by its acronym, and keeps the IRI the source gave as its uri', () => {
+    expect(toControlledTermConfig({ ...base, type: 'ontology', sourceName: 'Human Disease Ontology' })).toEqual({
+      sourceType: 'ontology',
+      uri: 'http://purl.obolibrary.org/obo/doid',
+      sourceId: 'DOID',
+      ontologyId: 'DOID',
+      ontologyName: 'Human Disease Ontology',
+      sourceSystem: 'bioportal',
+      links: undefined,
+      iri: 'http://purl.obolibrary.org/obo/doid',
+      version: undefined,
+    });
+  });
+
+  it("derives an ontology's uri from its BioPortal address when the source gives no IRI", () => {
+    const config = toControlledTermConfig({ type: 'ontology', sourceAcronym: 'NCIT' });
+    expect(config.sourceType === 'ontology' ? config.uri : undefined).toBe(
+      'https://data.bioontology.org/ontologies/NCIT',
+    );
+    expect(config.iri).toBeUndefined();
+  });
+
+  it('records a value set by its IRI, in the collection it belongs to', () => {
+    expect(
+      toControlledTermConfig({
+        ...base,
+        type: 'valueSet',
+        sourceAcronym: 'CEDARVS',
+        termBaseIri: 'urn:vs:sex',
+        termBaseLabel: 'Sex',
+        sourceName: 'CEDAR value sets',
+      }),
+    ).toEqual({
+      sourceType: 'value-set',
+      sourceId: 'urn:vs:sex',
+      sourceName: 'Sex',
+      ontologyId: 'CEDARVS',
+      ontologyName: 'CEDAR value sets',
+      sourceSystem: 'bioportal',
+      links: undefined,
+      iri: 'http://purl.obolibrary.org/obo/doid',
+      version: undefined,
+    });
+  });
+
+  it('records a property with its kind and the ontology it belongs to', () => {
+    expect(
+      toControlledTermConfig({
+        ...base,
+        sourceAcronym: 'RO',
+        type: 'property',
+        termIri: 'http://purl.obolibrary.org/obo/BFO_0000050',
+        termLabel: 'part of',
+        propertyKind: 'object',
+        version: { id: 'ro-hash' },
+      }),
+    ).toEqual({
+      sourceType: 'ontology-property',
+      sourceId: 'http://purl.obolibrary.org/obo/BFO_0000050',
+      sourceName: 'part of',
+      ontologyId: 'RO',
+      ontologyName: 'RO',
+      propertyKind: 'object',
+      sourceSystem: 'bioportal',
+      links: undefined,
+      version: { id: 'ro-hash', effectiveDate: undefined, declaredVersion: undefined },
+    });
+  });
+
+  const unnamed: readonly PickedConstraint[] = [
+    { type: 'class', sourceAcronym: 'OCHV', sourceName: '', termIri: 'urn:term', termLabel: 'term' },
+    { type: 'branch', sourceAcronym: 'OCHV', sourceName: '', termBaseIri: 'urn:root', termBaseLabel: 'root' },
+    { type: 'ontology', sourceAcronym: 'OCHV', sourceName: '' },
+    { type: 'valueSet', sourceAcronym: 'OCHV', sourceName: '', termBaseIri: 'urn:set' },
+    {
+      type: 'property',
+      sourceAcronym: 'OCHV',
+      sourceName: '',
+      termIri: 'urn:property',
+      termLabel: 'property',
+      propertyKind: 'object',
+    },
+  ];
+  it.each(unnamed)('names the ontology of a $type pick by its acronym when the source gives no name', (picked) => {
+    expect(toControlledTermConfig(picked).ontologyName).toBe('OCHV');
+  });
+});
+
+describe('the release a pick records', () => {
+  const pick = { type: 'ontology' as const, sourceAcronym: 'DOID' };
+
+  it('records the content hash and both labels of a pinned release, and nothing else', () => {
+    const config = toControlledTermConfig({
+      ...pick,
+      version: { id: 'e1dc041e', effectiveDate: '2023-11-23', declaredVersion: '0.1.3', superseded: true },
+    });
+    expect(config.version).toEqual({ id: 'e1dc041e', effectiveDate: '2023-11-23', declaredVersion: '0.1.3' });
+  });
+
+  it('records no release for a version without a content hash, which leaves the constraint at latest', () => {
+    const config = toControlledTermConfig({
+      ...pick,
+      version: { effectiveDate: '2023-11-23', declaredVersion: '0.1.3' },
+    });
+    expect(config.version).toBeUndefined();
   });
 });

@@ -288,3 +288,315 @@ it("works out each kind's page from the limit and offset it was served at", asyn
 
   expect(answer.results.class).toMatchObject({ page: 3, pageSize: 25, totalCount: 120 });
 });
+
+/** Records every request and answers each with `answer`, so a test can read what was asked. */
+function recorder(answer: (url: string) => unknown = () => ({ query: 'q', sources: [], results: {} })) {
+  const sent: { url: string; init?: RequestInit }[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init?: RequestInit) => {
+      sent.push({ url, init });
+      return new Response(JSON.stringify(answer(url)), { status: 200 });
+    }),
+  );
+  return sent;
+}
+
+it('hangs its routes off the base a host names, with or without its trailing slash', async () => {
+  const sent = recorder((url) =>
+    url.endsWith('integrated-search') ? { totalCount: 0, collection: [] } : { query: 'q', sources: [], results: {} },
+  );
+  const client = new TerminologyClient();
+  await client.search({ query: 'q', types: ['class'] });
+  client.setBaseUrl('https://terms.example/api');
+  await client.search({ query: 'q', types: ['class'] });
+  client.setBaseUrl('https://terms.example/api/');
+  await client.searchWithin({ query: 'q' }, { constraints: [], actions: [] });
+  client.setBaseUrl(null);
+  await client.search({ query: 'q', types: ['class'] });
+  expect(sent.map((request) => request.url)).toEqual([
+    '/search',
+    'https://terms.example/api/search',
+    'https://terms.example/api/bioportal/integrated-search',
+    '/search',
+  ]);
+  expect(sent[0].init).toMatchObject({ method: 'POST', headers: { 'Content-Type': 'application/json' } });
+});
+
+it('searches every kind but properties when it is not told which, and asks nothing for no kinds', async () => {
+  const sent = recorder();
+  const client = new TerminologyClient();
+  await client.search({ query: 'q' });
+  expect(sent.map((request) => request.url)).toEqual(['/search']);
+  expect(JSON.parse(String(sent[0].init?.body))).not.toHaveProperty('types');
+  expect(await client.search({ query: 'q', types: [] })).toEqual({ query: 'q', sources: [], results: {} });
+  expect(sent).toHaveLength(1);
+});
+
+it('sends the search options it is given, and the page size it asks for', async () => {
+  const sent = recorder();
+  await new TerminologyClient().search({
+    query: 'melanoma',
+    types: ['ontology'],
+    includeVersions: true,
+    ontologyOrder: 'matches',
+    page: 1,
+  });
+  expect(JSON.parse(String(sent[0].init?.body))).toEqual({
+    query: 'melanoma',
+    types: ['ontology'],
+    includeVersions: true,
+    ontologyOrder: 'matches',
+    limit: 20,
+  });
+});
+
+it('asks for the first page within a field at offset zero, twenty terms unless told otherwise', async () => {
+  const sent = recorder(() => ({ totalCount: 0, collection: [] }));
+  const answer = await new TerminologyClient().searchWithin({ query: 'q' }, { constraints: [], actions: [] });
+  expect(JSON.parse(String(sent[0].init?.body))).toMatchObject({ limit: 20, offset: 0 });
+  expect(answer.results.class).toMatchObject({ page: 1, pageSize: 20 });
+});
+
+it('refuses a field search answer that is not one', async () => {
+  recorder(() => ({ collection: [] }));
+  const failure = await new TerminologyClient()
+    .searchWithin({ query: 'q' }, { constraints: [], actions: [] })
+    .catch((error: unknown) => error);
+  expect(messageOf(failure, phrase('errors.searchFailed'))).toEqual(phrase('errors.invalidResponse'));
+});
+
+it("states a property search's sources by acronym and the release each pins", async () => {
+  const sent = recorder(() => ({ totalCount: 0, items: [] }));
+  const answer = await new TerminologyClient().search({
+    query: 'part',
+    types: ['property'],
+    sources: [
+      { sourceAcronym: 'RO', version: { id: 'pin' } },
+      { sourceAcronym: 'BFO', version: 'latest' },
+    ],
+  });
+  expect(sent.map((request) => request.url)).toEqual(['/properties/search']);
+  expect(JSON.parse(String(sent[0].init?.body))).toEqual({
+    query: 'part',
+    limit: 20,
+    sources: [{ sourceAcronym: 'RO', versionId: 'pin' }, { sourceAcronym: 'BFO' }],
+  });
+  expect(answer.results.property).toMatchObject({ page: 1, pageSize: 20, totalCount: 0, countCapped: false });
+});
+
+it("reads a property search's page from the window it asked for when the server states none", async () => {
+  recorder(() => ({ totalCount: 80, items: [] }));
+  const answer = await new TerminologyClient().search({ query: 'part', types: ['property'], page: 3, pageSize: 10 });
+  expect(answer.results.property).toMatchObject({ page: 3, pageSize: 10 });
+});
+
+it('reads each property a search found as a hit of the release it was found in', async () => {
+  recorder(() => ({
+    totalCount: 1,
+    items: [
+      {
+        sourceAcronym: 'RO',
+        versionId: 'pin',
+        property: { iri: 'urn:part', label: 'part of', kind: 'annotation', obsolete: true, hasChildren: false },
+      },
+    ],
+  }));
+  const answer = await new TerminologyClient().search({ query: 'part', types: ['property'] });
+  expect(answer.results.property?.collection).toEqual([
+    {
+      type: 'property',
+      sourceSystem: 'bioportal',
+      sourceAcronym: 'RO',
+      versionId: 'pin',
+      termIri: 'urn:part',
+      termLabel: 'part of',
+      propertyKind: 'annotation',
+      obsolete: true,
+      hasChildren: false,
+    },
+  ]);
+});
+
+it('fails a combined search when the property search fails after it was cancelled', async () => {
+  const controller = new AbortController();
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      if (url.endsWith('/properties/search')) {
+        controller.abort();
+        return new Response(JSON.stringify({ message: 'gone' }), { status: 500 });
+      }
+      return new Response(JSON.stringify({ query: 'q', sources: [], results: {} }), { status: 200 });
+    }),
+  );
+  await expect(
+    new TerminologyClient().search({ query: 'q', types: ['class', 'property'] }, controller.signal),
+  ).rejects.toThrow('gone');
+});
+
+it('reads property trees and releases from the property routes', async () => {
+  const sent = recorder((url) => (url.includes('/versions') ? [] : { children: [] }));
+  const client = new TerminologyClient();
+  client.setBaseUrl('https://terms.example/');
+  await client.propertyHierarchy(
+    {
+      type: 'property',
+      sourceSystem: 'bioportal',
+      sourceAcronym: 'RO',
+      versionId: 'pin',
+      termIri: 'urn:part',
+      termLabel: 'part of',
+      propertyKind: 'object',
+      obsolete: false,
+      hasChildren: true,
+    },
+    undefined,
+    50,
+  );
+  await client.propertyVersions('RO');
+  expect(sent.map((request) => request.url)).toEqual([
+    'https://terms.example/properties/hierarchy?source_acronym=RO&version_id=pin&property_iri=urn%3Apart&kind=object&offset=50',
+    'https://terms.example/properties/versions?source_acronym=RO',
+  ]);
+});
+
+it('asks for a term tree by source and IRI, adding a release, an offset and a kind only when given', async () => {
+  const sent = recorder((url) => ({
+    sourceAcronym: 'DOID',
+    termIri: url.includes('DOID_4') ? 'urn:DOID_4' : 'other',
+    termLabel: 'disease',
+    childCount: 0,
+  }));
+  const client = new TerminologyClient();
+  expect(await client.hierarchy('DOID', 'urn:DOID_4')).toMatchObject({ kind: 'found' });
+  await client.hierarchy('DOID', 'urn:DOID_4', 'pin', undefined, 50, 'valueSet');
+  await client.hierarchy('DOID', 'urn:DOID_4', '', undefined, 0);
+  expect(sent.map((request) => request.url)).toEqual([
+    '/search/hierarchy?source_acronym=DOID&term_iri=urn%3ADOID_4',
+    '/search/hierarchy?source_acronym=DOID&term_iri=urn%3ADOID_4&version_id=pin&offset=50&type=valueSet',
+    '/search/hierarchy?source_acronym=DOID&term_iri=urn%3ADOID_4',
+  ]);
+});
+
+it('refuses a term tree that is about another term', async () => {
+  recorder(() => ({ sourceAcronym: 'DOID', termIri: 'urn:other', termLabel: 'other', childCount: 0 }));
+  expect(await new TerminologyClient().hierarchy('DOID', 'urn:DOID_4')).toEqual({
+    kind: 'failed',
+    reason: phrase('errors.invalidResponse'),
+  });
+});
+
+it("says a term is not held in the store's own words, and in the picker's where the store gives none", async () => {
+  const answers = [{ message: 'Not in release 2020-01-01' }, { message: '' }, 'not an object'];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response(JSON.stringify(answers.shift()), { status: 404 })),
+  );
+  const client = new TerminologyClient();
+  expect(await client.hierarchy('ICO', 'urn:t')).toEqual({ kind: 'absent', reason: 'Not in release 2020-01-01' });
+  const fallback = { kind: 'absent', reason: phrase('errors.termNotHeld', { iri: 'urn:t', acronym: 'ICO' }) };
+  expect(await client.hierarchy('ICO', 'urn:t')).toEqual(fallback);
+  expect(await client.hierarchy('ICO', 'urn:t')).toEqual(fallback);
+});
+
+it('asks the class part of a combined search for the other kinds, and a property-only search names no sources', async () => {
+  const sent = recorder((url) =>
+    url.endsWith('/properties/search')
+      ? { totalCount: 0, items: [] }
+      : { query: 'q', sources: [{ sourceSystem: 'bioportal', sourceAcronym: 'DOID' }], results: {} },
+  );
+  const client = new TerminologyClient();
+  const combined = await client.search({ query: 'part', types: ['class', 'branch', 'property'], lang: 'hu' });
+  const classPart = sent.find((request) => request.url === '/search');
+  expect(JSON.parse(String(classPart?.init?.body))).toMatchObject({
+    query: 'part',
+    types: ['class', 'branch'],
+    lang: 'hu',
+  });
+  expect(combined.sources).toEqual([{ sourceSystem: 'bioportal', sourceAcronym: 'DOID' }]);
+  const alone = await client.search({ query: 'part', types: ['property'] });
+  expect(alone.sources).toEqual([]);
+  expect(sent.filter((request) => request.url === '/properties/search')[0].init).toMatchObject({
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+  });
+});
+
+it('replaces only the final search segment of a base that has the word in it', async () => {
+  const sent = recorder((url) => (url.endsWith('integrated-search') ? { totalCount: 0, collection: [] } : []));
+  const client = new TerminologyClient();
+  client.setBaseUrl('https://research.example/search');
+  await client.searchWithin({ query: 'q' }, { constraints: [], actions: [] });
+  await client.propertyVersions('RO');
+  expect(sent.map((request) => request.url)).toEqual([
+    'https://research.example/search/bioportal/integrated-search',
+    'https://research.example/search/properties/versions?source_acronym=RO',
+  ]);
+  expect(sent[0].init).toMatchObject({ method: 'POST', headers: { 'Content-Type': 'application/json' } });
+});
+
+it("reports a refused field search in the server's words, or by its status", async () => {
+  const answers = [
+    new Response(JSON.stringify({ message: 'Too many constraints' }), { status: 400 }),
+    new Response('', { status: 502 }),
+  ];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => answers.shift()),
+  );
+  const client = new TerminologyClient();
+  const failure = await client.searchWithin({ query: 'q' }, { constraints: [], actions: [] }).catch((e: unknown) => e);
+  expect(messageOf(failure, phrase('errors.searchFailed'))).toBe('Too many constraints');
+  const unexplained = await client
+    .searchWithin({ query: 'q' }, { constraints: [], actions: [] })
+    .catch((e: unknown) => e);
+  expect(messageOf(unexplained, phrase('errors.searchFailed'))).toEqual(
+    phrase('errors.serverAnswered', { status: 502 }),
+  );
+});
+
+it("passes the caller's cancellation to every tree and release request", async () => {
+  const sent = recorder((url) =>
+    url.includes('/search/hierarchy') ? { sourceAcronym: 'DOID', termIri: 'urn:t', termLabel: 't', childCount: 0 } : [],
+  );
+  const client = new TerminologyClient();
+  const { signal } = new AbortController();
+  await client.hierarchy('DOID', 'urn:t', undefined, signal);
+  await client.propertyVersions('RO', signal);
+  await client.propertyHierarchy(
+    {
+      type: 'property',
+      sourceSystem: 'bioportal',
+      sourceAcronym: 'RO',
+      versionId: 'pin',
+      termIri: 'urn:part',
+      termLabel: 'part of',
+      propertyKind: 'object',
+      obsolete: false,
+      hasChildren: true,
+    },
+    signal,
+  );
+  expect(sent.map((request) => request.init?.signal)).toEqual([signal, signal, signal]);
+});
+
+it('fails a tree read the server refused for any reason but absence, and keeps an unreadable 404 an absence', async () => {
+  const answers = [
+    new Response(JSON.stringify({ message: 42 }), { status: 503 }),
+    new Response('<html>Not found</html>', { status: 404 }),
+  ];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => answers.shift()),
+  );
+  const client = new TerminologyClient();
+  expect(await client.hierarchy('DOID', 'urn:t')).toEqual({
+    kind: 'failed',
+    reason: phrase('errors.serverAnswered', { status: 503 }),
+  });
+  expect(await client.hierarchy('DOID', 'urn:t')).toEqual({
+    kind: 'absent',
+    reason: phrase('errors.termNotHeld', { iri: 'urn:t', acronym: 'DOID' }),
+  });
+});
