@@ -111,8 +111,9 @@ it('asks for a page by limit and offset, never by page number', async () => {
   expect(bodies[0]).toMatchObject({ limit: 25 });
   expect(bodies[0]).not.toHaveProperty('offset');
   expect(bodies[1]).toMatchObject({ limit: 25, offset: 50 });
-  expect(bodies[2]).toMatchObject({ offset: 20 });
-  expect(bodies[2]).not.toHaveProperty('limit');
+  // A page of no stated size is counted in the picker's own page size, and says so: the server's
+  // default is larger, and an offset of twenty into pages of a hundred would repeat most of page one.
+  expect(bodies[2]).toMatchObject({ limit: 20, offset: 20 });
   for (const body of bodies) {
     expect(body).not.toHaveProperty('page');
     expect(body).not.toHaveProperty('pageSize');
