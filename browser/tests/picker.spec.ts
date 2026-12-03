@@ -2356,3 +2356,48 @@ test('phone source rows expose full names, providers, descendant counts and vers
     expect(Math.abs(history.y + history.height / 2 - version.y - version.height / 2)).toBeLessThanOrEqual(1);
   }
 });
+
+for (const width of [1440, 375]) {
+  test(`tab details restore their own selection without narrowing the search at ${width}px`, async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width, height: 1000 });
+    await stubSearch(page, () => MELANOMA);
+    await stubHierarchy(page, () => null);
+    await openPicker(page);
+    const picker = page.locator('cedar-embeddable-term-picker');
+    await picker.evaluate((element) => Object.assign(element, { selectionMode: 'constraints' }));
+    await search(page, 'melanoma');
+    const input = picker.locator('.search input');
+    const before = await input.boundingBox();
+    await expect(picker.locator('.selection-heading')).toHaveCount(0);
+    await picker.locator('.rowhead').first().click();
+    const details = picker.locator('.chosen');
+    await expect(details).toContainText('Melanoma');
+    const selected = await details.innerText();
+    const after = await input.boundingBox();
+    expect(after!.width).toBeCloseTo(before!.width, 0);
+    if (width === 1440) {
+      const filter = await picker.locator('.bar > .narrowing').boundingBox();
+      expect(filter!.y - (after!.y + after!.height)).toBeGreaterThanOrEqual(8);
+    }
+    await page.screenshot({ path: testInfo.outputPath('terms-selected.png') });
+    for (const name of ['Branches', 'Ontologies', 'Value sets', 'Properties']) {
+      await picker.getByRole('tab', { name: new RegExp(`^${name}`, 'i') }).click();
+      await expect(picker.locator('.selection-heading')).toHaveCount(0);
+      await expect(details).not.toContainText('Melanoma');
+      expect((await input.boundingBox())!.width).toBeCloseTo(before!.width, 0);
+      await page.screenshot({ path: testInfo.outputPath(`unselected-${name.replaceAll(' ', '-')}.png`) });
+    }
+    await page.screenshot({ path: testInfo.outputPath('other-tab-no-selection.png') });
+    await picker.getByRole('tab', { name: /^Terms/ }).click();
+    await expect(details).toHaveText(selected, { useInnerText: true });
+    await page.screenshot({ path: testInfo.outputPath('terms-restored.png') });
+    await picker.getByRole('tab', { name: /^Ontologies/ }).click();
+    await picker.locator('.row.pick', { hasText: 'MELO' }).click();
+    await expect(details).toContainText('Ontology details');
+    await expect(details).toContainText('Melanoma Ontology');
+    await picker.getByRole('tab', { name: /^Terms/ }).click();
+    await expect(details).toHaveText(selected, { useInnerText: true });
+  });
+}

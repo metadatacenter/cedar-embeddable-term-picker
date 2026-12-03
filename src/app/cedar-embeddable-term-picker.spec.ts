@@ -137,6 +137,53 @@ describe('CedarEmbeddableTermPicker', () => {
     await new Promise((resolve) => setTimeout(resolve, 400));
   }
 
+  it('keeps details with their tab and clears every tab when a new answer arrives', async () => {
+    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    fixture.componentRef.setInput('query', 'melanoma');
+    await fixture.whenStable();
+    await settle();
+    await fixture.whenStable();
+    const picker = fixture.componentInstance;
+    const term = client.response.results.class!.collection[0];
+    picker['toggle']('Melanoma', [term]);
+    await fixture.whenStable();
+    expect(shadow(fixture).querySelector('.chosen')?.textContent).toContain('Melanoma');
+
+    for (const tab of ['branch', 'ontology', 'valueSet', 'property'] as const) {
+      picker['showTab'](tab);
+      await fixture.whenStable();
+      expect(shadow(fixture).querySelector('.selection-heading')).toBeNull();
+      expect(picker['picked']()).toBeNull();
+    }
+    picker['showTab']('class');
+    await fixture.whenStable();
+    expect(picker['picked']()).toBe(term);
+    expect(shadow(fixture).querySelector('.chosen')?.textContent).toContain('Melanoma');
+
+    picker['showTab']('ontology');
+    picker['mark']({
+      type: 'ontology',
+      sourceSystem: 'bioportal',
+      sourceAcronym: 'DOID',
+      termCount: 31,
+    });
+    await fixture.whenStable();
+    expect(shadow(fixture).querySelector('.selection-heading')?.textContent).toContain('Ontology');
+    picker['showTab']('class');
+    expect(picker['picked']()).toBe(term);
+    picker['showTab']('ontology');
+    expect(picker['picked']()?.type).toBe('ontology');
+
+    fixture.componentRef.setInput('query', 'another');
+    await fixture.whenStable();
+    await settle();
+    await fixture.whenStable();
+    picker['showTab']('class');
+    expect(picker['picked']()).toBeNull();
+    picker['showTab']('ontology');
+    expect(picker['picked']()).toBeNull();
+  });
+
   it('offers only terms and searches the fixed source when collecting a default', async () => {
     const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
     fixture.componentRef.setInput('selectionMode', 'term');

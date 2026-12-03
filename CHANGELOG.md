@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0] - 2026-12-03
+
+Aligns with `cedar-model-typescript-library@1.0.31`.
+
+### Changed
+
+- Bundles `cedar-model-typescript-library@1.0.31`, which reads, completes and writes artifacts as the Java libraries do in more cases.
+- States the page size on every search request.
+
+### Fixed
+
+- Keeps a term's details with the tab selected for it.
+
 ## [0.1.6] - 2026-11-30
 
 Aligns with `cedar-model-typescript-library@1.0.30`.

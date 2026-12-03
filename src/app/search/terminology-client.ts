@@ -172,7 +172,7 @@ export class TerminologyClient {
       }),
     });
     // The server states the window it answered; the picker counts pages, so the window becomes one.
-    const pageSize = Math.max(1, result.request?.limit ?? paging.limit ?? SEARCH_DEFAULT_LIMIT);
+    const pageSize = Math.max(1, result.request?.limit ?? paging.limit);
     const offset = result.currentOffset ?? paging.offset ?? 0;
     return {
       query: query.query,
@@ -294,7 +294,12 @@ function refusalMessage(body: unknown): string | null {
   return typeof message === 'string' && message.length > 0 ? message : null;
 }
 
-/** The page size the server gives a search that names none. */
+/**
+ * The page size the picker asks for when a query names none.
+ *
+ * Stated on every request rather than left to the server, whose own default is larger. An offset is
+ * counted in pages of this size, so a page fetched at the server's size would overlap the next one.
+ */
 const SEARCH_DEFAULT_LIMIT = 20;
 
 /**
@@ -302,11 +307,8 @@ const SEARCH_DEFAULT_LIMIT = 20;
  * past the first page. The picker counts pages; the server takes offsets, and refuses a request that
  * sends both.
  */
-function pagingOf(query: SearchQuery, defaultLimit: number): { limit?: number; offset?: number } {
-  const limit = query.pageSize;
+function pagingOf(query: SearchQuery, defaultLimit: number): { limit: number; offset?: number } {
+  const limit = query.pageSize ?? defaultLimit;
   const page = query.page ?? 1;
-  return {
-    ...(limit !== undefined ? { limit } : {}),
-    ...(page > 1 ? { offset: (page - 1) * (limit ?? defaultLimit) } : {}),
-  };
+  return { limit, ...(page > 1 ? { offset: (page - 1) * limit } : {}) };
 }

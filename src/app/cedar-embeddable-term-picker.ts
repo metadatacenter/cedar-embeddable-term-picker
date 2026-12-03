@@ -498,7 +498,13 @@ export class CedarEmbeddableTermPicker {
    * term without closing the panel it was found in. Two signals rather than one, because the panel
    * belongs to a row and the choice belongs to whatever was last pointed at.
    */
-  protected readonly picked = signal<Hit | null>(null);
+  private readonly picksByTab = signal<Readonly<Partial<Record<SearchKind, Hit | null>>>>({});
+  protected readonly picked = computed(() => this.picksByTab()[this.activeTab()] ?? null);
+
+  /** A pick belongs to the tab where it was made, including terms reached inside a branch tree. */
+  protected setPick(hit: Hit | null): void {
+    this.picksByTab.update((picks) => ({ ...picks, [this.activeTab()]: hit }));
+  }
 
   /**
    * Which page each tab is showing.
@@ -766,7 +772,7 @@ export class CedarEmbeddableTermPicker {
     this.openNodes.set(new Set());
     this.historyFor.set(null);
     this.selectionProblem.set(null);
-    this.picked.set(null);
+    this.picksByTab.set({});
     this.marked.set(null);
     this.expanded.set(null);
     this.pages.set({});
@@ -1859,7 +1865,7 @@ export class CedarEmbeddableTermPicker {
     const opening = this.expanded() !== label;
     this.expanded.update((open) => (open === label ? null : label));
     if (opening && hits.length > 0 && !hits.some((hit) => this.isSelected(hit))) {
-      this.picked.set(hits[0]);
+      this.setPick(hits[0]);
     }
   }
 
@@ -2152,11 +2158,11 @@ export class CedarEmbeddableTermPicker {
     if (this.isMarked(hit)) {
       // Closes the panel and leaves the row selected: the bar goes on naming it, and so does the row.
       this.marked.set(null);
-      this.picked.set(hit);
+      this.setPick(hit);
       return;
     }
     this.marked.set(hit);
-    this.picked.set(hit);
+    this.setPick(hit);
     if (hit.type === 'class' || hit.type === 'branch') {
       void this.readHierarchy(hit);
     } else if (hit.type === 'valueSet') {
@@ -2455,10 +2461,10 @@ export class CedarEmbeddableTermPicker {
     if (found === undefined) {
       // The release does not hold the term, or the read failed. Either way the row's own term is
       // the one every release of it has, so the panel falls back to where the author started.
-      if (this.hierarchyOutcomeOf(picked)?.kind === 'absent') this.picked.set(marked);
+      if (this.hierarchyOutcomeOf(picked)?.kind === 'absent') this.setPick(marked);
       return;
     }
-    this.picked.set({ ...picked, termLabel: found.termLabel });
+    this.setPick({ ...picked, termLabel: found.termLabel });
   }
 
   /**
@@ -2506,7 +2512,7 @@ export class CedarEmbeddableTermPicker {
    */
   protected pickNode(hit: Hit, row: TreeRow): void {
     const picked = this.nodeAsHit(hit, row);
-    this.picked.set(picked);
+    this.setPick(picked);
     // The re-rooted tree is this term's own, which may not have been read yet: the parent said
     // whether it has children, not what they are.
     void this.readHierarchy(picked);
