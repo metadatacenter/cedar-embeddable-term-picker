@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.1] - 2026-12-04
+
+Aligns with `cedar-model-typescript-library@1.0.32`.
+
+- Adopt the model library's instance completion and serialization corrections.
+- Update the build tooling to cross-spawn 7.1.2 to address Windows command and argument injection advisories.
+
 ## [1.0.0] - 2026-12-03
 
 Aligns with `cedar-model-typescript-library@1.0.31`.
