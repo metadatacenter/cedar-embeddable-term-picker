@@ -5,11 +5,14 @@
  * measured and, in CI, the builds the browser check loaded — staging a freshly built
  * copy instead would publish bytes nothing had exercised.
  */
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { TARGET, assertSourceBundles, expectedFiles } from './npm-package.mjs';
 
 const { standalone, hostFonts } = assertSourceBundles();
+// Emptied first. A file an earlier build staged and this one no longer ships would otherwise stay,
+// and the package check that follows would refuse every staging until someone deleted it by hand.
+rmSync(TARGET, { recursive: true, force: true });
 mkdirSync(TARGET, { recursive: true });
 for (const [name, bytes] of Object.entries(expectedFiles())) {
   const file = join(TARGET, name);
