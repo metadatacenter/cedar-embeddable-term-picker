@@ -799,6 +799,23 @@ describe('CedarEmbeddableTermPicker', () => {
     expect(cancelled).toBe(1);
   });
 
+  it('closes the narrowing panel when a fixed scope replaces its chip', async () => {
+    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    fixture.componentRef.setInput('query', 'melanoma');
+    await fixture.whenStable();
+    await settle();
+    const picker = fixture.componentInstance;
+    await picker['openNarrowing']();
+    await fixture.whenStable();
+    expect(picker['choosingNarrowing']()).toBe(true);
+    const unlistening = vi.spyOn(document, 'removeEventListener');
+    fixture.componentRef.setInput('sources', [{ sourceAcronym: 'NCIT' }]);
+    await fixture.whenStable();
+    expect(picker['choosingNarrowing']()).toBe(false);
+    expect(unlistening.mock.calls.some(([type]) => type === 'scroll')).toBe(true);
+    unlistening.mockRestore();
+  });
+
   it('leaves Escape to an input method that is composing, and to a control that handled it', async () => {
     const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
     await fixture.whenStable();

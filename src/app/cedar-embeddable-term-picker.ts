@@ -725,6 +725,12 @@ export class CedarEmbeddableTermPicker {
       this.state.dispose();
       for (const request of this.nodeInFlight.values()) request.abort();
     });
+    // The panel belongs to the narrowing chip, which a field's constraints or the host's sources
+    // replace with a fixed scope. The panel closes with the chip, so neither its state nor its
+    // scroll listener outlives it.
+    effect(() => {
+      if (this.fieldScope() || this.effectiveSources().length) untracked(() => this.closeNarrowing(false));
+    });
     effect(() => {
       const sources = this.response()?.sources ?? [];
       this.observedHashes.update((previous) => {
