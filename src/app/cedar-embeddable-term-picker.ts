@@ -155,6 +155,15 @@ export interface BranchGroup {
   readonly hits: readonly BranchHit[];
 }
 
+/** What the picker chooses: one constraint, a table of them, or one term for a default value. */
+type SelectionMode = 'constraint' | 'constraints' | 'term';
+const SELECTION_MODES: readonly SelectionMode[] = ['constraint', 'constraints', 'term'];
+
+/** A mode as the input reads it, with anything that is not one of the three read as the default. */
+function selectionModeOf(value: unknown): SelectionMode {
+  return SELECTION_MODES.find((mode) => mode === value) ?? 'constraints';
+}
+
 /** A release as a constraint records it: the hash, with the two labels where they are known. */
 function labelled(id: string, known: VersionInfo | undefined): VersionInfo {
   return {
@@ -243,8 +252,13 @@ export class CedarEmbeddableTermPicker {
    */
   readonly language = input<CetpLanguage, unknown>(DEFAULT_LANGUAGE, { transform: languageOf });
 
-  /** A default is one term; constraint authoring also offers branches and vocabularies. */
-  readonly selectionMode = input<'constraint' | 'constraints' | 'term'>('constraints');
+  /**
+   * A default is one term; constraint authoring also offers branches and vocabularies.
+   *
+   * A value other than the three modes, including a removed attribute, is the default: the picker
+   * otherwise fell between modes, offering every kind and emitting single picks with no table.
+   */
+  readonly selectionMode = input<SelectionMode, unknown>('constraints', { transform: selectionModeOf });
   /**
    * Any subset of the five selectable kinds. When it is omitted, the mode decides: `constraints`
    * enables all five, `constraint` every kind but `property`, and `term` `class` alone.
@@ -259,8 +273,11 @@ export class CedarEmbeddableTermPicker {
     const problem = this.selectionProblem();
     return problem === null ? null : this.localizer.say(problem);
   });
+  // Term mode chooses one default, so it never authors a table, whatever else the host sets.
   protected readonly tableMode = computed(
-    () => this.termTypes() !== undefined || this.maximumTerms() !== undefined || this.selectionMode() === 'constraints',
+    () =>
+      this.selectionMode() === 'constraints' ||
+      (this.selectionMode() !== 'term' && (this.termTypes() !== undefined || this.maximumTerms() !== undefined)),
   );
   protected readonly configurationError = computed<Message | null>(() => {
     if (serverBase(this.terminologyBaseUrl()) === undefined) return phrase('errors.terminologyBaseUrl');
@@ -303,6 +320,9 @@ export class CedarEmbeddableTermPicker {
   readonly validationReport = computed(() => validateConstraints(this.draft(), this.maximumTerms(), this.tabs()));
   readonly state = new PickerCoordinator();
   protected readonly draftError = computed(() => {
+    // A misconfigured host is the one problem worth stating: a draft judged against a limit the host
+    // got wrong would only repeat it.
+    if (this.configurationError() !== null) return null;
     const issue = this.validationReport()[0];
     if (!issue) return null;
     if (issue.code === 'maximum')
@@ -316,6 +336,17 @@ export class CedarEmbeddableTermPicker {
       { number: issue.row },
     );
   });
+  /**
+   * Changes the draft as the author edits it, and says so.
+   *
+   * Only an edit emits `constraintsChanged`. The draft the picker starts with, and one a host sets
+   * by replacing `constraintSet`, are the host's own, and announcing them told a host tracking
+   * unsaved changes that the author had made one.
+   */
+  private editDraft(change: (draft: ControlledTermSet) => ControlledTermSet): void {
+    this.draft.update(change);
+    this.constraintsChanged.emit();
+  }
   protected readonly editing = signal<number | null>(null);
   protected readonly actionMode = signal<'delete' | 'move' | null>(null);
   protected readonly actionPosition = signal(0);
@@ -345,7 +376,7 @@ export class CedarEmbeddableTermPicker {
    * signature says so and the merge cannot reach another variant.
    */
   protected updateBranchDepth(index: number, searchDepth: number): void {
-    this.draft.update((d) => ({
+    this.editDraft((d) => ({
       ...d,
       constraints: d.constraints.map((c, i) =>
         i === index && c?.sourceType === 'ontology-branch' ? { ...c, searchDepth } : c,
@@ -355,7 +386,7 @@ export class CedarEmbeddableTermPicker {
 
   protected removeConstraint(index: number): void {
     this.selectionProblem.set(null);
-    this.draft.update((d) => ({ ...d, constraints: d.constraints.filter((_, i) => i !== index) }));
+    this.editDraft((d) => ({ ...d, constraints: d.constraints.filter((_, i) => i !== index) }));
     this.editing.set(null);
     this.actionMode.set(null);
     this.actionConstraint.set(0);
@@ -372,7 +403,7 @@ export class CedarEmbeddableTermPicker {
   protected moveConstraint(index: number, offset: number): void {
     const target = this.adjacentConstraint(index, offset);
     if (target < 0) return;
-    this.draft.update((d) => {
+    this.editDraft((d) => {
       const constraints = [...d.constraints];
       [constraints[index], constraints[target]] = [constraints[target], constraints[index]];
       return { ...d, constraints };
@@ -383,11 +414,11 @@ export class CedarEmbeddableTermPicker {
 
   protected updateAction(index: number, changes: Partial<ControlledTermAction>): void {
     if (changes.to !== undefined && (!Number.isInteger(changes.to) || changes.to < 0)) return;
-    this.draft.update((d) => ({ ...d, actions: d.actions.map((a, i) => (i === index ? { ...a, ...changes } : a)) }));
+    this.editDraft((d) => ({ ...d, actions: d.actions.map((a, i) => (i === index ? { ...a, ...changes } : a)) }));
   }
 
   protected removeAction(index: number): void {
-    this.draft.update((d) => ({ ...d, actions: d.actions.filter((_, i) => i !== index) }));
+    this.editDraft((d) => ({ ...d, actions: d.actions.filter((_, i) => i !== index) }));
   }
 
   protected applyConstraints(): void {
@@ -821,10 +852,6 @@ export class CedarEmbeddableTermPicker {
         }
         return next;
       });
-    });
-    effect(() => {
-      this.draft();
-      this.constraintsChanged.emit();
     });
     // A new question cancels whatever the last one still has in the air, and nothing more. What
     // the last one answered stays on screen until this one is answered (`settle`): emptying the
@@ -3010,7 +3037,7 @@ export class CedarEmbeddableTermPicker {
         this.error.set(phrase('errors.actionNeedsSource'));
         return;
       }
-      this.draft.update((d) => ({
+      this.editDraft((d) => ({
         ...d,
         actions: [
           ...d.actions,
@@ -3047,7 +3074,7 @@ export class CedarEmbeddableTermPicker {
       this.selectionProblem.set(phrase('errors.alreadyInTable'));
       return;
     }
-    this.draft.update((d) => ({
+    this.editDraft((d) => ({
       ...d,
       constraints:
         index === null ? [...d.constraints, config] : d.constraints.map((c, i) => (i === index ? config : c)),

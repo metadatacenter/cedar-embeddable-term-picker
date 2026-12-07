@@ -117,6 +117,14 @@ Set properties after `customElements.whenDefined()`, with the service and
 selection settings before the query. Arrays, objects, and numbers must be
 JavaScript properties, rather than HTML attributes.
 
+Keep the element in the document while it is in use. Angular Elements destroys
+the picker ten milliseconds after its element leaves the document. Attached
+again, the element starts a new picker with default settings and an empty
+draft, and neither the properties set earlier nor the element's attributes
+reach it, so the host sets them again. A move that detaches and reattaches the
+element in one task, such as `appendChild` to another parent, keeps the picker
+as it was.
+
 The picker uses the CEDAR terminology server's version-aware search API, not
 BioPortal directly. An older deployment providing only metadata-entry
 autocomplete is insufficient. Without `terminologyBaseUrl`, requests go to
@@ -174,6 +182,11 @@ set. The host owns its original set until that result is applied.
 | `constraintsSelected` | **Done** returns `{ constraints, actions }`.                      |
 | `cancelled`           | The host can close the picker without applying the draft.         |
 
+The picker dispatches each event on its element. No event bubbles or crosses a
+shadow root, so listen on the element rather than on an ancestor.
+`constraintsChanged` follows the author's edits only: the draft a host sets
+through `constraintSet` raises none.
+
 Preserve both constraints and actions, including identifiers, source information,
 and pinned versions. Existing exclusions and result-position actions are retained;
 their authoring controls and constraint reordering are not available in this
@@ -187,8 +200,9 @@ as one entry.
 
 For an individual default term, use a fresh picker with `selectionMode = 'term'`,
 supply the field's set through `fieldConstraints`, and listen for `selected`.
-Leave `termTypes` and `maximumTerms` unset, because assigning either selects the
-table workflow. The search respects the field's constraints, but the host should
+Leave `termTypes` and `maximumTerms` unset. Term mode chooses one term and never
+shows the table. A `selectionMode` other than the three modes is read as
+`constraints`. The search respects the field's constraints, but the host should
 verify the chosen default against the current field before applying it.
 
 Property selection uses `termTypes = ['property']`. Returned properties are

@@ -55,7 +55,15 @@ if (extra.length > 0) {
  * directives expecting an error fail the compile if the type they test has become `any`.
  */
 function compileHost(name) {
-  return `import type { CedarEmbeddableTermPickerElement, ControlledTermSet, SelectedConstraint } from '${name}';
+  return `import type {
+  CedarEmbeddableTermPickerElement,
+  ConstraintLinks,
+  ControlledTermSet,
+  ControlledTermVersionRef,
+  OntologyConstraint,
+  PropertyConstraint,
+  SelectedConstraint,
+} from '${name}';
 
 const picker: CedarEmbeddableTermPickerElement | null = document.querySelector('cedar-embeddable-term-picker');
 const set: ControlledTermSet = {
@@ -72,6 +80,21 @@ picker?.addEventListener('selected', (event) => {
 // @ts-expect-error a link is an address, not a number
 const link: ControlledTermSet = { constraints: [{ sourceType: 'ontology', ontologyId: 'DOID', links: { icon: 7 } }], actions: [] };
 void link;
+// A listener typed for one of the picker's events comes off as it went on, under strictFunctionTypes.
+const onChosen = (event: CustomEvent<SelectedConstraint>): void => void event.detail;
+picker?.addEventListener('selected', onChosen);
+picker?.removeEventListener('selected', onChosen);
+const onApplied = (event: CustomEvent<ControlledTermSet>): void => void event.detail.constraints;
+picker?.addEventListener('constraintsSelected', onApplied);
+picker?.removeEventListener('constraintsSelected', onApplied);
+// Each kind of constraint, and the parts of one, can be named.
+const release: ControlledTermVersionRef = { id: 'hash', declaredVersion: '2026-11' };
+const links: ConstraintLinks = { landingPage: 'https://example.org/doid' };
+const ontology: OntologyConstraint = { sourceType: 'ontology', ontologyId: 'DOID', version: release, links };
+// @ts-expect-error a property constraint names its kind
+const property: PropertyConstraint = { sourceType: 'ontology-property', sourceId: 'urn:p', sourceName: 'p', ontologyId: 'RO' };
+void ontology;
+void property;
 `;
 }
 

@@ -1289,6 +1289,57 @@ describe('CedarEmbeddableTermPicker', () => {
     });
   });
 
+  it("announces the author's edits to the draft, and not the drafts the host sets", async () => {
+    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const picker = fixture.componentInstance;
+    const changed = vi.fn();
+    picker.constraintsChanged.subscribe(changed);
+    fixture.componentRef.setInput('constraintSet', {
+      constraints: [{ sourceType: 'ontology', ontologyId: 'DOID' }],
+      actions: [],
+    });
+    await fixture.whenStable();
+    fixture.componentRef.setInput('constraintSet', { constraints: [], actions: [] });
+    await fixture.whenStable();
+    expect(changed).not.toHaveBeenCalled();
+    picker['choose']({ type: 'ontology', sourceAcronym: 'OBI', sourceSystem: 'bioportal' });
+    expect(changed).toHaveBeenCalledOnce();
+    picker['removeConstraint'](0);
+    expect(changed).toHaveBeenCalledTimes(2);
+  });
+
+  it('reads a mode it does not know as the default, and never shows the table in term mode', async () => {
+    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const picker = fixture.componentInstance;
+    for (const mode of ['invalid', null, undefined, 3]) {
+      fixture.componentRef.setInput('selectionMode', mode);
+      await fixture.whenStable();
+      expect(picker.selectionMode()).toBe('constraints');
+      expect(picker['tableMode']()).toBe(true);
+    }
+    fixture.componentRef.setInput('selectionMode', 'term');
+    fixture.componentRef.setInput('termTypes', ['class']);
+    fixture.componentRef.setInput('maximumTerms', 2);
+    await fixture.whenStable();
+    expect(picker['tableMode']()).toBe(false);
+    fixture.componentRef.setInput('selectionMode', 'constraint');
+    await fixture.whenStable();
+    expect(picker['tableMode']()).toBe(true);
+  });
+
+  it('states a maximum the host got wrong once, without also faulting the draft against it', async () => {
+    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    fixture.componentRef.setInput('constraintSet', {
+      constraints: [{ sourceType: 'ontology', ontologyId: 'DOID' }],
+      actions: [],
+    });
+    fixture.componentRef.setInput('maximumTerms', 0);
+    await fixture.whenStable();
+    expect(fixture.componentInstance['configurationError']()).toEqual({ key: 'errors.maximumTerms' });
+    expect(fixture.componentInstance['draftError']()).toBeNull();
+    expect(shadow(fixture).querySelectorAll('[role="alert"]')).toHaveLength(1);
+  });
+
   it('defaults to an unlimited table and retains over-limit initial entries for the author to remove', async () => {
     const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
     await fixture.whenStable();

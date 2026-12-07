@@ -1,4 +1,15 @@
-export type { ControlledTermSet, ControlledTermConfig, ControlledTermAction } from './search/constraint-set';
+export type {
+  BranchConstraint,
+  ClassConstraint,
+  ControlledTermAction,
+  ControlledTermConfig,
+  ControlledTermSet,
+  ControlledTermVersionRef,
+  OntologyConstraint,
+  PropertyConstraint,
+  ValueSetConstraint,
+} from './search/constraint-set';
+export type { ConstraintLinks } from './search/constraint-links';
 import type { ControlledTermSet } from './search/constraint-set';
 /**
  * The contract an embedding page programs against.
@@ -59,7 +70,11 @@ export interface CedarEmbeddableTermPickerElement extends HTMLElement {
   termTypes?: readonly import('./search/search-types').SearchKind[];
   /** Maximum table entries; omitted means unlimited. */
   maximumTerms?: number;
-  /** Term mode only emits individual terms, for a field's default value. */
+  /**
+   * Term mode only emits individual terms, for a field's default value, and never shows the table.
+   * Also settable as the `selection-mode` attribute. A value other than these three is read as
+   * `constraints`, the default.
+   */
   selectionMode: 'constraint' | 'constraints' | 'term';
   constraintSet: ControlledTermSet;
   /** Fixed vocabulary scope; empty means search all sources. */
@@ -110,6 +125,38 @@ export interface CedarEmbeddableTermPickerElement extends HTMLElement {
     type: string,
     listener: EventListenerOrEventListenerObject,
     options?: boolean | AddEventListenerOptions,
+  ): void;
+
+  /* The same overloads, so a listener typed for one of the picker's events can also be removed. */
+  removeEventListener<K extends keyof HTMLElementEventMap>(
+    type: K,
+    listener: (this: HTMLElement, event: HTMLElementEventMap[K]) => unknown,
+    options?: boolean | EventListenerOptions,
+  ): void;
+  removeEventListener(
+    type: 'constraintsChanged',
+    listener: (event: CustomEvent<void>) => void,
+    options?: boolean | EventListenerOptions,
+  ): void;
+  removeEventListener(
+    type: 'constraintsSelected',
+    listener: (event: CustomEvent<ControlledTermSet>) => void,
+    options?: boolean | EventListenerOptions,
+  ): void;
+  removeEventListener(
+    type: 'selected',
+    listener: (event: CustomEvent<SelectedConstraint>) => void,
+    options?: boolean | EventListenerOptions,
+  ): void;
+  removeEventListener(
+    type: 'cancelled',
+    listener: (event: CustomEvent<void>) => void,
+    options?: boolean | EventListenerOptions,
+  ): void;
+  removeEventListener(
+    type: string,
+    listener: EventListenerOrEventListenerObject,
+    options?: boolean | EventListenerOptions,
   ): void;
 }
 
