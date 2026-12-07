@@ -35,6 +35,7 @@ import {
 import { ControlledTermSet, ControlledTermConfig, ControlledTermAction } from './search/constraint-set';
 import { toControlledTermConfig, valueSetName } from './search/picked-constraint';
 import { plainCopy } from './search/plain-copy';
+import { serverBase } from './search/server-base';
 import { PropertyDetailComponent } from './search/property-detail';
 import { NgTemplateOutlet } from '@angular/common';
 import { InterpolationParameters, TranslatePipe } from '@ngx-translate/core';
@@ -198,8 +199,15 @@ export class CedarEmbeddableTermPicker {
   private readonly injector = inject(Injector);
   protected readonly localizer = inject(Localizer);
 
-  /** The query the picker opens on, so a host can seed it from the field's name. */
-  readonly query = input('');
+  /**
+   * The query the picker opens on, so a host can seed it from the field's name.
+   *
+   * Removing the `query` attribute delivers `null`, and a host may set `undefined`. Both mean no
+   * query, which is what the picker would otherwise have to guard for at every reading.
+   */
+  readonly query = input('', {
+    transform: (value: string | null | undefined) => (value === null || value === undefined ? '' : String(value)),
+  });
 
   /**
    * The language the picker speaks: `en` or `hu`.
@@ -227,6 +235,7 @@ export class CedarEmbeddableTermPicker {
     () => this.termTypes() !== undefined || this.maximumTerms() !== undefined || this.selectionMode() === 'constraints',
   );
   protected readonly configurationError = computed<Message | null>(() => {
+    if (serverBase(this.terminologyBaseUrl()) === undefined) return phrase('errors.terminologyBaseUrl');
     const max = this.maximumTerms();
     if (max !== undefined && (!Number.isSafeInteger(max) || max < 1)) return phrase('errors.maximumTerms');
     const types = this.termTypes();
@@ -378,12 +387,12 @@ export class CedarEmbeddableTermPicker {
   });
 
   private static isConstraintSet(value: unknown): value is ControlledTermSet {
-    return (
-      !!value &&
-      typeof value === 'object' &&
-      Array.isArray((value as { constraints?: unknown }).constraints) &&
-      Array.isArray((value as { actions?: unknown }).actions)
-    );
+    const entry = (candidate: unknown) => !!candidate && typeof candidate === 'object';
+    if (!entry(value)) return false;
+    const { constraints, actions } = value as { constraints?: unknown; actions?: unknown };
+    // An entry that is not an object, such as a `null` left by a host's own editing, would fail
+    // where the search reads it, so the set is refused as a whole before any search is sent.
+    return Array.isArray(constraints) && Array.isArray(actions) && constraints.every(entry) && actions.every(entry);
   }
   protected readonly safeSources = computed(() =>
     Array.isArray(this.sources())
@@ -485,7 +494,7 @@ export class CedarEmbeddableTermPicker {
    * development server's proxy answers. A page embedding the picker has no such
    * proxy, so it names the base and the picker hangs its own path off it.
    */
-  readonly terminologyBaseUrl = input<string | null>(null);
+  readonly terminologyBaseUrl = input<string | null | undefined>(null);
 
   /** The constraint the author chose, in the shape the template will store. */
   readonly selected = output<SelectedConstraint>();

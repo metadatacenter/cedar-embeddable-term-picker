@@ -1108,6 +1108,37 @@ describe('CedarEmbeddableTermPicker', () => {
     await fixture.whenStable();
     expect(picker['tabs']()).toEqual([]);
   });
+
+  it('refuses a terminology base it cannot address, and searches nothing while it stands', async () => {
+    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    fixture.componentRef.setInput('terminologyBaseUrl', 'javascript:alert(1)');
+    fixture.componentRef.setInput('query', 'melanoma');
+    await fixture.whenStable();
+    await settle();
+    const picker = fixture.componentInstance;
+    expect(picker['configurationError']()).toEqual({ key: 'errors.terminologyBaseUrl' });
+    expect(client.lastQuery).toBeNull();
+    // Unset by a host that assigns `undefined`, the base is the page's own origin again.
+    fixture.componentRef.setInput('terminologyBaseUrl', undefined);
+    await fixture.whenStable();
+    await settle();
+    expect(picker['configurationError']()).toBeNull();
+    expect(client.lastQuery?.query).toBe('melanoma');
+  });
+
+  it('reads a removed query attribute as no query rather than failing', async () => {
+    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    fixture.componentRef.setInput('query', 'melanoma');
+    await fixture.whenStable();
+    await settle();
+    const picker = fixture.componentInstance;
+    expect(picker['response']()).not.toBeNull();
+    fixture.componentRef.setInput('query', null);
+    await fixture.whenStable();
+    await settle();
+    expect(picker['text']()).toBe('');
+    expect(picker['response']()).toBeNull();
+  });
 });
 
 function tabsLabel(kind: string): string {

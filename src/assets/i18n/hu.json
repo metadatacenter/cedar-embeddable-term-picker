@@ -165,6 +165,7 @@
     "url": "közvetlen letöltés"
   },
   "errors": {
+    "terminologyBaseUrl": "A terminologyBaseUrl értéke http vagy https URL, illetve például /terminology/ alakú útvonal legyen, hitelesítő adatok, lekérdezés és töredék nélkül.",
     "maximumTerms": "A maximumTerms értéke pozitív egész szám legyen; korlát nélküli működéshez hagyja el.",
     "termTypes": "A termTypes értéke a class, branch, ontology, valueSet és property értékekből álló tömb legyen.",
     "tooManyToApply": {

@@ -294,6 +294,19 @@ describe('choosing a term within a field', () => {
     expect(client.search).toHaveBeenCalledOnce();
   });
 
+  it('refuses a constraint set holding an entry that is not an object', async () => {
+    for (const set of [
+      { constraints: [null], actions: [] },
+      { constraints: [], actions: [null] },
+    ]) {
+      const { picker } = setup('term', set);
+      expect(picker['configurationError']()).toEqual({ key: 'errors.fieldConstraints' });
+      await picker['run']('asthma');
+    }
+    expect(client.search).not.toHaveBeenCalled();
+    expect(client.searchWithin).not.toHaveBeenCalled();
+  });
+
   it('refuses constraints that are not a constraint set rather than searching everywhere', async () => {
     const { picker } = setup('term', { constraints: 'DOID' });
     expect(picker['configurationError']()).toEqual({ key: 'errors.fieldConstraints' });

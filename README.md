@@ -122,8 +122,10 @@ JavaScript properties, rather than HTML attributes.
 The picker uses the CEDAR terminology server's version-aware search API, not
 BioPortal directly. An older deployment providing only metadata-entry
 autocomplete is insufficient. Without `terminologyBaseUrl`, requests go to
-the host page's own origin. A separate origin needs CORS support; keep upstream
-credentials on the server.
+the host page's own origin. The base can be an absolute `http` or `https` URL,
+or a path such as `/terminology/`. The picker reports any other value, and a URL
+with credentials, a query or a fragment, as a configuration error. A separate
+origin needs CORS support; keep upstream credentials on the server.
 
 ### Hosts with a Content Security Policy
 

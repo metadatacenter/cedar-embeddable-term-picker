@@ -12,6 +12,7 @@ import {
 import { Message, MessageError, messageOf, phrase } from '../i18n/localization';
 import { readSearchResponse, validHierarchy } from './response-validation';
 import type { ControlledTermSet } from './constraint-set';
+import { serverBase } from './server-base';
 import { INTEGRATED_SEARCH_PATH, integratedSearchRequest, integratedSearchResponse } from './integrated-search';
 
 /**
@@ -48,9 +49,16 @@ export class TerminologyClient {
    */
   private endpoint = '/search';
 
-  /** Point the client at a host-named terminology server. Must end in a slash. */
-  setBaseUrl(baseUrl: string | null): void {
-    this.endpoint = baseUrl === null ? '/search' : `${baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`}search`;
+  /**
+   * Point the client at a host-named terminology server, or back at the page's own origin.
+   *
+   * A base `serverBase` refuses leaves the client on the page's origin. The picker reports such a
+   * base as a configuration error and sends nothing while it stands, so the fallback is only what
+   * keeps this from throwing.
+   */
+  setBaseUrl(baseUrl: string | null | undefined): void {
+    const base = serverBase(baseUrl);
+    this.endpoint = base ? `${base}search` : '/search';
   }
 
   /**

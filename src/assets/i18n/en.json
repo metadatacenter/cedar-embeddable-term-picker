@@ -165,6 +165,7 @@
     "url": "direct download"
   },
   "errors": {
+    "terminologyBaseUrl": "terminologyBaseUrl must be an http or https URL, or a path such as /terminology/, without credentials, a query or a fragment.",
     "maximumTerms": "maximumTerms must be a positive whole number, or omitted for no limit.",
     "termTypes": "termTypes must be an array of class, branch, ontology, valueSet or property.",
     "tooManyToApply": {
