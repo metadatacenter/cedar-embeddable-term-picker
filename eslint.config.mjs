@@ -9,6 +9,12 @@
  * `prefer-inject`, `prefer-standalone`, `prefer-on-push-component-change-detection` —
  * because each names a rewrite of code that predates the idiom. Nothing here predates
  * anything, so the rules stay on and the code is written to them from the start.
+ *
+ * `ng lint` reads the browser suite and the build scripts as well as `src/`, so their
+ * formatting is held to the same rule. Three files there are copies of a source kept
+ * elsewhere and are left as that source writes them: `cedarcli check design-tokens
+ * --sync-surfaces` generates the two `.generated.mjs` modules, and the Vitest reporter is
+ * vendored from `cedar-development/ops/testing/reporters/vitest.mjs`.
  */
 import js from '@eslint/js';
 import globals from 'globals';
@@ -16,12 +22,33 @@ import tseslint from 'typescript-eslint';
 import angular from 'angular-eslint';
 import prettierRecommended from 'eslint-plugin-prettier/recommended';
 
+// A leading underscore marks a binding that an interface, override or callback signature
+// forces us to declare but that the body does not use.
+const unusedVariables = [
+  'error',
+  {
+    argsIgnorePattern: '^_',
+    varsIgnorePattern: '^_',
+    caughtErrors: 'all',
+    caughtErrorsIgnorePattern: '^_',
+  },
+];
+
 export default tseslint.config(
   {
-    ignores: ['dist/**', 'out-tsc/**', 'node_modules/**', '.angular/**'],
+    ignores: [
+      'dist/**',
+      'out-tsc/**',
+      '**/node_modules/**',
+      '.angular/**',
+      'browser/test-results/**',
+      'browser/test-reports/**',
+      'browser/tests/*.generated.mjs',
+      'scripts/test-monitor-vitest.mjs',
+    ],
   },
   {
-    files: ['**/*.ts'],
+    files: ['src/**/*.ts'],
     extends: [
       js.configs.recommended,
       ...tseslint.configs.recommended,
@@ -38,17 +65,7 @@ export default tseslint.config(
     },
     rules: {
       'prettier/prettier': 'error',
-      // A leading underscore marks a binding that an interface, override or callback
-      // signature forces us to declare but that the body does not use.
-      '@typescript-eslint/no-unused-vars': [
-        'error',
-        {
-          argsIgnorePattern: '^_',
-          varsIgnorePattern: '^_',
-          caughtErrors: 'all',
-          caughtErrorsIgnorePattern: '^_',
-        },
-      ],
+      '@typescript-eslint/no-unused-vars': unusedVariables,
       // The component this repository exists to publish is a custom element, whose tag
       // is `cedar-embeddable-term-picker` by contract with the host page. Every other selector
       // carries the `cetp` prefix angular.json declares.
@@ -56,6 +73,17 @@ export default tseslint.config(
         'error',
         { type: 'element', prefix: ['cetp', 'cedar'], style: 'kebab-case' },
       ],
+    },
+  },
+  {
+    // The browser suite is its own package and outside the one program the type-aware rules
+    // read, so it takes the rules that need no types.
+    files: ['browser/**/*.ts'],
+    extends: [js.configs.recommended, ...tseslint.configs.recommended, prettierRecommended],
+    languageOptions: { globals: { ...globals.node, ...globals.browser } },
+    rules: {
+      'prettier/prettier': 'error',
+      '@typescript-eslint/no-unused-vars': unusedVariables,
     },
   },
   {

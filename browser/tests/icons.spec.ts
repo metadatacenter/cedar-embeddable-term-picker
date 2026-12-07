@@ -27,11 +27,10 @@ test('picker controls use decorative SVGs and leave readable space for result la
   }
 });
 
-
 test('keyboard focus uses shared geometry and preserves the host color', async ({ page }) => {
   await openPicker(page);
   const picker = page.locator('cedar-embeddable-term-picker');
-  await picker.evaluate(element => (element as HTMLElement).style.setProperty('--cetp-color-primary', '#663399'));
+  await picker.evaluate((element) => (element as HTMLElement).style.setProperty('--cetp-color-primary', '#663399'));
   const close = picker.getByRole('button', { name: 'Close without choosing' });
   await page.keyboard.press('Tab');
   await close.focus();

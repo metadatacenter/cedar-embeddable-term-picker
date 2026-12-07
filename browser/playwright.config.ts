@@ -39,7 +39,10 @@ export default defineConfig({
   retries: 0,
   // A retry must not hide an unreliable case.
   maxFailures: process.env.CI ? 1 : 0,
-  reporter: [[process.env.CI ? 'line' : 'list'], ['json', { outputFile: `test-reports/cedar-playwright-${process.pid}.json` }]],
+  reporter: [
+    [process.env.CI ? 'line' : 'list'],
+    ['json', { outputFile: `test-reports/cedar-playwright-${process.pid}.json` }],
+  ],
   use: {
     baseURL: `http://localhost:${port}`,
     trace: process.env.CEDAR_TEST_TRACE === 'on' ? 'retain-on-failure' : 'off',

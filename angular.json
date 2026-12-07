@@ -130,7 +130,11 @@
           "options": {
             "lintFilePatterns": [
               "src/**/*.ts",
-              "src/**/*.html"
+              "src/**/*.html",
+              "browser/**/*.ts",
+              "browser/**/*.mjs",
+              "scripts/**/*.mjs",
+              "*.mjs"
             ]
           }
         }

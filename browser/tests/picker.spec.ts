@@ -110,11 +110,14 @@ test('a source the host pins is searched at its release, not at latest', async (
   );
   // Start below the corpus-wide query minimum, so the demo host cannot search or
   // paginate before this test supplies its pinned sources. Keep every request recorded.
-  await page.route((url) => url.pathname === '/', async (route) => {
-    const response = await route.fetch();
-    const body = (await response.text()).replace('query="disease"', 'query="d"');
-    await route.fulfill({ response, body });
-  });
+  await page.route(
+    (url) => url.pathname === '/',
+    async (route) => {
+      const response = await route.fetch();
+      const body = (await response.text()).replace('query="disease"', 'query="d"');
+      await route.fulfill({ response, body });
+    },
+  );
   await openPicker(page);
   await page.locator('cedar-embeddable-term-picker').evaluate(
     (element, sources) => {
