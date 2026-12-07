@@ -34,6 +34,7 @@ import {
 } from '@angular/core';
 import { ControlledTermSet, ControlledTermConfig, ControlledTermAction } from './search/constraint-set';
 import { toControlledTermConfig, valueSetName } from './search/picked-constraint';
+import { plainCopy } from './search/plain-copy';
 import { PropertyDetailComponent } from './search/property-detail';
 import { NgTemplateOutlet } from '@angular/common';
 import { InterpolationParameters, TranslatePipe } from '@ngx-translate/core';
@@ -259,7 +260,8 @@ export class CedarEmbeddableTermPicker {
   readonly constraintSet = input<ControlledTermSet>({ constraints: [], actions: [] });
   readonly constraintsSelected = output<ControlledTermSet>();
   readonly constraintsChanged = output<void>();
-  protected readonly draft = linkedSignal(() => structuredClone(this.constraintSet()));
+  // Copied by reading, since a framework's reactive Proxy is a constraint set structuredClone refuses.
+  protected readonly draft = linkedSignal(() => plainCopy(this.constraintSet()));
   protected readonly displayedDraft = computed(() => displayConstraints(this.draft()));
   readonly validationReport = computed(() => validateConstraints(this.draft(), this.maximumTerms(), this.tabs()));
   readonly state = new PickerCoordinator();

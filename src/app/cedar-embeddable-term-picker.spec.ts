@@ -867,6 +867,30 @@ describe('CedarEmbeddableTermPicker', () => {
     expect(emitted).toHaveBeenCalledWith(picker.draft());
   });
 
+  it('takes a constraint set a framework wrapped in a reactive Proxy, and applies a plain one', async () => {
+    const seed = {
+      constraints: [{ sourceType: 'ontology' as const, ontologyId: 'DOID', ontologyName: 'Disease' }],
+      actions: [],
+    };
+    // As Vue's reactive() and Svelte's $state wrap a host's data: every object read through one.
+    const reactive = <T extends object>(target: T): T =>
+      new Proxy(target, {
+        get: (object, key, receiver) => {
+          const value: unknown = Reflect.get(object, key, receiver);
+          return value !== null && typeof value === 'object' ? reactive(value) : value;
+        },
+      });
+    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    fixture.componentRef.setInput('selectionMode', 'constraints');
+    fixture.componentRef.setInput('constraintSet', reactive(seed));
+    await fixture.whenStable();
+    expect(shadow(fixture).textContent).toContain('Disease');
+    const emitted = vi.fn();
+    fixture.componentInstance.constraintsSelected.subscribe(emitted);
+    (fixture.componentInstance as unknown as { applyConstraints(): void }).applyConstraints();
+    expect(emitted).toHaveBeenCalledWith(seed);
+  });
+
   it('keeps a browsed term’s own links without inheriting the parent’s links', async () => {
     const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
     fixture.componentRef.setInput('selectionMode', 'constraints');
