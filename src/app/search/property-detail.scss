@@ -1,3 +1,4 @@
+@use '@org.metadatacenter/cedar-design-tokens/patterns';
 @use '@org.metadatacenter/cedar-design-tokens/spacing';
 @use '@org.metadatacenter/cedar-design-tokens/tokens' as tokens;
 :host {
@@ -127,7 +128,6 @@ button:disabled {
 // A forced palette repaints the tint that marks the release being read, so it is outlined instead.
 @media (forced-colors: active) {
   .release.active {
-    outline: 1px solid Highlight;
-    outline-offset: -1px;
+    @include patterns.selected-outline(Highlight);
   }
 }

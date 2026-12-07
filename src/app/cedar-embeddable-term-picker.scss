@@ -1608,8 +1608,7 @@ textarea {
   .node.picked > .term,
   .release.on,
   .candidate.on {
-    outline: 1px solid Highlight;
-    outline-offset: -1px;
+    @include patterns.selected-outline(Highlight);
   }
 
   mark {

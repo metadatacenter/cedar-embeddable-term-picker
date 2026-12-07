@@ -15,7 +15,7 @@
         },
         {
           "file": "src/app/cedar-embeddable-term-picker.html",
-          "anchor": "<nav class=\"tabs\" role=\"tablist\">"
+          "anchor": "<nav class=\"tabs\" role=\"tablist\""
         }
       ],
       "contract": "page",
@@ -31,7 +31,7 @@
       "source": [
         {
           "file": "src/app/cedar-embeddable-term-picker.html",
-          "anchor": "<nav class=\"tabs\" role=\"tablist\">"
+          "anchor": "<nav class=\"tabs\" role=\"tablist\""
         }
       ],
       "contract": "page",
@@ -47,7 +47,7 @@
       "source": [
         {
           "file": "src/app/cedar-embeddable-term-picker.html",
-          "anchor": "<nav class=\"tabs\" role=\"tablist\">"
+          "anchor": "<nav class=\"tabs\" role=\"tablist\""
         }
       ],
       "contract": "page",
