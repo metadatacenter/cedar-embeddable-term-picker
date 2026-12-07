@@ -4,13 +4,18 @@ import {
   SearchQuery,
   SearchResponse,
   SEARCH_KINDS,
-  PropertySummary,
   PropertyHit,
   PropertyHierarchy,
   VersionInfo,
 } from './search-types';
 import { Message, MessageError, messageOf, phrase } from '../i18n/localization';
-import { readSearchResponse, validHierarchy } from './response-validation';
+import {
+  readPropertyVersions,
+  readSearchResponse,
+  validHierarchy,
+  validPropertyHierarchy,
+  validPropertySearch,
+} from './response-validation';
 import type { ControlledTermSet } from './constraint-set';
 import { serverBase } from './server-base';
 import { DEFAULT_SOURCE_SYSTEM } from './source-key';
@@ -165,26 +170,25 @@ export class TerminologyClient {
     return this.endpoint.replace(/search$/, 'properties');
   }
 
-  private async propertyRequest<T>(path: string, init?: RequestInit): Promise<T> {
+  /**
+   * A property route's answer, read by `read`. An answer that was not JSON reads as null, and `read`
+   * refuses it with any other answer it cannot use, so the detail never takes a malformed one apart.
+   */
+  private async propertyRequest<T>(path: string, read: (body: unknown) => T | null, init?: RequestInit): Promise<T> {
     const response = await reach(`${this.propertyEndpoint()}${path}`, init);
     const body: unknown = await response.json().catch(() => null);
     if (!response.ok)
       throw new MessageError(
         refusalMessage(body) ?? phrase('errors.propertyLookupFailed', { status: response.status }),
       );
-    // An answer that was not JSON reads as null, which each caller would otherwise take apart.
-    if (body === null) throw new MessageError(phrase('errors.invalidResponse'));
-    return body as T;
+    const answer = read(body);
+    if (answer === null) throw new MessageError(phrase('errors.invalidResponse'));
+    return answer;
   }
 
   private async searchProperties(query: SearchQuery, signal?: AbortSignal): Promise<SearchResponse> {
     const paging = pagingOf(query, SEARCH_DEFAULT_LIMIT);
-    const result = await this.propertyRequest<{
-      totalCount: number;
-      currentOffset?: number;
-      request?: { limit?: number; offset?: number };
-      items: { sourceAcronym: string; versionId: string; property: PropertySummary }[];
-    }>('/search', {
+    const result = await this.propertyRequest('/search', (body) => (validPropertySearch(body) ? body : null), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       signal: signal ?? null,
@@ -242,6 +246,7 @@ export class TerminologyClient {
         offset: String(offset),
         limit: String(PROPERTY_CHILD_PAGE),
       })}`,
+      (body) => (validPropertyHierarchy(body, hit) ? body : null),
       { signal: signal ?? null },
     );
   }
@@ -250,7 +255,7 @@ export class TerminologyClient {
     acronym: string,
     signal?: AbortSignal,
   ): Promise<readonly (VersionInfo & { propertiesAvailable: boolean })[]> {
-    return this.propertyRequest(`/versions?${new URLSearchParams({ source_acronym: acronym })}`, {
+    return this.propertyRequest(`/versions?${new URLSearchParams({ source_acronym: acronym })}`, readPropertyVersions, {
       signal: signal ?? null,
     });
   }

@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { messageOf, phrase } from '../i18n/localization';
+import { Message, messageOf, phrase } from '../i18n/localization';
 import { TerminologyClient } from './terminology-client';
 import { at } from '../../testing/at';
 
@@ -439,30 +439,115 @@ it('fails a combined search when the property search fails after it was cancelle
   ).rejects.toThrow('gone');
 });
 
+/** A property a search found, and where it sits: a tree the property routes could serve for it. */
+const partHit = {
+  type: 'property',
+  sourceSystem: 'bioportal',
+  sourceAcronym: 'RO',
+  versionId: 'pin',
+  termIri: 'urn:part',
+  termLabel: 'part of',
+  propertyKind: 'object',
+  obsolete: false,
+  hasChildren: true,
+} as const;
+const partTree = {
+  selected: {
+    sourceAcronym: 'RO',
+    versionId: 'pin',
+    property: {
+      iri: 'urn:part',
+      kind: 'object',
+      label: 'part of',
+      obsolete: false,
+      parents: ['urn:overlaps'],
+      literals: [{ predicate: 'http://purl.obolibrary.org/obo/IAO_0000115', lang: null, value: 'a core relation' }],
+    },
+  },
+  ancestors: [{ iri: 'urn:overlaps', kind: 'object', label: 'overlaps', obsolete: false, parents: [], literals: [] }],
+  children: [{ iri: 'urn:member', kind: 'object', label: 'member part of', obsolete: false, hasChildren: false }],
+  offset: 0,
+};
+
 it('reads property trees, a stated page of children at a time, and releases from the property routes', async () => {
-  const sent = recorder((url) => (url.includes('/versions') ? [] : { children: [] }));
+  const sent = recorder((url) => (url.includes('/versions') ? [] : partTree));
   const client = new TerminologyClient();
   client.setBaseUrl('https://terms.example/');
-  await client.propertyHierarchy(
-    {
-      type: 'property',
-      sourceSystem: 'bioportal',
-      sourceAcronym: 'RO',
-      versionId: 'pin',
-      termIri: 'urn:part',
-      termLabel: 'part of',
-      propertyKind: 'object',
-      obsolete: false,
-      hasChildren: true,
-    },
-    undefined,
-    50,
-  );
+  await client.propertyHierarchy(partHit, undefined, 50);
   await client.propertyVersions('RO');
   expect(sent.map((request) => request.url)).toEqual([
     'https://terms.example/properties/hierarchy?source_acronym=RO&version_id=pin&property_iri=urn%3Apart&kind=object&offset=50&limit=50',
     'https://terms.example/properties/versions?source_acronym=RO',
   ]);
+});
+
+/** What a property route's answer turns into: the answer, or the message the detail shows. */
+async function outcome<T>(asked: Promise<T>): Promise<T | Message> {
+  return asked.then(
+    (answer) => answer,
+    (error: unknown) => messageOf(error, phrase('errors.propertyUnreadable')),
+  );
+}
+const unusable = phrase('errors.invalidResponse');
+
+it('refuses a property tree it cannot show, or one about another property', async () => {
+  const property = partTree.selected.property;
+  const trees: unknown[] = [
+    null,
+    [],
+    { ...partTree, selected: undefined },
+    { ...partTree, selected: { ...partTree.selected, property: { ...property, iri: 'urn:other' } } },
+    { ...partTree, selected: { ...partTree.selected, sourceAcronym: 'GO' } },
+    { ...partTree, selected: { ...partTree.selected, property: { ...property, kind: 'class' } } },
+    { ...partTree, selected: { ...partTree.selected, property: { ...property, parents: [7] } } },
+    { ...partTree, selected: { ...partTree.selected, property: { ...property, literals: [{ predicate: 'p' }] } } },
+    { ...partTree, ancestors: [{ iri: 'urn:overlaps', label: 'overlaps' }] },
+    { ...partTree, children: [{ ...partTree.children[0], label: null }] },
+    { ...partTree, children: [{ ...partTree.children[0], iri: 'not an iri' }] },
+    { ...partTree, children: undefined },
+    { ...partTree, offset: -1 },
+  ];
+  for (const tree of trees) {
+    recorder(() => tree);
+    expect(await outcome(new TerminologyClient().propertyHierarchy(partHit))).toEqual(unusable);
+  }
+  recorder(() => partTree);
+  expect(await outcome(new TerminologyClient().propertyHierarchy(partHit))).toEqual(partTree);
+});
+
+it('refuses a property search whose page it cannot read, rather than showing part of it', async () => {
+  const found = {
+    sourceAcronym: 'RO',
+    versionId: 'pin',
+    property: { iri: 'urn:part', label: 'part of', kind: 'object', obsolete: false, hasChildren: false },
+  };
+  const pages: unknown[] = [
+    { items: [found] },
+    { totalCount: 1 },
+    { totalCount: 1, items: [{ ...found, versionId: undefined }] },
+    { totalCount: 1, items: [{ ...found, property: { ...found.property, hasChildren: 'no' } }] },
+    { totalCount: 1, items: [found], currentOffset: 'first' },
+    { totalCount: 1, items: [found], request: { limit: -5 } },
+  ];
+  for (const page of pages) {
+    recorder(() => page);
+    expect(await outcome(new TerminologyClient().search({ query: 'part', types: ['property'] }))).toEqual(unusable);
+  }
+});
+
+it("reads a source's property releases, leaving out a label the server wrote as null", async () => {
+  recorder(() => [
+    { id: 'pin', declaredVersion: null, effectiveDate: '2026-11-01', propertiesAvailable: true },
+    { id: 'old', declaredVersion: 'v1', effectiveDate: null, propertiesAvailable: false },
+  ]);
+  expect(await new TerminologyClient().propertyVersions('RO')).toEqual([
+    { id: 'pin', effectiveDate: '2026-11-01', propertiesAvailable: true },
+    { id: 'old', declaredVersion: 'v1', propertiesAvailable: false },
+  ]);
+  for (const releases of [{}, [{ declaredVersion: 'v1', propertiesAvailable: true }], [{ id: 'pin' }]]) {
+    recorder(() => releases);
+    expect(await outcome(new TerminologyClient().propertyVersions('RO'))).toEqual(unusable);
+  }
 });
 
 it('asks for a term tree by source and IRI, adding a release, an offset and a kind only when given', async () => {
@@ -566,27 +651,18 @@ it("reports a refused field search in the server's words, or by its status", asy
 
 it("passes the caller's cancellation to every tree and release request", async () => {
   const sent = recorder((url) =>
-    url.includes('/search/hierarchy') ? { sourceAcronym: 'DOID', termIri: 'urn:t', termLabel: 't', childCount: 0 } : [],
+    url.includes('/search/hierarchy')
+      ? { sourceAcronym: 'DOID', termIri: 'urn:t', termLabel: 't', childCount: 0 }
+      : url.includes('/properties/hierarchy')
+        ? partTree
+        : [],
   );
   const client = new TerminologyClient();
   const controller = new AbortController();
   const { signal } = controller;
   await client.hierarchy('DOID', 'urn:t', undefined, signal);
   await client.propertyVersions('RO', signal);
-  await client.propertyHierarchy(
-    {
-      type: 'property',
-      sourceSystem: 'bioportal',
-      sourceAcronym: 'RO',
-      versionId: 'pin',
-      termIri: 'urn:part',
-      termLabel: 'part of',
-      propertyKind: 'object',
-      obsolete: false,
-      hasChildren: true,
-    },
-    signal,
-  );
+  await client.propertyHierarchy(partHit, signal);
   // Each request carries its own deadline as well, so what reaches fetch is a signal that follows
   // the caller's rather than the caller's itself.
   expect(sent.map((request) => request.init?.signal?.aborted)).toEqual([false, false, false]);

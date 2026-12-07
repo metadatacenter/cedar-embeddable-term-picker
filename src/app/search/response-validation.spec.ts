@@ -158,6 +158,41 @@ describe('reading a search answer', () => {
   });
 });
 
+/**
+ * Links the model library refuses, each of which it would throw on when the author picked the term.
+ * A host may show a link as a page or an image, so none of these reaches it.
+ */
+const refusedLinks = [
+  null,
+  'https://example.org',
+  { landingPage: 'javascript:alert(1)' },
+  { icon: 'data:image/svg+xml,<svg onload=alert(1)>' },
+  { landingPage: 'https://example.org', provider: 'epa' },
+];
+const goodLinks = { landingPage: 'https://example.org/term', icon: 'https://example.org/icon.svg' };
+
+describe('the links a search answer carries', () => {
+  it.each(refusedLinks)('refuse the answer when a hit carries %j', (refused) => {
+    expect(validSearchResponse(envelope('class', { ...hits.class, links: goodLinks }))).toBe(true);
+    expect(validSearchResponse(envelope('class', { ...hits.class, links: refused }))).toBe(false);
+  });
+
+  it.each(refusedLinks)("refuse the answer when a source's block carries %j", (refused) => {
+    const answer = envelope('class', hits.class);
+    expect(validSearchResponse({ ...answer, sources: [{ ...base, links: goodLinks }] })).toBe(true);
+    expect(validSearchResponse({ ...answer, sources: [{ ...base, links: refused }] })).toBe(false);
+  });
+
+  it.each(refusedLinks)('refuse a tree that carries %j for its term or a child', (refused) => {
+    const tree = { sourceAcronym: 'DOID', termIri: 'urn:term', termLabel: 'term', childCount: 1 };
+    const child = { termIri: 'urn:child', termLabel: 'child', hasChildren: false, descendantCount: 0 };
+    const valid = (value: unknown) => validHierarchy(value, 'DOID', 'urn:term');
+    expect(valid({ ...tree, links: goodLinks, children: [{ ...child, links: goodLinks }] })).toBe(true);
+    expect(valid({ ...tree, links: refused })).toBe(false);
+    expect(valid({ ...tree, children: [{ ...child, links: refused }] })).toBe(false);
+  });
+});
+
 describe('a hierarchy answer', () => {
   const tree = { sourceAcronym: 'DOID', termIri: 'urn:term', termLabel: 'term', childCount: 0 };
   const valid = (value: unknown) => validHierarchy(value, 'DOID', 'urn:term');
