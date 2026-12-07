@@ -48,6 +48,12 @@ export default tseslint.config(
     ],
   },
   {
+    // The generated link types switch Prettier's rule off themselves, and .prettierignore leaves
+    // them out as well, so ESLint would report that directive as unused in a file nobody edits.
+    files: ['src/app/search/generated/**'],
+    linterOptions: { reportUnusedDisableDirectives: 'off' },
+  },
+  {
     files: ['src/**/*.ts'],
     extends: [
       js.configs.recommended,
