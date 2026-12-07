@@ -173,6 +173,37 @@ describe('the rows of a term tree', () => {
     ]);
   });
 
+  it.each(['urn:carcinoma', 'urn:melanoma'])(
+    'draws the path through %s, which has a parent beside the path that was opened first',
+    (shared) => {
+      const deep: Hierarchy = {
+        ...tree,
+        path: [
+          { termIri: 'urn:disease', termLabel: 'disease' },
+          { termIri: 'urn:cancer', termLabel: 'cancer' },
+          { termIri: 'urn:carcinoma', termLabel: 'carcinoma' },
+        ],
+      };
+      const opened = (iri: string, children: HierarchyChild[]): Hierarchy => ({
+        ...deep,
+        termIri: iri,
+        termLabel: iri.slice(4),
+        path: [],
+        children,
+        childCount: children.length,
+      });
+      const nodes = new Map([
+        [key('urn:disease'), opened('urn:disease', [child('urn:anemia', { hasChildren: true }), child('urn:cancer')])],
+        [key('urn:anemia'), opened('urn:anemia', [child(shared)])],
+      ]);
+      const drawn = rows(nodes, ['urn:disease', 'urn:anemia'], deep);
+      expect(summary(drawn)).toEqual(['disease', '  anemia', '  cancer', '    carcinoma', '      melanoma']);
+      expect(drawn.filter((row) => row.self)).toEqual([
+        expect.objectContaining({ iri: 'urn:melanoma', onSpine: true }),
+      ]);
+    },
+  );
+
   it('draws a term once when the same IRI appears twice', () => {
     const repeated: Hierarchy = { ...tree, children: [child('urn:uveal'), child('urn:uveal')] };
     expect(summary(rows(new Map(), ['urn:melanoma'], repeated))).toHaveLength(4);

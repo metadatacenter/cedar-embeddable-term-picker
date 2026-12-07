@@ -9,6 +9,7 @@ export function hierarchyRows(
   nodeKey: (iri: string) => string,
 ): readonly TreeRow[] {
   const spine = [...(tree.path ?? []).map((step) => step.termIri), tree.termIri];
+  const onPath = new Set(spine);
   const rows: Omit<TreeRow, 'position' | 'setSize'>[] = [];
   const visited = new Set<string>();
 
@@ -17,7 +18,10 @@ export function hierarchyRows(
   // a closed tree fetch every branch of itself.
   const walk = (iri: string, label: string, depth: number, onSpine: boolean, known?: HierarchyChild): void => {
     const key = nodeKey(iri);
-    if (visited.has(key)) return;
+    // A term is drawn once, and a term on the path is drawn on the path. A term with two parents
+    // is reached under both, and drawing it under an opened parent beside the path claimed it
+    // there: the path stopped short of it, and the term the tree is about was not drawn at all.
+    if (visited.has(key) || (!onSpine && onPath.has(iri))) return;
     visited.add(key);
     // The node's own entry first, and the tree only as the term's opening state: narrowing or
     // extending a node writes to `nodes`, and reading the marked term from `tree` instead left
