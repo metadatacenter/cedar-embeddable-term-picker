@@ -6,6 +6,7 @@ import {
   ElementRef,
   Injector,
   afterNextRender,
+  computed,
   inject,
   input,
   output,
@@ -46,14 +47,44 @@ export class ConstraintTableComponent {
 
   /**
    * What keeps each row's own state with it, such as a branch's open details, when a row above it
-   * is removed or moved. Tracked by position, removing a row opened the details of the one that
-   * took its place. The key is what the row names, less the depth it edits in place, and is read
-   * from the row alone: Angular keys the rows it already shows by their old positions, so a key
-   * looked up by position in the new list gave an old row the key of a new one.
+   * is removed or moved, or its depth is edited.
+   *
+   * Tracked by position, removing a row opened the details of the one that took its place. Tracked
+   * by what a row names, two rows naming one branch at two depths, or one property of two kinds,
+   * shared a key. So each row has an id of its own, held by its constraint. Editing a depth puts a
+   * new constraint in the row's place, and a constraint that takes the place of a departed row
+   * naming the same thing takes over that row's id, so the row and its state stay. A host that
+   * sets the whole set again keeps its rows the same way.
+   *
+   * The key is read from the constraint alone, because Angular keys the rows it already shows by
+   * their old positions, and a key looked up by position in the new list gave an old row the key of
+   * a new one.
    */
-  protected rowKey(c: ControlledTermConfig): string {
-    return JSON.stringify([c.sourceType, c.sourceSystem, constraintAcronym(c), constraintUri(c), c.version?.id]);
+  protected rowKey(c: ControlledTermConfig): number {
+    this.keyedRows();
+    return this.rowIds.get(c) ?? -1;
   }
+
+  private readonly rowIds = new WeakMap<ControlledTermConfig, number>();
+  private nextRowId = 0;
+  private shownRows: readonly ControlledTermConfig[] = [];
+
+  /** Gives each constraint of the set its row's id, before any row's key is read. */
+  private readonly keyedRows = computed(() => {
+    const rows = this.set().constraints;
+    const departed = this.shownRows.filter((row) => !rows.includes(row));
+    rows.forEach((row, index) => {
+      if (this.rowIds.has(row)) return;
+      const named = rowNames(row);
+      const same = departed.filter((gone) => rowNames(gone) === named);
+      const continued = same.find((gone) => this.shownRows.indexOf(gone) === index) ?? same[0];
+      if (continued !== undefined) departed.splice(departed.indexOf(continued), 1);
+      const id = continued === undefined ? undefined : this.rowIds.get(continued);
+      this.rowIds.set(row, id ?? this.nextRowId++);
+    });
+    this.shownRows = rows;
+    return rows;
+  });
 
   protected shortHash(id: string): string {
     return id.slice(0, 12);
@@ -115,4 +146,17 @@ export class ConstraintTableComponent {
       ) ?? null
     );
   }
+}
+
+/** What a row names, less the depth it edits in place. */
+function rowNames(c: ControlledTermConfig): string {
+  return JSON.stringify([
+    c.sourceType,
+    c.sourceSystem,
+    constraintAcronym(c),
+    constraintUri(c),
+    c.version?.id,
+    c.sourceType === 'ontology-term' ? c.termType : null,
+    c.sourceType === 'ontology-property' ? c.propertyKind : null,
+  ]);
 }

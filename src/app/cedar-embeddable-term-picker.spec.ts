@@ -1055,6 +1055,62 @@ describe('CedarEmbeddableTermPicker', () => {
     ]);
   });
 
+  it('keeps apart two rows naming one branch at two depths, and each keeps its details through an edit', async () => {
+    const warnings = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const branch = {
+      sourceType: 'ontology-branch',
+      sourceId: 'NCIT',
+      branchRootId: 'urn:root',
+      branchRootName: 'Root',
+    };
+    fixture.componentRef.setInput('selectionMode', 'constraints');
+    fixture.componentRef.setInput('constraintSet', {
+      constraints: [
+        { ...branch, searchDepth: 1 },
+        { ...branch, searchDepth: 3 },
+      ],
+      actions: [],
+    });
+    await fixture.whenStable();
+    const details = () => [...shadow(fixture).querySelectorAll<HTMLDetailsElement>('cetp-constraint-table details')];
+    const state = () => details().map((row) => [row.querySelector('input')?.value, row.open]);
+    at(details(), 1).open = true;
+    (
+      fixture.componentInstance as unknown as { updateBranchDepth(index: number, depth: number): void }
+    ).updateBranchDepth(0, 2);
+    await fixture.whenStable();
+    expect(state()).toEqual([
+      ['2', false],
+      ['3', true],
+    ]);
+    (
+      fixture.componentInstance as unknown as { updateBranchDepth(index: number, depth: number): void }
+    ).updateBranchDepth(1, 4);
+    await fixture.whenStable();
+    expect(state()).toEqual([
+      ['2', false],
+      ['4', true],
+    ]);
+    expect(warnings.mock.calls.flat().join(' ')).not.toContain('NG0955');
+  });
+
+  it('keeps apart two rows naming one property of two kinds when the set is given again', async () => {
+    const warnings = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const property = { sourceType: 'ontology-property', ontologyId: 'RO', sourceId: 'urn:part', sourceName: 'part of' };
+    const object = { ...property, propertyKind: 'object' };
+    const annotation = { ...property, propertyKind: 'annotation' };
+    fixture.componentRef.setInput('selectionMode', 'constraints');
+    fixture.componentRef.setInput('constraintSet', { constraints: [object, annotation], actions: [] });
+    await fixture.whenStable();
+    // Angular checks the keys when it matches a list against the rows it shows, so the set changes.
+    fixture.componentRef.setInput('constraintSet', { constraints: [annotation, object], actions: [] });
+    await fixture.whenStable();
+    expect(shadow(fixture).querySelectorAll('cetp-constraint-table tbody tr')).toHaveLength(2);
+    expect(warnings.mock.calls.flat().join(' ')).not.toContain('NG0955');
+  });
+
   it('reads a stored version of "latest" as the latest release, not as a pin', async () => {
     const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
     fixture.componentRef.setInput('selectionMode', 'constraints');
