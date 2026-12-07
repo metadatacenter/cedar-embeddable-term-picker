@@ -292,9 +292,11 @@
       </li>
       }
     </ol>
-    } @if (historyOf(acronym).length === 0) {
+    } @if (historyOf(acronym).length === 0) { @if (historyNoteOf(acronym); as note) {
+    <p class="empty">@for (part of note; track $index) {<span [attr.lang]="part.lang">{{ part.text }}</span>}</p>
+    } @else {
     <p class="empty">{{ 'history.reading' | translate }}</p>
-    }
+    } }
   </div>
   }
 </ng-template>

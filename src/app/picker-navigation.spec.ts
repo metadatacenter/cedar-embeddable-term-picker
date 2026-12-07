@@ -1168,12 +1168,41 @@ describe('picker selection and browsing', () => {
       expect(client.search).toHaveBeenCalledTimes(asked);
     });
 
-    it('says why the releases could not be read', async () => {
+    it('says in the history why its releases could not be read, and reads them again when reopened', async () => {
       const { picker } = setup();
+      const said = () => (picker['historyNoteOf']('DOID') ?? []).map((part: { text: string }) => part.text).join('');
       client.search.mockRejectedValueOnce(new Error('offline'));
       await picker['openHistory']('DOID');
-      expect(picker['error']()).toBe('offline');
+      // The search succeeded, so the notice above the results says nothing of the history.
+      expect(picker['error']()).toBeNull();
+      expect(said()).toBe('The releases could not be read. offline Close and reopen the list to try again.');
+      expect(
+        picker['announcement']()
+          .map((part: { text: string }) => part.text)
+          .join(''),
+      ).toBe(said());
+      expect(picker['historyNoteOf']('NCIT')).toBeNull();
       expect(picker['historyOf']('DOID')).toEqual([]);
+      await picker['openHistory']('DOID');
+      const versions = [{ id: 'new' }, { id: 'old' }];
+      client.search.mockResolvedValueOnce({ ...answer, sources: [{ ...answer.sources[0], versions }] });
+      await picker['openHistory']('DOID');
+      expect(picker['historyOf']('DOID')).toEqual(versions);
+      expect(picker['historyNoteOf']('DOID')).toBeNull();
+    });
+
+    it('says in the history that the server lists no releases, and asks again when reopened', async () => {
+      const { picker } = setup();
+      client.search.mockResolvedValue({ ...answer, sources: [{ ...answer.sources[0], versions: [] }] });
+      await picker['openHistory']('DOID');
+      expect(picker['error']()).toBeNull();
+      expect(picker['historyNoteOf']('DOID')).toEqual([
+        { text: 'The terminology server lists no releases of DOID.', lang: null },
+      ]);
+      const asked = client.search.mock.calls.length;
+      await picker['openHistory']('DOID');
+      await picker['openHistory']('DOID');
+      expect(client.search).toHaveBeenCalledTimes(asked + 1);
     });
 
     it('opens the narrowing panel on the filter as it stands, and asks again only for new text', async () => {

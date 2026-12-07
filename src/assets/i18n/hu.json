@@ -47,7 +47,9 @@
     "effectiveDate": "hatálybalépés dátuma",
     "contentHash": "tartalmi hash",
     "noDeclaredVersion": "nincs megadott verzió",
-    "reading": "Kiadások beolvasása…"
+    "reading": "Kiadások beolvasása…",
+    "failed": "A kiadásokat nem sikerült beolvasni. {{reason}} Zárja be, majd nyissa meg újra a listát az újbóli próbálkozáshoz.",
+    "none": "A terminológiai szerver nem sorolja fel a(z) {{acronym}} egyetlen kiadását sem."
   },
   "bar": {
     "findTerms": "Fogalmak keresése",

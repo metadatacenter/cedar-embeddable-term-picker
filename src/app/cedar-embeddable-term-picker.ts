@@ -2045,7 +2045,12 @@ export class CedarEmbeddableTermPicker {
    * Not fetched with the search: a corpus-wide query touches a hundred ontologies and an author
    * opens one.
    */
-  private async loadHistory(acronym: string): Promise<readonly VersionInfo[]> {
+  /**
+   * Reads a source's releases, or answers null where a newer question took the read's place.
+   *
+   * An answer with no releases is not kept, so opening the history again asks again.
+   */
+  private async loadHistory(acronym: string): Promise<readonly VersionInfo[] | null> {
     const held = this.histories().get(acronym);
     if (held) {
       return held;
@@ -2064,15 +2069,33 @@ export class CedarEmbeddableTermPicker {
         operation.signal,
       );
     } catch (error) {
-      if (!operation.current()) return [];
+      if (!operation.current()) return null;
       operation.fail();
       throw error;
     }
-    if (!operation.current()) return [];
+    if (!operation.current()) return null;
     operation.finish();
     const history = response.sources.find((s) => s.sourceAcronym === acronym)?.versions ?? [];
-    this.histories.update((map) => new Map(map).set(acronym, history));
+    if (history.length) this.histories.update((map) => new Map(map).set(acronym, history));
     return history;
+  }
+
+  /**
+   * How the open history's read ended where it brought no releases: the failure, or null where the
+   * server listed none.
+   *
+   * A failed read says so in the history rather than in the notice above the results, which speaks
+   * for the search.
+   */
+  private readonly historyEnd = signal<{ readonly acronym: string; readonly failure: Message | null } | null>(null);
+
+  /** What the history says in place of its releases once its read has ended without any. */
+  protected historyNoteOf(acronym: string): readonly Passage[] | null {
+    const end = this.historyEnd();
+    if (end?.acronym !== acronym) return null;
+    return end.failure === null
+      ? [passage(this.localizer.t('history.none', { acronym }))]
+      : this.within('history.failed', 'reason', end.failure);
   }
 
   protected historyOf(acronym: string): readonly VersionInfo[] {
@@ -2105,12 +2128,17 @@ export class CedarEmbeddableTermPicker {
       return;
     }
     this.historyFor.set(acronym);
+    this.historyEnd.set(null);
+    let failure: Message | null = null;
     try {
-      await this.loadHistory(acronym);
+      const history = await this.loadHistory(acronym);
+      if (history === null || history.length) return;
     } catch (error) {
-      if (this.state.active && this.historyFor() === acronym)
-        this.error.set(messageOf(error, phrase('errors.searchFailed')));
+      failure = messageOf(error, phrase('errors.searchFailed'));
     }
+    if (!this.state.active || this.historyFor() !== acronym) return;
+    this.historyEnd.set({ acronym, failure });
+    this.announcement.set(this.historyNoteOf(acronym) ?? []);
   }
 
   /** Which release the row is currently reading: the pinned one, else the current one. */

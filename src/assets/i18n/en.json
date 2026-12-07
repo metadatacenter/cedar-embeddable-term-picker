@@ -47,7 +47,9 @@
     "effectiveDate": "effective date",
     "contentHash": "content hash",
     "noDeclaredVersion": "no declared version",
-    "reading": "Reading the releases…"
+    "reading": "Reading the releases…",
+    "failed": "The releases could not be read. {{reason}} Close and reopen the list to try again.",
+    "none": "The terminology server lists no releases of {{acronym}}."
   },
   "bar": {
     "findTerms": "Find terms",

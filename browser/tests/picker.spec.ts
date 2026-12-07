@@ -2331,6 +2331,55 @@ for (const mode of ['constraints', 'constraint']) {
   });
 }
 
+for (const [outcome, said] of [
+  [
+    'failed',
+    'The releases could not be read. The terminology server answered 500. Close and reopen the list to try again.',
+  ],
+  ['brought none', 'The terminology server lists no releases of NCIT.'],
+] as const) {
+  test(`a release history whose read ${outcome} says so in its panel, and reopening reads it again`, async ({
+    page,
+  }) => {
+    let reads = 0;
+    await stubSearch(page, (body) =>
+      body.includeVersions
+        ? {
+            sources: [
+              source('NCIT', {
+                name: 'National Cancer Institute Thesaurus',
+                versionCount: 3,
+                versions: reads === 1 && outcome === 'brought none' ? [] : RELEASES,
+              }),
+            ],
+            results: { ontology: results([]) },
+          }
+        : MELANOMA,
+    );
+    await page.route('**/search', async (route) => {
+      if (!route.request().postDataJSON().includeVersions) return route.fallback();
+      reads += 1;
+      if (reads === 1 && outcome === 'failed') return route.fulfill({ status: 500, body: '' });
+      return route.fallback();
+    });
+    await page.goto('/?mode=constraints');
+    await search(page, 'melanoma');
+    const picker = page.locator('cedar-embeddable-term-picker');
+    await picker.getByRole('tab', { name: /^Ontologies/ }).click();
+    const row = picker.locator('.results > .hits > .hit', { hasText: 'NCIT' });
+    const count = row.locator('button.of');
+    await count.click();
+    const history = row.locator('.history');
+    await expect(history).toHaveText(said);
+    // The search itself succeeded, so the notices above the results say nothing of the history.
+    await expect(picker.locator('.notice', { hasText: /500|releases/ })).toHaveCount(0);
+    await count.click();
+    await count.click();
+    await expect(history.locator('button.release')).toHaveCount(3);
+    expect(reads).toBe(2);
+  });
+}
+
 for (const width of [375, 1440]) {
   test(`loaded ontology releases remain visible among many results at ${width}`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
