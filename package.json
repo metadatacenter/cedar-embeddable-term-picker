@@ -77,6 +77,6 @@
     "msgpackr-extract@3.0.6": true
   },
   "overrides": {
-    "minimatch@>=7 <11.0.9": "11.0.9"
+    "minimatch@>=7 <11.0.10": "11.0.10"
   }
 }
