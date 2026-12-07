@@ -5,6 +5,17 @@ type RecordValue = Record<string, unknown>;
 const object = (value: unknown): value is RecordValue => !!value && typeof value === 'object' && !Array.isArray(value);
 const text = (value: unknown): value is string => typeof value === 'string';
 const count = (value: unknown) => Number.isSafeInteger(value) && (value as number) >= 0;
+const absentOr = (value: unknown, kind: 'string' | 'boolean') => value === undefined || typeof value === kind;
+/**
+ * A release as a source block names one. The server leaves out what it does not have rather than
+ * sending null, so a label is text wherever it is present; the picker shows each of them.
+ */
+const release = (value: unknown): boolean =>
+  object(value) &&
+  absentOr(value['id'], 'string') &&
+  absentOr(value['effectiveDate'], 'string') &&
+  absentOr(value['declaredVersion'], 'string') &&
+  absentOr(value['superseded'], 'boolean');
 const refs = (value: unknown): boolean =>
   value === undefined ||
   (Array.isArray(value) &&
@@ -56,7 +67,8 @@ export function validSearchResponse(value: unknown): value is SearchResponse {
         object(source) &&
         text(source['sourceAcronym']) &&
         text(source['sourceSystem']) &&
-        (source['versions'] === undefined || Array.isArray(source['versions'])),
+        (source['version'] === undefined || release(source['version'])) &&
+        (source['versions'] === undefined || (Array.isArray(source['versions']) && source['versions'].every(release))),
     )
   )
     return false;

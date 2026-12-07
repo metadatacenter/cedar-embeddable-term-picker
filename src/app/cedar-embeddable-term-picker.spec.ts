@@ -681,6 +681,48 @@ describe('CedarEmbeddableTermPicker', () => {
     expect(client.lastQuery?.sources).toEqual([{ sourceAcronym: 'UBERON' }]);
   });
 
+  it('stops asking for ranking pages once a page adds nothing, or after fifty', async () => {
+    const pages: number[] = [];
+    let endless = false;
+    const originalSearch = client.search.bind(client);
+    vi.spyOn(client, 'search').mockImplementation(async (query, signal) => {
+      if (query.ontologyOrder !== 'matches') return originalSearch(query, signal);
+      const page = query.page ?? 1;
+      pages.push(page);
+      // Either a server that ignores the page asked for, or one whose list never ends.
+      const batch = Array.from({ length: 200 }, (_, i) => ({
+        type: 'ontology' as const,
+        sourceSystem: 'bioportal',
+        sourceAcronym: endless ? `P${page}S${i}` : `S${i}`,
+        matchCount: 1,
+      }));
+      return {
+        query: query.query,
+        sources: [],
+        results: { ontology: { collection: batch, totalCount: 10_000, countCapped: true, page, pageSize: 200 } },
+      };
+    });
+    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    fixture.componentRef.setInput('query', 'organ');
+    await fixture.whenStable();
+    await settle();
+    await fixture.whenStable();
+    await fixture.componentInstance['openNarrowing']();
+    expect(pages).toEqual([1, 2]);
+    expect(fixture.componentInstance['candidates']()).toHaveLength(200);
+
+    endless = true;
+    pages.length = 0;
+    fixture.componentInstance['closeNarrowing']();
+    fixture.componentRef.setInput('query', 'organs');
+    await fixture.whenStable();
+    await settle();
+    await fixture.whenStable();
+    await fixture.componentInstance['openNarrowing']();
+    expect(pages).toHaveLength(50);
+    expect(fixture.componentInstance['candidates']()).toHaveLength(10_000);
+  });
+
   it('keeps the answered rows on screen while the next search runs', async () => {
     client.response = fullPage(client.response);
     const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);

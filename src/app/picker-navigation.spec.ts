@@ -306,6 +306,25 @@ describe('picker selection and browsing', () => {
       expect(client.hierarchy).toHaveBeenCalledTimes(1);
     });
 
+    it('draws a child a page repeats once, and stops reading a node whose page adds nothing', async () => {
+      const { picker } = setup();
+      const key = picker['nodeKey']('DOID', 'urn:node');
+      const first = { termIri: 'urn:a', termLabel: 'a', hasChildren: false, descendantCount: 0 };
+      const second = { termIri: 'urn:b', termLabel: 'b', hasChildren: false, descendantCount: 0 };
+      picker['nodes'].set(new Map([[key, tree('urn:node', 'node', { children: [first], childCount: 5 })]]));
+      // A server that miscounts the node, and serves an overlapping page.
+      client.hierarchy.mockResolvedValue({
+        kind: 'found',
+        hierarchy: tree('urn:node', 'node', { children: [first, second], childCount: 5 }),
+      });
+      await picker['showMore']('DOID', 'urn:node');
+      expect(picker['nodes']().get(key)?.children).toEqual([first, second]);
+      await picker['showMore']('DOID', 'urn:node');
+      expect(picker['nodes']().get(key)?.children).toEqual([first, second]);
+      await picker['showMore']('DOID', 'urn:node');
+      expect(client.hierarchy).toHaveBeenCalledTimes(2);
+    });
+
     it('says why a page of children could not be read, and keeps the ones it has', async () => {
       const { picker } = setup();
       const key = picker['nodeKey']('DOID', 'urn:node');

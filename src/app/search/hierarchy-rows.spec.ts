@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { hierarchyRows } from './hierarchy-rows';
-import type { Hierarchy, HierarchyChild } from './search-types';
+import { hierarchyRows, nodeToExtend } from './hierarchy-rows';
+import type { Hierarchy, HierarchyChild, TreeRow } from './search-types';
 
 /** Where melanoma sits in a small ontology: disease, then cancer, then melanoma and its two children. */
 const child = (iri: string, extra: Partial<HierarchyChild> = {}): HierarchyChild => ({
@@ -204,8 +204,38 @@ describe('the rows of a term tree', () => {
     },
   );
 
+  it('draws a child the source gives no label by its IRI', () => {
+    const unlabelled: Hierarchy = { ...tree, children: [{ ...child('urn:uveal'), termLabel: undefined }] };
+    expect(summary(rows(new Map(), ['urn:melanoma'], unlabelled))).toContain('      urn:uveal');
+  });
+
   it('draws a term once when the same IRI appears twice', () => {
     const repeated: Hierarchy = { ...tree, children: [child('urn:uveal'), child('urn:uveal')] };
     expect(summary(rows(new Map(), ['urn:melanoma'], repeated))).toHaveLength(4);
+  });
+});
+
+describe('the node a scroll to the foot of a tree reads on in', () => {
+  /** A row as the choice reads one: where it sits, whether it is open, and how many children it has. */
+  const node = (key: string, depth: number, shown = 0, total = 0, open = total > 0): TreeRow =>
+    ({ key, depth, open, shown, total }) as TreeRow;
+
+  it('reads on in a parent whose last child ends the tree, past an open child above it', () => {
+    // The parent's list runs to the foot of the tree. A child above its end still has children
+    // left, but the author has scrolled past the end of that child's list, not to it.
+    const drawn = [node('parent', 0, 3, 9), node('a', 1, 1, 5), node('a1', 2), node('b', 1), node('c', 1)];
+    expect(nodeToExtend(drawn, () => false)?.key).toBe('parent');
+  });
+
+  it('reads on in the deepest list that ends at the foot of the tree', () => {
+    const drawn = [node('parent', 0, 2, 9), node('a', 1), node('b', 1, 1, 5), node('b1', 2)];
+    expect(nodeToExtend(drawn, () => false)?.key).toBe('b');
+  });
+
+  it('passes over a node whose pages ran dry, and reads on in none where none is left', () => {
+    const drawn = [node('parent', 0, 2, 9), node('a', 1), node('b', 1, 1, 5), node('b1', 2)];
+    expect(nodeToExtend(drawn, (row) => row.key === 'b')?.key).toBe('parent');
+    expect(nodeToExtend([node('parent', 0, 2, 2), node('a', 1), node('b', 1)], () => false)).toBeUndefined();
+    expect(nodeToExtend([], () => false)).toBeUndefined();
   });
 });

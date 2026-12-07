@@ -259,7 +259,8 @@ export interface Hierarchy {
 export interface HierarchyChild {
   readonly links?: ConstraintLinks;
   readonly termIri: string;
-  readonly termLabel: string;
+  /** Absent where the source gives the term no label, as the server leaves out what it does not have. */
+  readonly termLabel?: string;
   readonly hasChildren: boolean;
   readonly descendantCount: number;
   /** What the source says it means, where it says anything. */

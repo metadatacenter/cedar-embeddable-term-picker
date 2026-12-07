@@ -3,7 +3,7 @@ import { Icon } from './icon';
 import { NearEnd } from './near-end';
 import { PickerCoordinator } from './search/picker-coordinator';
 import { displayConstraints, validateConstraints } from './search/constraint-validation';
-import { hierarchyRows } from './search/hierarchy-rows';
+import { hierarchyRows, nodeToExtend } from './search/hierarchy-rows';
 import { ConstraintTableComponent } from './search/constraint-table';
 import { searchableConstraints } from './search/integrated-search';
 import {
@@ -121,6 +121,11 @@ const PAGE_SIZE = 25;
 
 /** How many ontologies the narrowing panel asks for at a time. */
 const NARROWING_PAGE = 200;
+/**
+ * The most ranking pages the narrowing panel reads: 10,000 ontologies, some nine times as many as
+ * BioPortal holds, so the bound stops a server that never ends the list and nothing else.
+ */
+const MAX_CANDIDATE_PAGES = 50;
 
 /** How many of them the narrowing panel shows before its list scrolls. */
 const NARROWING_ROWS = 10;
@@ -935,6 +940,7 @@ export class CedarEmbeddableTermPicker {
     this.histories.set(new Map());
     this.hierarchies.set(new Map());
     this.nodes.set(new Map());
+    this.drainedNodes.clear();
     this.openNodes.set(new Set());
     this.historyFor.set(null);
     this.selectionProblem.set(null);
@@ -1483,7 +1489,8 @@ export class CedarEmbeddableTermPicker {
     const ticket = ++this.candidateTicket;
     this.loadingCandidates.set(true);
     try {
-      for (let page = 1; ; page++) {
+      const held = new Set<string>();
+      for (let page = 1; page <= MAX_CANDIDATE_PAGES; page++) {
         const response = await this.client.search(
           {
             query,
@@ -1497,11 +1504,19 @@ export class CedarEmbeddableTermPicker {
         if (!operation.current() || signal?.aborted || this.stale(query)) {
           return;
         }
-        const batch = (response.results.ontology?.collection ?? []).filter(isOntologyHit);
-        found.push(...batch);
+        const ranking = response.results.ontology;
+        const batch = (ranking?.collection ?? []).filter(isOntologyHit);
+        // An ontology is offered once, though a page that overlaps the last names it again.
+        const added = batch.filter((hit) => !held.has(sourceKey(hit)));
+        for (const hit of added) held.add(sourceKey(hit));
+        found.push(...added);
         for (const source of response.sources) named.set(sourceKey(source), source);
-        // A short page is the end of the list, which is the same test the results tabs use.
-        if (batch.length < NARROWING_PAGE) {
+        // A short page is the end of the list, which is the same test the results tabs use. So is a
+        // page that adds nothing, or a list as long as the server says it is: a server that ignores
+        // the page asked for would otherwise be asked for the next one without end.
+        // A capped count is a floor rather than the length of the list, so only an exact one ends it.
+        const whole = ranking !== undefined && ranking.countCapped === false && found.length >= ranking.totalCount;
+        if (batch.length < NARROWING_PAGE || added.length === 0 || whole) {
           break;
         }
       }
@@ -2641,19 +2656,25 @@ export class CedarEmbeddableTermPicker {
     if (tree.scrollHeight - tree.scrollTop - tree.clientHeight >= tree.clientHeight) {
       return;
     }
-    const truncated = this.treeRows(hit).filter((row) => row.total > row.shown && row.open);
-    const last = truncated[truncated.length - 1];
-    if (last) {
-      void this.showMore(last.acronym, last.iri);
+    const node = nodeToExtend(this.treeRows(hit), (row) => this.drainedNodes.has(row.key));
+    if (node) {
+      void this.showMore(node.acronym, node.iri);
     }
   }
 
   /** One read in flight a node, so a scroll that overtakes an earlier one does not race it. */
   private readonly nodeInFlight = new Map<string, AbortController>();
 
+  /**
+   * Nodes whose last page of children added none, so scrolling stops asking for more of them.
+   *
+   * A server that counts more children than it serves would otherwise be asked again on every scroll.
+   */
+  private readonly drainedNodes = new Set<string>();
+
   /** Adds the next page of a node's children, keeping the ones already drawn. */
   private async showMore(acronym: string, iri: string): Promise<void> {
-    if (this.nodeInFlight.has(this.nodeKey(acronym, iri))) return;
+    if (this.nodeInFlight.has(this.nodeKey(acronym, iri)) || this.drainedNodes.has(this.nodeKey(acronym, iri))) return;
     const held = this.nodes().get(this.nodeKey(acronym, iri));
     if (!held) {
       return;
@@ -2687,11 +2708,12 @@ export class CedarEmbeddableTermPicker {
       this.error.set(null);
       const found = outcome.hierarchy;
       this.nodes.update((held) => {
-        const previous = held.get(key);
-        return new Map(held).set(key, {
-          ...found,
-          children: [...(previous?.children ?? []), ...(found.children ?? [])],
-        });
+        const previous = held.get(key)?.children ?? [];
+        // A child is drawn once, though a page that overlaps the last names it again.
+        const drawn = new Set(previous.map((child) => child.termIri));
+        const added = (found.children ?? []).filter((child) => !drawn.has(child.termIri));
+        if (added.length === 0) this.drainedNodes.add(key);
+        return new Map(held).set(key, { ...found, children: [...previous, ...added] });
       });
     } catch (error) {
       if (operation.current()) {

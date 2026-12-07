@@ -83,6 +83,20 @@ describe('a search answer', () => {
     expect(valid({ sourceSystem: 'bioportal' })).toBe(false);
   });
 
+  it('holds each release a source names to text labels, which the picker shows', () => {
+    const valid = (source: Record<string, unknown>) =>
+      validSearchResponse({ ...envelope('class', hits.class), sources: [{ ...base, ...source }] });
+    const release = { id: 'hash', effectiveDate: '2026-11-01', declaredVersion: '2026-11', superseded: false };
+    expect(valid({ version: release, versions: [release, { id: 'older' }] })).toBe(true);
+    expect(valid({ version: {} })).toBe(true);
+    for (const wrong of [{ id: 3 }, { effectiveDate: 20261101 }, { declaredVersion: null }, { superseded: 'no' }]) {
+      expect(valid({ version: wrong })).toBe(false);
+      expect(valid({ versions: [release, wrong] })).toBe(false);
+    }
+    expect(valid({ version: 'hash' })).toBe(false);
+    expect(valid({ versions: ['hash'] })).toBe(false);
+  });
+
   it('refuses a kind with no count or no list, and an envelope without its query', () => {
     const results = (block: unknown) => validSearchResponse({ query: 'q', sources: [], results: { class: block } });
     expect(results({ totalCount: -1, collection: [] })).toBe(false);

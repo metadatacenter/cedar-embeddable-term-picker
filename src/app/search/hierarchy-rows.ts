@@ -60,7 +60,8 @@ export function hierarchyRows(
     const seen = new Set<string>();
     for (const child of children ?? []) {
       seen.add(child.termIri);
-      walk(child.termIri, child.termLabel, depth + 1, child.termIri === next, child);
+      // A term without a label is drawn by its IRI, as a step of the path without one is.
+      walk(child.termIri, child.termLabel ?? child.termIri, depth + 1, child.termIri === next, child);
     }
     // Also while an opened ancestor's children are still being read.
     if (next !== null && !seen.has(next)) {
@@ -71,6 +72,25 @@ export function hierarchyRows(
   const root = spine[0];
   walk(root, spineLabel(tree, root), 0, true);
   return placed(rows);
+}
+
+/**
+ * The node whose list of children an author has scrolled to the end of, where it has more to read.
+ *
+ * The lists that end at the foot of the tree are those of the last row and of each row above it
+ * that contains it. The deepest of them ends first, so it is the one reached. `drained` excludes a
+ * node whose next page brought nothing new, which a server that miscounts a node's children can
+ * leave short of its count indefinitely.
+ */
+export function nodeToExtend(rows: readonly TreeRow[], drained: (row: TreeRow) => boolean): TreeRow | undefined {
+  let above = Number.POSITIVE_INFINITY;
+  for (let index = rows.length - 1; index >= 0; index--) {
+    const row = rows[index];
+    if (row.depth >= above) continue;
+    above = row.depth;
+    if (row.open && row.total > row.shown && !drained(row)) return row;
+  }
+  return undefined;
 }
 
 /**
