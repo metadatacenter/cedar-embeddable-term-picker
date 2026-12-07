@@ -114,7 +114,11 @@
             level and its place among its siblings, so the shape can be heard as well as seen. It
             stays a list. A tree role would replace its Tab stops with arrow keys.
           -->
-          <ol class="tree" [attr.aria-label]="'detail.hierarchy' | translate" (scroll)="onTreeScroll($event, focus)">
+          <ol
+            class="tree"
+            [attr.aria-label]="'detail.hierarchy' | translate"
+            (cetpNearEnd)="onTreeScroll($event, focus)"
+          >
             @for (row of treeRows(focus); track row.key) {
             <li
               class="node"
@@ -667,7 +671,7 @@
     role="tabpanel"
     [attr.aria-labelledby]="'cetp-tab-' + activeTab()"
     #list
-    (scroll)="onScroll($event)"
+    (cetpNearEnd)="onScroll($event)"
   >
     <!--
       The results are a list. Each item holds a row and the history and detail the row opens, so a

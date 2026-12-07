@@ -639,9 +639,14 @@ describe('CedarEmbeddableTermPicker', () => {
     await fixture.whenStable();
     await settle();
     await fixture.whenStable();
+    // The ranking's names join the answer once it is whole, not a page at a time: each merge
+    // replaced the answer, and every reading of the results drawn from it.
+    const merges = vi.spyOn(fixture.componentInstance['response'], 'update');
     await fixture.componentInstance['openNarrowing']();
     await fixture.whenStable();
     expect(pages).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(merges).toHaveBeenCalledTimes(1);
+    expect(fixture.componentInstance['sourceOf']('UBERON')?.sourceAcronym).toBe('UBERON');
     const finder = shadow(fixture).querySelector<HTMLInputElement>('.finder input')!;
     finder.value = 'UBERON';
     finder.dispatchEvent(new Event('input'));

@@ -1,5 +1,6 @@
 import { TextPolicy, DisplayText } from 'cedar-model-typescript-library/policy';
 import { Icon } from './icon';
+import { NearEnd } from './near-end';
 import { PickerCoordinator } from './search/picker-coordinator';
 import { displayConstraints, validateConstraints } from './search/constraint-validation';
 import { hierarchyRows } from './search/hierarchy-rows';
@@ -181,7 +182,15 @@ const SELECTION_NOUNS: Readonly<Record<Hit['type'], Selection['noun']>> = {
 
 @Component({
   selector: CETP_TAG,
-  imports: [Icon, FontRegistrar, NgTemplateOutlet, PropertyDetailComponent, ConstraintTableComponent, TranslatePipe],
+  imports: [
+    Icon,
+    NearEnd,
+    FontRegistrar,
+    NgTemplateOutlet,
+    PropertyDetailComponent,
+    ConstraintTableComponent,
+    TranslatePipe,
+  ],
   providers: [TerminologyClient],
   viewProviders: [provideLocalization()],
   templateUrl: './cedar-embeddable-term-picker.html',
@@ -523,6 +532,20 @@ export class CedarEmbeddableTermPicker {
   protected readonly text = linkedSignal(() => this.query());
   protected readonly activeTab = signal<SearchKind>('class');
   protected readonly response = signal<SearchResponse | null>(null);
+  /**
+   * The answer's source blocks by acronym, the first of any that share one.
+   *
+   * Every row asks for its source several times a pass, and a list merged from the narrowing
+   * panel's ranking can hold a thousand sources, so finding one by walking the list cost a thousand
+   * comparisons a question.
+   */
+  private readonly sourceIndex = computed<ReadonlyMap<string, SourceBlock>>(() => {
+    const index = new Map<string, SourceBlock>();
+    for (const source of this.response()?.sources ?? []) {
+      if (!index.has(source.sourceAcronym)) index.set(source.sourceAcronym, source);
+    }
+    return index;
+  });
   /** The question `response` answers, which is not the one being asked while a search is under way. */
   private readonly answered = signal<string | null>(null);
   protected readonly error = signal<Message | null>(null);
@@ -627,6 +650,7 @@ export class CedarEmbeddableTermPicker {
 
   /** What the panel has ticked, which becomes the filter on Apply and is dropped on Cancel. */
   protected readonly narrowingDraft = signal<readonly string[]>([]);
+  private readonly drafted = computed<ReadonlySet<string>>(() => new Set(this.narrowingDraft()));
 
   private readonly narrowingChip = viewChild<ElementRef<HTMLElement>>('narrowingChip');
   private readonly narrowingPopover = viewChild<ElementRef<HTMLElement>>('narrowingPopover');
@@ -647,13 +671,26 @@ export class CedarEmbeddableTermPicker {
     if (wanted === '') {
       return this.candidates();
     }
-    return this.candidates().filter((candidate) => {
-      const name = this.candidateName(candidate.sourceAcronym);
-      return (
-        DisplayText.searchKey(candidate.sourceAcronym).includes(wanted) || DisplayText.searchKey(name).includes(wanted)
-      );
-    });
+    return this.candidateKeys()
+      .filter(({ keys }) => keys.some((key) => key.includes(wanted)))
+      .map(({ candidate }) => candidate);
   });
+
+  /**
+   * Each candidate with the forms of its acronym and name the finder matches against.
+   *
+   * Worked out once a ranking rather than once a keystroke: a query can reach a thousand
+   * ontologies, and folding every name again on each letter typed was most of the finder's work.
+   */
+  private readonly candidateKeys = computed(() =>
+    this.candidates().map((candidate) => ({
+      candidate,
+      keys: [
+        DisplayText.searchKey(candidate.sourceAcronym),
+        DisplayText.searchKey(this.candidateName(candidate.sourceAcronym)),
+      ],
+    })),
+  );
   protected readonly choosingNarrowing = signal(false);
 
   /**
@@ -1219,7 +1256,7 @@ export class CedarEmbeddableTermPicker {
   }
 
   protected isDrafted(acronym: string): boolean {
-    return this.narrowingDraft().includes(acronym);
+    return this.drafted().has(acronym);
   }
 
   /** The panel's Clear all: empties the choice, which Apply then makes the filter. */
@@ -1427,9 +1464,6 @@ export class CedarEmbeddableTermPicker {
         const batch = (response.results.ontology?.collection ?? []).filter(isOntologyHit);
         found.push(...batch);
         for (const source of response.sources) named.set(source.sourceAcronym, source);
-        this.response.update((current) =>
-          current === null ? current : { ...current, sources: mergeSources(current.sources, response.sources) },
-        );
         // A short page is the end of the list, which is the same test the results tabs use.
         if (batch.length < NARROWING_PAGE) {
           break;
@@ -1449,6 +1483,11 @@ export class CedarEmbeddableTermPicker {
     }
     if (!operation.current()) return;
     operation.finish();
+    // Merged once the ranking is whole rather than a page at a time: each merge replaced the answer,
+    // and with it every reading of the results drawn from it.
+    this.response.update((current) =>
+      current === null ? current : { ...current, sources: mergeSources(current.sources, [...named.values()]) },
+    );
     // The names travel with the ranking: the search envelope is replaced by the next answer, and
     // a narrowed answer names only the ontologies it was narrowed to.
     this.candidateSources.set(named);
@@ -1632,7 +1671,7 @@ export class CedarEmbeddableTermPicker {
   }
 
   protected sourceOf(acronym: string): SourceBlock | undefined {
-    return this.response()?.sources.find((source) => source.sourceAcronym === acronym);
+    return this.sourceIndex().get(acronym);
   }
 
   protected sourceName(acronym: string): string {
@@ -2166,8 +2205,28 @@ export class CedarEmbeddableTermPicker {
 
   /** The rows of a fold from the hit's own ontology, the hit among them. */
   private static twinsOf<T extends Hit>(hits: readonly T[], hit: Hit): readonly T[] {
-    return hits.filter((other) => other.sourceAcronym === hit.sourceAcronym);
+    let byOntology = CedarEmbeddableTermPicker.twinIndex.get(hits);
+    if (!byOntology) {
+      const grouped = new Map<string, Hit[]>();
+      for (const other of hits) {
+        const twins = grouped.get(other.sourceAcronym);
+        if (twins) twins.push(other);
+        else grouped.set(other.sourceAcronym, [other]);
+      }
+      byOntology = grouped;
+      CedarEmbeddableTermPicker.twinIndex.set(hits, byOntology);
+    }
+    return (byOntology.get(hit.sourceAcronym) ?? []) as readonly T[];
   }
+
+  /**
+   * A fold's rows by ontology, kept for as long as the fold's list exists.
+   *
+   * Every row of an open fold asks for its twins three times a pass, and filtering the fold each
+   * time made a fold of a few hundred rows cost a few hundred thousand comparisons a pass. A list of
+   * hits is never changed once made, so the grouping holds for as long as the list does.
+   */
+  private static readonly twinIndex = new WeakMap<readonly Hit[], ReadonlyMap<string, readonly Hit[]>>();
 
   /**
    * Whether the row is told apart by an identifier rather than by a parent.
@@ -2678,13 +2737,44 @@ export class CedarEmbeddableTermPicker {
    */
   protected treeRows(hit: Hit): readonly TreeRow[] {
     const tree = this.hierarchyOf(hit);
+    if (!tree) return [];
     const release = this.releaseOf(hit);
-    return tree
-      ? hierarchyRows(tree, hit.sourceAcronym, this.nodes(), this.openNodes(), (iri) =>
-          this.nodeKey(hit.sourceAcronym, iri, release),
-        )
-      : [];
+    const nodes = this.nodes();
+    const open = this.openNodes();
+    const held = this.drawnTrees.get(tree);
+    if (
+      held &&
+      held.acronym === hit.sourceAcronym &&
+      held.release === release &&
+      held.nodes === nodes &&
+      held.open === open
+    ) {
+      return held.rows;
+    }
+    const rows = hierarchyRows(tree, hit.sourceAcronym, nodes, open, (iri) =>
+      this.nodeKey(hit.sourceAcronym, iri, release),
+    );
+    this.drawnTrees.set(tree, { acronym: hit.sourceAcronym, release, nodes, open, rows });
+    return rows;
   }
+
+  /**
+   * The rows last drawn from each tree, with what they were drawn from.
+   *
+   * Flattening walks the whole tree, and the template asked for it on every pass, scrolls included.
+   * The tree and the maps of read and open nodes are replaced rather than changed, so rows drawn from
+   * the same three are the same rows.
+   */
+  private readonly drawnTrees = new WeakMap<
+    Hierarchy,
+    {
+      readonly acronym: string;
+      readonly release: string | undefined;
+      readonly nodes: ReadonlyMap<string, Hierarchy | null>;
+      readonly open: ReadonlySet<string>;
+      readonly rows: readonly TreeRow[];
+    }
+  >();
 
   /** A term reached by browsing, shaped as the constraint it would become. */
   private nodeAsHit(hit: Hit, row: TreeRow): ClassHit {

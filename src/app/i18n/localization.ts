@@ -204,8 +204,14 @@ export class Localizer {
 
   /** A count, grouped the way the active language groups digits. */
   number(value: number): string {
-    return value.toLocaleString(NUMBER_LOCALES[this.language()]);
+    return this.numbers().format(value);
   }
+
+  /**
+   * The active language's number format, made once a language rather than once a count: a list
+   * shows a count a row, and `toLocaleString` builds a formatter for each call.
+   */
+  private readonly numbers = computed(() => new Intl.NumberFormat(NUMBER_LOCALES[this.language()]));
 }
 
 /**

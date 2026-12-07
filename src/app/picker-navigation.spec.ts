@@ -1011,6 +1011,25 @@ describe('picker selection and browsing', () => {
       );
     });
 
+    it('draws a tree once until the tree, or what is read or open in it, changes', async () => {
+      const { picker } = setup();
+      client.hierarchy.mockResolvedValueOnce({
+        kind: 'found',
+        hierarchy: tree(melanoma.termIri, 'melanoma', {
+          children: [{ termIri: 'urn:a', termLabel: 'a', hasChildren: true, descendantCount: 1 }],
+          childCount: 1,
+        }),
+      });
+      await picker['readHierarchy'](melanoma);
+      const drawn = picker['treeRows'](melanoma);
+      expect(drawn.length).toBeGreaterThan(0);
+      expect(picker['treeRows'](melanoma)).toBe(drawn);
+      picker['openNodes'].update((open: ReadonlySet<string>) => new Set(open).add('another node'));
+      const redrawn = picker['treeRows'](melanoma);
+      expect(redrawn).not.toBe(drawn);
+      expect(redrawn).toEqual(drawn);
+    });
+
     it('reads no more of a tree that shows every child', async () => {
       const { picker } = setup();
       await picker['readHierarchy'](melanoma);
