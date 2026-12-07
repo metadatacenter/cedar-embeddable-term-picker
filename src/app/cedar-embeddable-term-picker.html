@@ -580,7 +580,7 @@
       <p class="empty">{{ 'narrowing.noneByThatName' | translate }}</p>
       } @else if (loadingCandidates()) {
       <p class="empty">{{ 'narrowing.looking' | translate }}</p>
-      } @else if (text().trim().length > 0) {
+      } @else if (rankable()) {
       <p class="empty">{{ 'narrowing.noneHoldsMatch' | translate }}</p>
       } @else {
       <p class="empty">{{ 'narrowing.nothingYet' | translate }}</p>

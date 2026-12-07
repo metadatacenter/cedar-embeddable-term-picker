@@ -295,7 +295,7 @@ describe('picker state transition matrix', () => {
     fixture.destroy();
   });
 
-  it('reads a pinned term row as its group opens only where a twin needs its parent', async () => {
+  it('reads a pinned term row as its group opens where the pick waits on it or a twin needs its parent', async () => {
     const { fixture, picker } = setup();
     const named = (iri: string, label: string, acronym = 'TEST'): ClassHit => ({
       ...term,
@@ -316,13 +316,20 @@ describe('picker state transition matrix', () => {
     picker['activeTab'].set('class');
     picker['toggle']('Single', [single]);
     TestBed.tick();
-    expect(client.hierarchy, 'a row with no twin shows nothing its release changes').not.toHaveBeenCalled();
+    // A row with no twin shows nothing its release changes, but opening the group picks it, and a
+    // pick in a pinned source is recorded only once its release is known to hold it.
+    expect(picker['picked']()).toEqual(single);
+    await vi.waitFor(() => expect(picker['unrecordable'](single)).toBeNull());
+    expect(client.hierarchy).toHaveBeenCalledTimes(1);
+    expect(client.hierarchy).toHaveBeenCalledWith('TEST', 'urn:single', 'older');
 
     picker['toggle']('Twin', twins);
     TestBed.tick();
-    await vi.waitFor(() => expect(client.hierarchy).toHaveBeenCalledTimes(2));
+    // The first twin is both the pick and a twin, and is read once for the two.
+    await vi.waitFor(() => expect(client.hierarchy).toHaveBeenCalledTimes(3));
     expect(client.hierarchy).toHaveBeenCalledWith('TEST', 'urn:x1', 'older');
     expect(client.hierarchy).toHaveBeenCalledWith('TEST', 'urn:x2', 'older');
+    expect(client.hierarchy.mock.calls.filter(([, iri]) => iri === 'urn:x1')).toHaveLength(1);
     fixture.destroy();
   });
 

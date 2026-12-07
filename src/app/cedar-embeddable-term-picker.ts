@@ -106,6 +106,12 @@ const DEBOUNCE_MS = 250;
 const MIN_CORPUS_QUERY = 3;
 const SHORT_QUERY_MS = 900;
 
+/**
+ * The shortest query the narrowing panel ranks ontologies for. The ranking is a corpus-wide search,
+ * which the server refuses below two characters, and asking it for one only fetched the refusal.
+ */
+const MIN_RANKING_QUERY = 2;
+
 /** Labels per page for the folding tabs, rows per page for the rest. */
 const PAGE_SIZE = 25;
 
@@ -629,6 +635,9 @@ export class CedarEmbeddableTermPicker {
    * failed are different things to tell an author, and both used to be one held null.
    */
   private readonly hierarchies = signal<ReadonlyMap<string, HierarchyOutcome>>(new Map());
+
+  /** The hierarchy reads in the air, by term, release and the question each was asked for. */
+  private readonly hierarchyReads = new Map<string, Promise<void>>();
 
   /** What each opened node of a tree holds, read as it opens. */
   private readonly nodes = signal<ReadonlyMap<string, Hierarchy | null>>(new Map());
@@ -1249,6 +1258,11 @@ export class CedarEmbeddableTermPicker {
     this.closeNarrowing(false);
   }
 
+  /** Whether the query is long enough for the narrowing panel to rank ontologies against. */
+  protected rankable(): boolean {
+    return this.text().trim().length >= MIN_RANKING_QUERY;
+  }
+
   /** What the narrowing panel calls an ontology, from the ranking that offered it. */
   protected candidateName(acronym: string): string {
     const name = this.candidateSources().get(acronym)?.sourceName ?? this.sourceOf(acronym)?.sourceName;
@@ -1265,7 +1279,7 @@ export class CedarEmbeddableTermPicker {
    */
   private async loadCandidates(): Promise<void> {
     const query = this.text().trim();
-    if (query.length === 0) {
+    if (!this.rankable()) {
       this.candidates.set([]);
       this.candidatesFor = query;
       return;
@@ -1912,7 +1926,14 @@ export class CedarEmbeddableTermPicker {
     const opening = this.expanded() !== label;
     this.expanded.update((open) => (open === label ? null : label));
     if (opening && hits.length > 0 && !hits.some((hit) => this.isSelected(hit))) {
-      this.setPick(hits[0]);
+      const first = hits[0];
+      this.setPick(first);
+      // Except where its release is fixed. A pick there is recorded only once that release is
+      // known to hold it, and nothing else read it for a row shown without its tree, so the bar
+      // said the release was being checked and Use stayed off until the row was clicked.
+      if ((first.type === 'class' || first.type === 'branch') && this.hierarchyVersion(first.sourceAcronym)) {
+        void this.readHierarchy(first);
+      }
     }
   }
 
@@ -2254,13 +2275,25 @@ export class CedarEmbeddableTermPicker {
    * Its own call rather than part of the search: a page is twenty-five terms and an author asks
    * this of the one they marked. Held once fetched, so re-marking a row costs nothing.
    */
-  private async readHierarchy(hit: ClassHit | BranchHit): Promise<void> {
+  private readHierarchy(hit: ClassHit | BranchHit): Promise<void> {
     // Keyed by release as well as by term: a hierarchy belongs to a release, so stepping an
     // ontology back asks again rather than redrawing the shape the current one happens to have.
     const key = `${this.keyOf(hit)}\u0000${this.hierarchyVersion(hit.sourceAcronym) ?? ''}`;
     if (this.hierarchies().has(key) && this.hierarchies().get(key)?.kind !== 'failed') {
-      return;
+      return Promise.resolve();
     }
+    // One read for one question, however many ask it. Stepping a release asked for the marked
+    // term's tree and its open group asked again, and the second request superseded the first
+    // without stopping it: two reads went out, and what waited on the first went on too early.
+    const question = `${key}\u0000${this.treeQuestion(hit.sourceAcronym)}`;
+    const reading = this.hierarchyReads.get(question);
+    if (reading) return reading;
+    const read = this.fetchHierarchy(hit, key).finally(() => this.hierarchyReads.delete(question));
+    this.hierarchyReads.set(question, read);
+    return read;
+  }
+
+  private async fetchHierarchy(hit: ClassHit | BranchHit, key: string): Promise<void> {
     const iri = this.termIriOf(hit);
     const nodeKey = this.nodeKey(hit.sourceAcronym, iri);
     const operation = this.state.begin(`hierarchy:${key}`, () => this.treeQuestion(hit.sourceAcronym));

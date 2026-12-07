@@ -563,6 +563,38 @@ describe('picker selection and browsing', () => {
   });
 
   describe('narrowing', () => {
+    it('ranks no ontology for one character, which the server would refuse, and does for two', async () => {
+      const { picker } = setup();
+      picker['text'].set('c');
+      await picker['openNarrowing']();
+      expect(client.search).not.toHaveBeenCalled();
+      expect(picker['candidates']()).toEqual([]);
+      expect(picker['rankable']()).toBe(false);
+      picker['closeNarrowing']();
+      client.search.mockResolvedValueOnce({
+        ...answer,
+        query: 'ce',
+        results: { ontology: { ...answer.results.class!, collection: [] } },
+      });
+      picker['text'].set('ce');
+      await picker['openNarrowing']();
+      expect(client.search).toHaveBeenCalledOnce();
+      expect(client.search.mock.calls[0][0]).toMatchObject({ query: 'ce', types: ['ontology'] });
+    });
+
+    it("reads a term's tree once for any number who ask for it at once", async () => {
+      const { picker } = setup();
+      picker['response'].set(answer);
+      let deliver!: (outcome: unknown) => void;
+      client.hierarchy.mockReturnValueOnce(new Promise((resolve) => (deliver = resolve)));
+      const first = picker['readHierarchy'](melanoma);
+      const second = picker['readHierarchy'](melanoma);
+      deliver({ kind: 'found', hierarchy: tree(melanoma.termIri, 'melanoma') });
+      await Promise.all([first, second]);
+      expect(client.hierarchy).toHaveBeenCalledOnce();
+      expect(picker['hierarchyOutcomeOf'](melanoma)).toMatchObject({ kind: 'found' });
+    });
+
     it('drafts the ontologies ticked, and makes them the filter only on Apply and only when changed', () => {
       const { picker } = setup();
       picker['toggleCandidate']('NCIT');
