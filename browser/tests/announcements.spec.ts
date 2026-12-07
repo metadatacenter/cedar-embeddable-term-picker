@@ -156,3 +156,55 @@ test('scrolling for more says the list is reading, then that it has ended', asyn
   await expect(region(page)).toHaveText('no more matches');
   expect(await said(page)).toEqual(['reading more…', 'no more matches']);
 });
+
+test('a page read for one tab says so under that tab alone', async ({ page }) => {
+  const first = Array.from({ length: 25 }, (_, index) => classHit('NCIT', `Melanoma ${index + 1}`));
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/search', async (route) => {
+    if (route.request().url().includes('/properties/')) {
+      await route.fulfill({ json: { totalCount: 0, request: { limit: 25, offset: 0 }, currentOffset: 0, items: [] } });
+      return;
+    }
+    const body = route.request().postDataJSON();
+    const page = pageOf(body);
+    if (page === 2) await held;
+    const collection = page === 1 ? first : page === 2 ? [classHit('NCIT', 'Melanoma 26')] : [];
+    await route.fulfill({
+      json: {
+        query: body.query,
+        sources: [source('NCIT')],
+        results: {
+          class: results(collection, { totalCount: 26, distinctLabelCount: 26, page }),
+          ...(page === 1
+            ? {
+                branch: results([branchHit('NCIT', 'Melanoma', 'Melanocytic Neoplasm', 321)], {
+                  distinctLabelCount: 1,
+                }),
+              }
+            : {}),
+        },
+      },
+    });
+  });
+  await openEmpty(page);
+  await field(page).fill('melanoma');
+  await expect(region(page)).toHaveText(/^Results: Terms 26/);
+
+  const tail = picker(page).locator('.tail');
+  const list = picker(page).locator('.results');
+  await list.evaluate((element) => element.scrollTo({ top: element.scrollHeight }));
+  await expect(tail).toHaveText('reading more…');
+  // The page is the Terms tab's. Branches is not growing, and its foot says nothing.
+  await picker(page)
+    .getByRole('tab', { name: /^Branches/ })
+    .click();
+  await expect(picker(page).locator('.rowhead')).toHaveCount(1);
+  await expect(tail).toHaveText('');
+  await picker(page)
+    .getByRole('tab', { name: /^Terms/ })
+    .click();
+  await expect(tail).toHaveText('reading more…');
+  release();
+  await expect(tail).toHaveText('no more matches');
+});

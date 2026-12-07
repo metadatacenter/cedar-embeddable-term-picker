@@ -439,7 +439,7 @@ describe('picker state transition matrix', () => {
         current.resolve(response('Current'));
         await replacement;
         expect(picker['response']()).toEqual(response('Current'));
-        expect(picker['loadingMore']()).toBe(false);
+        expect(picker['appendingTo']()).toBeNull();
       });
     }
 

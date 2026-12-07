@@ -142,7 +142,7 @@ async function replay(history: Command[]) {
       nodes: [...picker['nodes']()],
       histories: [...picker['hierarchies']()],
       searching: picker['searching'](),
-      loading: picker['loadingMore'](),
+      appending: picker['appendingTo'](),
       error: picker['error'](),
       emitted,
     });

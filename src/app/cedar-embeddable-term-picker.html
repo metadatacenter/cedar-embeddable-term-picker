@@ -1011,7 +1011,7 @@
       under it, so the line that comes and goes lengthens what scrolls rather than the box around it.
     -->
     <p class="tail">
-      @if (loadingMore()) { {{ 'status.readingMore' | translate }} } @else if (isExhausted(activeTab()) &&
+      @if (appendingTo() === activeTab()) { {{ 'status.readingMore' | translate }} } @else if (isExhausted(activeTab()) &&
       pageOf(activeTab()) > 1) { {{ 'status.noMore' | translate }} }
     </p>
   </div>

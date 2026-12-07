@@ -1081,7 +1081,7 @@ describe('picker selection and browsing', () => {
       expect(picker['error']()).toBe('offline');
       expect(picker['pageOf']('class')).toBe(1);
       expect(picker['searching']()).toBe(false);
-      expect(picker['loadingMore']()).toBe(false);
+      expect(picker['appendingTo']()).toBeNull();
       expect(picker['isExhausted']('class')).toBe(false);
     });
 

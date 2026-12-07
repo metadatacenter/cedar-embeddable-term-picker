@@ -486,13 +486,15 @@ export class CedarEmbeddableTermPicker {
   protected readonly searching = signal(false);
 
   /**
-   * Whether a page is being appended, as against a search being run.
+   * The tab a page is being appended to, as against a search being run, or null where none is.
    *
    * Its own signal because the two read differently at the bottom of the list: appending is "more
    * of what you are looking at", and a first search has nothing yet to be more of. The tab strip
-   * says a search is running; this says the list is growing.
+   * says a search is running; this says the list is growing. Which list, because the tail is the
+   * foot of the tab on screen: a page read for the tab an author had left said it was reading more
+   * of the one they had moved to.
    */
-  protected readonly loadingMore = signal(false);
+  protected readonly appendingTo = signal<SearchKind | null>(null);
 
   /**
    * What the picker last said to someone who cannot see the list change, in the language it was
@@ -701,7 +703,7 @@ export class CedarEmbeddableTermPicker {
       for (const request of this.nodeInFlight.values()) request.abort();
       this.nodeInFlight.clear();
       this.inFlight?.abort();
-      this.loadingMore.set(false);
+      this.appendingTo.set(null);
     });
 
     // A host that names a terminology server does so before the first search, and
@@ -866,7 +868,7 @@ export class CedarEmbeddableTermPicker {
     this.inFlight?.abort();
     if (!this.state.active) return;
     const operation = this.state.begin('search', () => this.question());
-    this.loadingMore.set(false);
+    this.appendingTo.set(null);
     if (query.length === 0 || this.configurationError() || !this.tabs().length) {
       this.settle(null);
       this.error.set(null);
@@ -1449,7 +1451,7 @@ export class CedarEmbeddableTermPicker {
     const operation = this.state.begin('page', () => this.question());
     const page = this.pageOf(kind) + 1;
     this.searching.set(true);
-    this.loadingMore.set(true);
+    this.appendingTo.set(kind);
     if (asked) this.announcement.set([passage(this.localizer.t('status.readingMore'))]);
     const signal = this.alongside();
     let failed = false;
@@ -1496,7 +1498,7 @@ export class CedarEmbeddableTermPicker {
       failed = true;
       this.error.set(messageOf(failure, phrase('errors.searchFailed')));
     } finally {
-      if (operation.current() && !signal?.aborted) this.loadingMore.set(false);
+      if (operation.current() && !signal?.aborted) this.appendingTo.set(null);
       // The superseding search set `searching` for its own query and owns it now; clearing it here
       // would blank the indicator in the middle of that search.
       if (operation.current() && !signal?.aborted) {
