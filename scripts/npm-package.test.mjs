@@ -9,10 +9,12 @@
  * because the packaging tests run before anything is built.
  */
 import { strict as assert } from 'node:assert';
-import { basename } from 'node:path';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { HOST_FONTS_MANIFEST, HOST_FONTS_OUT, MANIFEST, OUT } from './make-bundle.mjs';
-import { assertHostFontsBundle, packageMetadata } from './npm-package.mjs';
+import { assertHostFontsBundle, packageMetadata, publicDeclarations } from './npm-package.mjs';
 
 test('a development snapshot goes to Nexus, under the CEDAR scope', () => {
   const metadata = packageMetadata({ version: '0.1.0-dev.20260829.abc1234', description: 'd' });
@@ -73,4 +75,60 @@ test('a host-fonts bundle no smaller than the default one is refused', () => {
   const padded = Buffer.from(ELEMENT.padEnd(standalone.length));
 
   assert.throws(() => assertHostFontsBundle(standalone, padded), /no smaller/);
+});
+
+/** Declarations as the public build would emit them, in a directory of their own. */
+function declarations(files) {
+  const root = mkdtempSync(join(tmpdir(), 'cetp-types-'));
+  for (const [name, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, name)), { recursive: true });
+    writeFileSync(join(root, name), text);
+  }
+  return root;
+}
+
+test('the package carries every declaration the public API reaches, and nothing it does not', () => {
+  const root = declarations({
+    'cetp-public-api.d.ts': "export type { Hit } from './search/search-types';\n/** Read from 'nowhere'. */\n",
+    'search/search-types.d.ts':
+      "import type { Links } from './links';\nexport type Hit = { links?: Links; kind?: import('./kinds').Kind };\n",
+    'search/links.d.ts': 'export interface Links { readonly icon?: string }\n',
+    'search/kinds.d.ts': "export type Kind = 'class';\n",
+    'search/generated/left-over.d.ts': 'export type Old = string;\n',
+  });
+  try {
+    assert.deepEqual(Object.keys(publicDeclarations(root)).sort(), [
+      'cedar-embeddable-term-picker.d.ts',
+      'search/kinds.d.ts',
+      'search/links.d.ts',
+      'search/search-types.d.ts',
+    ]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('a declaration that imports a package is refused, since the package depends on none', () => {
+  const root = declarations({
+    'cetp-public-api.d.ts': "export type { Hit } from './search/search-types';\n",
+    'search/search-types.d.ts':
+      "import type { ConstraintLinks } from 'cedar-model-typescript-library';\nexport type Hit = { links?: ConstraintLinks };\n",
+  });
+  try {
+    assert.throws(() => publicDeclarations(root), /search\/search-types\.d\.ts imports cedar-model-typescript-library/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('a declaration that names one the public build did not emit is refused', () => {
+  const root = declarations({ 'cetp-public-api.d.ts': "export type { Hit } from './search/search-types';\n" });
+  try {
+    assert.throws(
+      () => publicDeclarations(root),
+      /name search\/search-types\.d\.ts, which the public build did not emit/,
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

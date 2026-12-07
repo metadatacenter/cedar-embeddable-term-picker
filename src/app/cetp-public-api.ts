@@ -3,11 +3,12 @@ import type { ControlledTermSet } from './search/constraint-set';
 /**
  * The contract an embedding page programs against.
  *
- * Re-exported from `search/search-types`, which carries no imports of its own, so
- * the declarations this emits stand alone: every path a host's compiler follows
- * from here is inside the published package. Adding an import of anything else to
- * either file breaks the declaration build rather than shipping a `.d.ts` naming
- * paths that exist only in this repository.
+ * Re-exported from `search/search-types` and `search/constraint-set`, which import
+ * only from beside them, so every path a host's compiler follows from here is inside
+ * the published package. The package carries every declaration this reaches and
+ * refuses one that imports a package, and its check compiles a host against the
+ * staged package alone, so an import of anything outside fails the build rather than
+ * shipping a `.d.ts` that names it.
  *
  * Types only, with no runtime values. The shipped bundle is a script that
  * registers a custom element and exports nothing at all, so a `const` declared

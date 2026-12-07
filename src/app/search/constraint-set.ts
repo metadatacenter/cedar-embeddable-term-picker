@@ -1,4 +1,4 @@
-import type { ConstraintLinks } from 'cedar-model-typescript-library';
+import type { ConstraintLinks } from './constraint-links';
 export interface ControlledTermVersionRef {
   id: string;
   effectiveDate?: string;

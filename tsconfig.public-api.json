@@ -1,11 +1,11 @@
 /*
   Emits the declarations the npm package ships.
 
-  `src/app/cetp-public-api.ts` and the one file it re-exports from, which
-  carries no imports of its own. Compiling only those is what keeps the published
-  `.d.ts` free of paths that exist in this repository and not in the package: add
-  an import of anything else and this build fails rather than shipping a broken
-  declaration.
+  `src/app/cetp-public-api.ts` and the files it reaches. Packaging carries every
+  declaration this emits that the public API reaches and refuses one that imports
+  a package, and the package check compiles a host against the staged package
+  alone, so a declaration naming a path outside the package fails the build rather
+  than shipping.
 */
 {
   "extends": "./tsconfig.json",

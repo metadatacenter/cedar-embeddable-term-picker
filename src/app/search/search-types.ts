@@ -1,4 +1,4 @@
-import type { ConstraintLinks } from './generated/terminology-links';
+import type { ConstraintLinks } from './constraint-links';
 
 /**
  * The `POST /search` contract, as the terminology server serves it.

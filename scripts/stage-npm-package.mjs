@@ -13,7 +13,7 @@ const { standalone, hostFonts } = assertSourceBundles();
 mkdirSync(TARGET, { recursive: true });
 for (const [name, bytes] of Object.entries(expectedFiles())) {
   const file = join(TARGET, name);
-  // `search/search-types.d.ts` sits in a subdirectory the public API re-exports from.
+  // The declarations the public API reaches sit in a folder beside it.
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, bytes);
 }
