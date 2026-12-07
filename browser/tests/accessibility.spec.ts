@@ -306,6 +306,20 @@ for (const [index, label] of answerTabs.entries()) {
   });
 }
 
+test('a Branches group says whether it is open, and is accessible open', async ({ page }) => {
+  await stubSearch(page, () => ANSWER);
+  await openPicker(page);
+  await search(page, 'melanoma');
+  await picker(page)
+    .getByRole('tab', { name: /Branches/ })
+    .click();
+  const group = picker(page).locator('.rowhead').first();
+  await expect(group).toHaveAttribute('aria-expanded', 'false');
+  await group.click();
+  await expect(group).toHaveAttribute('aria-expanded', 'true');
+  await expectAccessible(page, 'Branches group open');
+});
+
 /**
  * Reach the row states in the order an author does: open a fold on the first tab, show the third
  * tab and mark its first row, then open that row. Each state is scanned in a test of its own, so
@@ -709,6 +723,13 @@ async function propertyDetail(page: Page, releases = false): Promise<void> {
 test('property detail: the hierarchy', async ({ page }) => {
   await propertyDetail(page);
   await expectAccessible(page, 'property detail');
+});
+
+test("property detail: each of the hierarchy's targets is as tall as the smallest target may be", async ({ page }) => {
+  await propertyDetail(page);
+  const terms = picker(page).locator('cetp-property-detail .tree button.term');
+  await expect(terms).toHaveCount(2);
+  for (const term of await terms.all()) expect((await term.boundingBox())!.height).toBeGreaterThanOrEqual(24);
 });
 
 test('property detail: ontology releases', async ({ page }) => {

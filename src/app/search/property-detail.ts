@@ -101,7 +101,10 @@ import { PropertyHit, PropertyHierarchy, PropertySummary, VersionInfo } from './
                   <cetp-icon size="small" name="chevron-down" />
                 }
               </span>
-              <span class="term" [title]="tree.selected.property.iri">{{ tree.selected.property.label }}</span>
+              <!-- Not a Tab stop. Focus is put here when the button that led here has gone. -->
+              <span class="term" tabindex="-1" [title]="tree.selected.property.iri">{{
+                tree.selected.property.label
+              }}</span>
             </li>
             @for (child of tree.children; track child.iri; let i = $index) {
               <li
@@ -200,14 +203,28 @@ export class PropertyDetailComponent {
   protected isDescription(predicate: string): boolean {
     return predicate.endsWith('#comment') || predicate.endsWith('#definition') || predicate.endsWith('/IAO_0000115');
   }
-  protected navigate(property: Pick<PropertySummary, 'iri' | 'label' | 'kind' | 'obsolete'>): void {
-    void this.read({
+  /**
+   * Makes the detail about a parent or a child. The tree is replaced while that property is read,
+   * and the pressed button goes with it, so focus fell to the page. Unless the author has moved it
+   * since, it goes to the property the detail is now about.
+   */
+  protected async navigate(property: Pick<PropertySummary, 'iri' | 'label' | 'kind' | 'obsolete'>): Promise<void> {
+    await this.read({
       ...this.current(),
       termIri: property.iri,
       termLabel: property.label,
       propertyKind: property.kind,
       obsolete: property.obsolete,
     });
+    // Not for a detail that closed, nor for one another click has since moved on.
+    if (this.attempt?.signal.aborted || this.current().termIri !== property.iri) return;
+    afterNextRender(
+      () => {
+        if (document.activeElement !== null && document.activeElement !== document.body) return;
+        this.host.nativeElement.querySelector<HTMLElement>('.node.self > .term')?.focus();
+      },
+      { injector: this.injector },
+    );
   }
   /**
    * Reads the chosen release. The list closes and takes the pressed button with it, so focus moves
@@ -228,6 +245,8 @@ export class PropertyDetailComponent {
   protected async loadMore(): Promise<void> {
     const shown = this.hierarchy()?.children.length ?? 0;
     await this.read(this.current(), shown);
+    // A detail that closed while the page was read has nothing left to put focus in.
+    if (this.attempt?.signal.aborted) return;
     afterNextRender(
       () => {
         const detail = this.host.nativeElement;

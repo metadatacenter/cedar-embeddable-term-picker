@@ -769,8 +769,13 @@
     } @empty { @if (response()) {
     <p class="empty">{{ 'results.noTerms' | translate }}</p>
     } } } @case ('branch') { @for (group of branchGroups(); track group.label) {
-    <div class="row group">
-      <button type="button" class="rowhead oneline" (click)="toggle(group.label, group.hits)">
+    <div class="row group" [class.open]="expanded() === group.label">
+      <button
+        type="button"
+        class="rowhead oneline"
+        [attr.aria-expanded]="expanded() === group.label"
+        (click)="toggle(group.label, group.hits)"
+      >
         <span class="twist"
           ><cetp-icon size="small" [name]="expanded() === group.label ? 'chevron-down' : 'chevron-right'"
         /></span>

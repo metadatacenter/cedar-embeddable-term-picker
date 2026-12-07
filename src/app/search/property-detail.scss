@@ -87,6 +87,18 @@ code {
 button.term:hover {
   background: var(--_cetp-action-hover-surface);
 }
+// Each term is a target, so each stands as tall as the smallest target may be, as in the class
+// hierarchy, and the rows are that far apart. At the height of their text they stood 18px apart.
+// The property itself stands as tall, so the rows keep one pitch, with its label on the row's
+// centre line as a button's is.
+.node > .term,
+.more > .term {
+  min-height: spacing.$target-size-minimum;
+}
+span.term {
+  display: inline-flex;
+  align-items: center;
+}
 .self .term {
   background: var(--_cetp-selection-surface);
   color: var(--cetp-color-heading);

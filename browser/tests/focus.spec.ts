@@ -1,5 +1,15 @@
 import { Locator, Page, expect, test } from '@playwright/test';
-import { classHit, ontologyHit, results, search, source, stubHierarchy, stubSearch, tabKey } from './support';
+import {
+  classHit,
+  ontologyHit,
+  openPicker,
+  results,
+  search,
+  source,
+  stubHierarchy,
+  stubSearch,
+  tabKey,
+} from './support';
 
 /**
  * Where focus goes when the control that had it goes away, and what a key does inside a row.
@@ -301,6 +311,49 @@ test("choosing a property's release, or reading more of its children, keeps focu
   await expect(detail.getByRole('button', { name: 'More children', exact: true })).toHaveCount(0);
   await expect(detail.getByRole('button', { name: 'kid 52', exact: true })).toBeVisible();
   expect(await focused(detail.getByRole('button', { name: 'kid 50', exact: true }))).toBe(true);
+
+  // Moving to a child replaces the tree and takes the pressed button with it; focus goes to the
+  // property the detail is now about.
+  await detail.getByRole('button', { name: 'kid 3', exact: true }).press('Enter');
+  const self = detail.locator('.node.self > .term');
+  await expect(self).toHaveText('kid 3');
+  await expect.poll(() => focused(self)).toBe(true);
+});
+
+test('picking a term in the tree puts focus on it once the tree is about it', async ({ page }) => {
+  const amelanotic = 'http://ncit/Amelanotic';
+  await stubSearch(page, () => ({
+    sources: [source('NCIT')],
+    results: { class: results([classHit('NCIT', 'Melanoma', { descendantCount: 321 })]) },
+  }));
+  await stubHierarchy(page, (query) =>
+    query.get('term_iri') === amelanotic
+      ? {
+          sourceAcronym: 'NCIT',
+          termIri: amelanotic,
+          termLabel: 'Amelanotic Melanoma',
+          path: [{ termIri: 'http://ncit/Melanoma', termLabel: 'Melanoma' }],
+          children: [],
+          childCount: 0,
+          descendantCount: 0,
+        }
+      : {
+          sourceAcronym: 'NCIT',
+          termIri: query.get('term_iri'),
+          termLabel: 'Melanoma',
+          children: [{ termIri: amelanotic, termLabel: 'Amelanotic Melanoma', hasChildren: false, descendantCount: 0 }],
+          childCount: 1,
+          descendantCount: 321,
+        },
+  );
+  await openPicker(page);
+  await search(page, 'melanoma');
+  await picker(page).locator('.rowhead').first().click();
+  await picker(page).locator('.child').first().click();
+  const tree = picker(page).locator('.tree');
+  await tree.locator('.node', { hasText: 'Amelanotic Melanoma' }).locator('.term').press('Enter');
+  await expect(tree.locator('.node.self')).toContainText('Amelanotic Melanoma');
+  await expect.poll(() => focused(tree.locator('.node.self > .term'))).toBe(true);
 });
 
 test('the result tabs take one Tab stop, the arrow keys move focus along them, and Enter or Space shows one', async ({

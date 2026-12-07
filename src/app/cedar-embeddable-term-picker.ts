@@ -2557,12 +2557,24 @@ export class CedarEmbeddableTermPicker {
    * different terms. Re-rooting keeps the ancestors above, so the way back is one click on the step
    * they came from and nothing is lost by moving.
    */
-  protected pickNode(hit: Hit, row: TreeRow): void {
+  protected async pickNode(hit: Hit, row: TreeRow): Promise<void> {
     const picked = this.nodeAsHit(hit, row);
     this.setPick(picked);
     // The re-rooted tree is this term's own, which may not have been read yet: the parent said
     // whether it has children, not what they are.
-    void this.readHierarchy(picked);
+    await this.readHierarchy(picked);
+    if (!this.state.active) return;
+    // The tree is replaced while the term's own is read, and the pressed button goes with it, so
+    // focus fell to the page. Unless the author has moved it since, it goes to the term picked,
+    // which the tree is now about.
+    afterNextRender(
+      () => {
+        if (document.activeElement !== null && document.activeElement !== document.body) return;
+        const root: ParentNode = this.host.nativeElement.shadowRoot ?? this.host.nativeElement;
+        root.querySelector<HTMLElement>('.tree .node.self > .term')?.focus();
+      },
+      { injector: this.injector },
+    );
   }
 
   /**
