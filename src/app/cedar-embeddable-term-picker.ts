@@ -2082,20 +2082,12 @@ export class CedarEmbeddableTermPicker {
     return hit.type === 'ontology' ? hit.sourceAcronym : hit.termBaseIri;
   }
 
-  /** The ontology's own IRI, which is what an ontology constraint records in place of a term. */
-  /**
-   * What addresses the chosen thing, as a constraint records it.
-   *
-   * A term is its own IRI, a branch and a value set are the root everything under them hangs from,
-   * and an ontology is the ontology. The label is what an author reads and this is what is stored,
-   * so the bar says both rather than leaving the second to be inferred from the first.
-   */
   /**
    * An IRI split where its local name begins, so the bar can hold the two apart.
    *
-   * The namespace is what an IRI has most of and the local name is what identifies the term, so a
-   * plain ellipsis at the end of the line takes the only part worth reading. Split at the last
-   * separator and the layout can collapse the first half and keep the second whole.
+   * The namespace takes most of an IRI's length and the local name identifies the term, so a plain
+   * ellipsis at the end of the line hides the only part worth reading. Split at the last separator,
+   * the layout can collapse the first half and keep the second whole.
    */
   protected namespaceOf(iri: string): string {
     return iri.slice(0, iri.length - this.localNameOf(iri).length);
@@ -2106,6 +2098,14 @@ export class CedarEmbeddableTermPicker {
     return cut < 0 ? iri : iri.slice(cut + 1);
   }
 
+  /**
+   * The IRI that addresses the chosen thing, as a constraint records it.
+   *
+   * A term or a property is addressed by its own IRI, a branch or a value set by the root everything
+   * under it hangs from, and an ontology by the ontology's IRI. An author reads the label and the
+   * constraint stores this IRI, so the bar shows both rather than leaving the second to be inferred
+   * from the first.
+   */
   private iriOf(hit: Hit): string {
     switch (hit.type) {
       case 'class':
@@ -2119,6 +2119,7 @@ export class CedarEmbeddableTermPicker {
     }
   }
 
+  /** The ontology's own IRI, which an ontology constraint records in place of a term's. */
   protected sourceIriOf(hit: Hit): string {
     return this.sourceOf(hit.sourceAcronym)?.sourceIri ?? '';
   }
