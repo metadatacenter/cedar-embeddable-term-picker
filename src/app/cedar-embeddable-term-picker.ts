@@ -599,8 +599,15 @@ export class CedarEmbeddableTermPicker {
   /** The narrowing panel's candidates, ranked by matching terms rather than by name. */
   protected readonly candidates = signal<readonly OntologyHit[]>([]);
 
-  /** The text the candidates were ranked against, so the panel knows when they are stale. */
+  /**
+   * What the candidates were ranked against, so the panel knows when they are stale: the text, and
+   * the server that ranked it. Another server holds other ontologies with other counts.
+   */
   private candidatesFor: string | null = null;
+
+  private candidateKey(): string {
+    return JSON.stringify([this.text().trim(), this.terminologyBaseUrl() ?? null]);
+  }
 
   /** The candidates' source blocks, which name them. */
   private readonly candidateSources = signal<ReadonlyMap<string, SourceBlock>>(new Map());
@@ -939,7 +946,7 @@ export class CedarEmbeddableTermPicker {
       // The ontologies on offer rank against the text, so new text makes them stale. An open panel
       // refills in place, keeping its rows until the new ones arrive; a closed one asks again when it
       // next opens. Narrowing re-asks with the same text, and leaves them as they are.
-      if (this.choosingNarrowing() && this.candidatesFor !== query) {
+      if (this.choosingNarrowing() && this.candidatesFor !== this.candidateKey()) {
         void this.loadCandidates();
       }
     } catch (failure: unknown) {
@@ -1236,7 +1243,7 @@ export class CedarEmbeddableTermPicker {
     this.narrowingFilter.set('');
     this.choosingNarrowing.set(true);
     setTimeout(() => this.showNarrowing());
-    if (this.candidatesFor === this.text().trim()) {
+    if (this.candidatesFor === this.candidateKey()) {
       return;
     }
     // Ranked for other text, so not worth showing even for the moment the new ranking takes.
@@ -1357,9 +1364,10 @@ export class CedarEmbeddableTermPicker {
    */
   private async loadCandidates(): Promise<void> {
     const query = this.text().trim();
+    const key = this.candidateKey();
     if (!this.rankable()) {
       this.candidates.set([]);
-      this.candidatesFor = query;
+      this.candidatesFor = key;
       return;
     }
     // Every ontology the query reaches, not the first page of them: the list is filtered in the
@@ -1416,7 +1424,7 @@ export class CedarEmbeddableTermPicker {
     // a narrowed answer names only the ontologies it was narrowed to.
     this.candidateSources.set(named);
     this.candidates.set(found);
-    this.candidatesFor = query;
+    this.candidatesFor = key;
   }
 
   protected pageOf(kind: SearchKind): number {

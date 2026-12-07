@@ -1063,6 +1063,25 @@ describe('picker selection and browsing', () => {
       expect(picker['candidates']()).toEqual([ontology]);
     });
 
+    it('ranks the ontologies again for another server, though the text is the same', async () => {
+      const { fixture, picker } = setup();
+      await vi.advanceTimersByTimeAsync(1000);
+      client.search.mockResolvedValue({
+        ...answer,
+        results: { ontology: { totalCount: 1, countCapped: false, collection: [ontology] } },
+      });
+      await picker['openNarrowing']();
+      await picker['openNarrowing']();
+      expect(picker['choosingNarrowing']()).toBe(false);
+      fixture.componentRef.setInput('terminologyBaseUrl', 'https://other.example/');
+      fixture.detectChanges();
+      await vi.advanceTimersByTimeAsync(1000);
+      const searched = client.search.mock.calls.length;
+      await picker['openNarrowing']();
+      expect(client.search).toHaveBeenCalledTimes(searched + 1);
+      expect(client.search.mock.lastCall?.[0]).toMatchObject({ query: 'melanoma', types: ['ontology'] });
+    });
+
     it('keeps the page it had when the next one fails, and says why', async () => {
       // A first page that is the whole list asks for no next one, so this one is full.
       client.search.mockResolvedValueOnce({
