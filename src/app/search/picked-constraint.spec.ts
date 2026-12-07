@@ -178,6 +178,14 @@ describe('the constraint each kind of pick becomes', () => {
   it.each(unnamed)('names the ontology of a $type pick by its acronym when the source gives no name', (picked) => {
     expect(toControlledTermConfig(picked).ontologyName).toBe('OCHV');
   });
+
+  it.each([undefined, '', '  '])('names a value set the store holds no label for (%j) by its IRI', (label) => {
+    const picked: PickedConstraint = { type: 'valueSet', sourceAcronym: 'CEDARVS', termBaseIri: 'urn:set' };
+    expect(toControlledTermConfig({ ...picked, termBaseLabel: label })).toMatchObject({ sourceName: 'urn:set' });
+    expect(toControlledTermConfig({ ...picked, termBaseLabel: 'Yes or no' })).toMatchObject({
+      sourceName: 'Yes or no',
+    });
+  });
 });
 
 describe('the release a pick records', () => {

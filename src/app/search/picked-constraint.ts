@@ -1,5 +1,5 @@
 import type { ConstraintLinks } from 'cedar-model-typescript-library';
-import { readConstraintLinks } from 'cedar-model-typescript-library/policy';
+import { TextPolicy, readConstraintLinks } from 'cedar-model-typescript-library/policy';
 /**
  * What `<cedar-embeddable-term-picker>` emits, and what the designer stores for it.
  *
@@ -163,7 +163,13 @@ export function toControlledTermConfig(picked: PickedConstraint): ControlledTerm
       return {
         sourceType: 'value-set',
         sourceId: picked.termBaseIri,
-        sourceName: picked.termBaseLabel,
+        // A name, always, for the same reason as the source's: the server offers a value set whose
+        // label the store does not hold, and the model library refuses a value-set constraint with
+        // no name, so the designer could not add it. The selection bar names it by its IRI too.
+        sourceName:
+          picked.termBaseLabel !== undefined && !TextPolicy.isBlank(picked.termBaseLabel)
+            ? picked.termBaseLabel
+            : picked.termBaseIri,
         ontologyId: picked.sourceAcronym,
         ontologyName: sourceName,
         sourceSystem: picked.sourceSystem,
