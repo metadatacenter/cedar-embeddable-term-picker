@@ -7,6 +7,7 @@ import type {
 import { constraintAcronym, servedAcronym } from './constraint-presentation';
 import { validIri } from './constraint-validation';
 import type { ClassHit, SearchResponse, SourceBlock } from './search-types';
+import { DEFAULT_SOURCE_SYSTEM } from './source-key';
 
 /**
  * Search within a field's constraints, as the terminology server's integrated search answers it.
@@ -214,7 +215,7 @@ function hitOf(item: Wire, set: ControlledTermSet): ClassHit | null {
   const definition = item['definition'];
   return {
     type: 'class',
-    sourceSystem: constraintFor(acronym, set)?.sourceSystem || 'bioportal',
+    sourceSystem: constraintFor(acronym, set)?.sourceSystem || DEFAULT_SOURCE_SYSTEM,
     sourceAcronym: acronym,
     termIri: iri,
     termType: item['type'] === 'Value' ? 'value' : 'class',

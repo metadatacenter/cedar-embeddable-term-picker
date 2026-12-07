@@ -319,6 +319,8 @@ export interface Selection {
   /** How much a branch or a value set brings with it. Absent for a term and for an ontology. */
   readonly descendants?: number;
   readonly acronym: string;
+  /** The source the chosen thing comes from, by the system and acronym that address it. */
+  readonly source: { readonly sourceSystem: string; readonly sourceAcronym: string };
   readonly version: string;
   /** Whether the author chose that release, rather than it being whatever is current. */
   readonly pinned: boolean;

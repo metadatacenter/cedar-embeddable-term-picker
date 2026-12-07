@@ -13,6 +13,7 @@ import { Message, MessageError, messageOf, phrase } from '../i18n/localization';
 import { readSearchResponse, validHierarchy } from './response-validation';
 import type { ControlledTermSet } from './constraint-set';
 import { serverBase } from './server-base';
+import { DEFAULT_SOURCE_SYSTEM } from './source-key';
 import { INTEGRATED_SEARCH_PATH, integratedSearchRequest, integratedSearchResponse } from './integrated-search';
 
 /**
@@ -207,7 +208,7 @@ export class TerminologyClient {
           pageSize,
           collection: result.items.map(({ sourceAcronym, versionId, property }): PropertyHit => ({
             type: 'property',
-            sourceSystem: 'bioportal',
+            sourceSystem: DEFAULT_SOURCE_SYSTEM,
             sourceAcronym,
             versionId,
             termIri: property.iri,

@@ -42,6 +42,8 @@ const disease: BranchHit = {
   obsolete: false,
 };
 const ontology: OntologyHit = { type: 'ontology', sourceSystem: 'bioportal', sourceAcronym: 'DOID' };
+/** A BioPortal source as the narrowing panel holds one. */
+const bp = (sourceAcronym: string) => ({ sourceSystem: 'bioportal', sourceAcronym });
 const part: PropertyHit = {
   type: 'property',
   sourceSystem: 'bioportal',
@@ -124,9 +126,12 @@ describe('picker selection and browsing', () => {
   describe('what identifies a row', () => {
     it('keys each kind by what addresses it, so two kinds sharing an IRI stay apart', () => {
       const { picker } = setup();
-      expect(picker['keyOf'](melanoma)).toBe(`class:DOID:${DOID}1909`);
-      expect(picker['keyOf'](disease)).toBe(`branch:DOID:${DOID}4`);
-      expect(picker['keyOf'](ontology)).toBe('ontology:DOID');
+      const bpKey = 'bioportal\u0000';
+      expect(picker['keyOf'](melanoma)).toBe(`class:${bpKey}DOID:${DOID}1909`);
+      expect(picker['keyOf'](disease)).toBe(`branch:${bpKey}DOID:${DOID}4`);
+      expect(picker['keyOf'](ontology)).toBe(`ontology:${bpKey}DOID`);
+      // An acronym is its system's own, so the same acronym in another system is another row.
+      expect(picker['keyOf']({ ...melanoma, sourceSystem: 'agroportal' })).not.toBe(picker['keyOf'](melanoma));
       expect(
         picker['keyOf']({
           type: 'valueSet',
@@ -135,7 +140,7 @@ describe('picker selection and browsing', () => {
           termBaseIri: 'urn:sex',
           termBaseLabel: 'Sex',
         }),
-      ).toBe('valueSet:CEDARVS:urn:sex');
+      ).toBe(`valueSet:${bpKey}CEDARVS:urn:sex`);
       expect(
         picker['keyOf']({
           type: 'property',
@@ -148,7 +153,7 @@ describe('picker selection and browsing', () => {
           obsolete: false,
           hasChildren: false,
         }),
-      ).toBe('property:RO:object:urn:part:pin');
+      ).toBe(`property:${bpKey}RO:object:urn:part:pin`);
     });
 
     it('records a term by its IRI, a branch by its root and an ontology by its acronym', () => {
@@ -612,33 +617,64 @@ describe('picker selection and browsing', () => {
 
     it('drafts the ontologies ticked, and makes them the filter only on Apply and only when changed', () => {
       const { picker } = setup();
-      picker['toggleCandidate']('NCIT');
-      picker['toggleCandidate']('DOID');
-      expect(picker['isDrafted']('NCIT')).toBe(true);
+      picker['toggleCandidate'](bp('NCIT'));
+      picker['toggleCandidate'](bp('DOID'));
+      expect(picker['isDrafted'](bp('NCIT'))).toBe(true);
       expect(picker['narrowedTo']()).toEqual([]);
       picker['applyNarrowing']();
-      expect(picker['narrowedTo']()).toEqual(['NCIT', 'DOID']);
+      expect(picker['narrowedTo']()).toEqual([bp('NCIT'), bp('DOID')]);
       const applied = picker['narrowedTo']();
-      picker['narrowingDraft'].set(['NCIT', 'DOID']);
+      picker['narrowingDraft'].set([bp('NCIT'), bp('DOID')]);
       picker['applyNarrowing']();
       expect(picker['narrowedTo']()).toBe(applied);
-      picker['narrowingDraft'].set(['DOID', 'NCIT']);
+      picker['narrowingDraft'].set([bp('DOID'), bp('NCIT')]);
       picker['applyNarrowing']();
-      expect(picker['narrowedTo']()).toEqual(['DOID', 'NCIT']);
-      picker['narrowingDraft'].set(['DOID', 'HP']);
+      expect(picker['narrowedTo']()).toEqual([bp('DOID'), bp('NCIT')]);
+      picker['narrowingDraft'].set([bp('DOID'), bp('HP')]);
       picker['applyNarrowing']();
-      expect(picker['narrowedTo']()).toEqual(['DOID', 'HP']);
-      picker['narrowingDraft'].set(['DOID']);
+      expect(picker['narrowedTo']()).toEqual([bp('DOID'), bp('HP')]);
+      picker['narrowingDraft'].set([bp('DOID')]);
       picker['applyNarrowing']();
-      expect(picker['narrowedTo']()).toEqual(['DOID']);
-      picker['narrowingDraft'].set(['DOID', 'HP']);
+      expect(picker['narrowedTo']()).toEqual([bp('DOID')]);
+      picker['narrowingDraft'].set([bp('DOID'), bp('HP')]);
       picker['applyNarrowing']();
-      picker['toggleCandidate']('DOID');
-      expect(picker['narrowingDraft']()).toEqual(['HP']);
+      picker['toggleCandidate'](bp('DOID'));
+      expect(picker['narrowingDraft']()).toEqual([bp('HP')]);
       picker['clearDraft']();
       expect(picker['narrowingDraft']()).toEqual([]);
       picker['clearNarrowing']();
       expect(picker['narrowedTo']()).toEqual([]);
+    });
+  });
+
+  describe('telling sources apart', () => {
+    const agro = { ...answer.sources[0], sourceSystem: 'agroportal', sourceName: 'Agronomy Disease Ontology' };
+
+    it('keeps apart two systems that serve one acronym, and reads a system in any case', () => {
+      const { picker } = setup();
+      picker['response'].set({ ...answer, sources: [answer.sources[0], agro] });
+      expect(picker['sourceOf']({ sourceAcronym: 'DOID' })?.sourceName).toBe('Human Disease Ontology');
+      expect(picker['sourceOf']({ sourceSystem: 'BioPortal', sourceAcronym: 'DOID' })?.sourceName).toBe(
+        'Human Disease Ontology',
+      );
+      expect(picker['sourceOf']({ sourceSystem: 'AgroPortal', sourceAcronym: 'DOID' })?.sourceName).toBe(
+        'Agronomy Disease Ontology',
+      );
+      expect(picker['sourceName']({ sourceSystem: 'agroportal', sourceAcronym: 'DOID' })).toBe(
+        'Agronomy Disease Ontology',
+      );
+    });
+
+    it('drafts a source of one system without drafting its namesake in another', () => {
+      const { picker } = setup();
+      picker['toggleCandidate']({ sourceSystem: 'AgroPortal', sourceAcronym: 'DOID' });
+      expect(picker['isDrafted']({ sourceAcronym: 'DOID' })).toBe(false);
+      expect(picker['isDrafted']({ sourceSystem: 'agroportal', sourceAcronym: 'DOID' })).toBe(true);
+      picker['toggleCandidate'](bp('DOID'));
+      picker['applyNarrowing']();
+      expect(picker['narrowedTo']()).toEqual([{ sourceSystem: 'agroportal', sourceAcronym: 'DOID' }, bp('DOID')]);
+      picker['toggleCandidate']({ sourceSystem: 'AGROPORTAL', sourceAcronym: 'DOID' });
+      expect(picker['narrowingDraft']()).toEqual([bp('DOID')]);
     });
   });
 
@@ -1082,11 +1118,11 @@ describe('picker selection and browsing', () => {
         results: { ontology: { totalCount: 1, countCapped: false, collection: [ontology] } },
       };
       client.search.mockResolvedValue(ranking);
-      picker['narrowedTo'].set(['DOID']);
+      picker['narrowedTo'].set([bp('DOID')]);
       picker['narrowingFilter'].set('typed');
       await picker['openNarrowing']();
       expect(picker['choosingNarrowing']()).toBe(true);
-      expect(picker['narrowingDraft']()).toEqual(['DOID']);
+      expect(picker['narrowingDraft']()).toEqual([bp('DOID')]);
       expect(picker['narrowingFilter']()).toBe('');
       expect(picker['candidates']()).toEqual([ontology]);
       const asked = client.search.mock.calls.length;

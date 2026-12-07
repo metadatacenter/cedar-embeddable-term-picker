@@ -1,4 +1,5 @@
 import type { ControlledTermConfig } from './constraint-set';
+import { systemOf } from './source-key';
 
 /** The translation key of the word a constraint row uses for its kind. */
 export function constraintKind(c: ControlledTermConfig): string {
@@ -85,7 +86,7 @@ export function constraintAcronym(c: ControlledTermConfig): string {
 export function constraintIdentity(c: ControlledTermConfig): string {
   return JSON.stringify([
     c.sourceType,
-    c.sourceSystem || 'bioportal',
+    systemOf(c.sourceSystem),
     constraintAcronym(c),
     c.sourceType === 'ontology' ? c.ontologyId : constraintUri(c),
     c.version?.id ?? null,

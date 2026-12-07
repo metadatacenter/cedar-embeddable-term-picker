@@ -37,6 +37,7 @@ import { ControlledTermSet, ControlledTermConfig, ControlledTermAction } from '.
 import { toControlledTermConfig, valueSetName } from './search/picked-constraint';
 import { plainCopy } from './search/plain-copy';
 import { serverBase } from './search/server-base';
+import { SourceRef, sameSystem, selectorOf, sourceKey, systemOf } from './search/source-key';
 import { PropertyDetailComponent } from './search/property-detail';
 import { NgTemplateOutlet } from '@angular/common';
 import { InterpolationParameters, TranslatePipe } from '@ngx-translate/core';
@@ -151,9 +152,9 @@ export interface BranchGroup {
 
 /** Later pages and side queries name sources the first response did not, so blocks accumulate. */
 function mergeSources(current: readonly SourceBlock[], incoming: readonly SourceBlock[]): readonly SourceBlock[] {
-  const merged = new Map(current.map((source) => [source.sourceAcronym, source]));
+  const merged = new Map(current.map((source) => [sourceKey(source), source]));
   for (const source of incoming) {
-    merged.set(source.sourceAcronym, source);
+    merged.set(sourceKey(source), source);
   }
   return [...merged.values()];
 }
@@ -450,7 +451,9 @@ export class CedarEmbeddableTermPicker {
             ]
           : [];
       });
-      return [...new Map(named.map((source) => [JSON.stringify(source), source])).values()];
+      return [
+        ...new Map(named.map((source) => [JSON.stringify([sourceKey(source), source.version]), source])).values(),
+      ];
     }
     const sources = this.safeSources();
     // The search response groups by acronym, so two releases of one source must
@@ -533,18 +536,22 @@ export class CedarEmbeddableTermPicker {
   protected readonly activeTab = signal<SearchKind>('class');
   protected readonly response = signal<SearchResponse | null>(null);
   /**
-   * The answer's source blocks by acronym, the first of any that share one.
+   * The answer's source blocks by the system and acronym that address them, and by acronym alone,
+   * the first of any that share one.
    *
    * Every row asks for its source several times a pass, and a list merged from the narrowing
    * panel's ranking can hold a thousand sources, so finding one by walking the list cost a thousand
-   * comparisons a question.
+   * comparisons a question. The acronym alone serves what the server addresses by acronym alone,
+   * which is a source's releases and the trees read at them.
    */
-  private readonly sourceIndex = computed<ReadonlyMap<string, SourceBlock>>(() => {
-    const index = new Map<string, SourceBlock>();
+  private readonly sourceIndex = computed(() => {
+    const bySource = new Map<string, SourceBlock>();
+    const byAcronym = new Map<string, SourceBlock>();
     for (const source of this.response()?.sources ?? []) {
-      if (!index.has(source.sourceAcronym)) index.set(source.sourceAcronym, source);
+      if (!bySource.has(sourceKey(source))) bySource.set(sourceKey(source), source);
+      if (!byAcronym.has(source.sourceAcronym)) byAcronym.set(source.sourceAcronym, source);
     }
-    return index;
+    return { bySource, byAcronym };
   });
   /** The question `response` answers, which is not the one being asked while a search is under way. */
   private readonly answered = signal<string | null>(null);
@@ -626,7 +633,14 @@ export class CedarEmbeddableTermPicker {
    * of search — the server keeps the same index, matching and paging — so the results an author was
    * reading do not shift underneath them, they only get shorter.
    */
-  protected readonly narrowedTo = signal<readonly string[]>([]);
+  protected readonly narrowedTo = signal<readonly SourceRef[]>([]);
+
+  /** The chip's words for the ontologies the results are narrowed to: their acronyms. */
+  protected readonly narrowedNames = computed(() =>
+    this.narrowedTo()
+      .map((source) => source.sourceAcronym)
+      .join(', '),
+  );
 
   /** The narrowing panel's candidates, ranked by matching terms rather than by name. */
   protected readonly candidates = signal<readonly OntologyHit[]>([]);
@@ -641,7 +655,7 @@ export class CedarEmbeddableTermPicker {
     return JSON.stringify([this.text().trim(), this.terminologyBaseUrl() ?? null]);
   }
 
-  /** The candidates' source blocks, which name them. */
+  /** The candidates' source blocks by the pair that addresses each, which name them. */
   private readonly candidateSources = signal<ReadonlyMap<string, SourceBlock>>(new Map());
 
   /** Whether a ranking is on its way, which the panel says rather than claiming no ontology matched. */
@@ -649,8 +663,8 @@ export class CedarEmbeddableTermPicker {
   private candidateTicket = 0;
 
   /** What the panel has ticked, which becomes the filter on Apply and is dropped on Cancel. */
-  protected readonly narrowingDraft = signal<readonly string[]>([]);
-  private readonly drafted = computed<ReadonlySet<string>>(() => new Set(this.narrowingDraft()));
+  protected readonly narrowingDraft = signal<readonly SourceRef[]>([]);
+  private readonly drafted = computed<ReadonlySet<string>>(() => new Set(this.narrowingDraft().map(sourceKey)));
 
   private readonly narrowingChip = viewChild<ElementRef<HTMLElement>>('narrowingChip');
   private readonly narrowingPopover = viewChild<ElementRef<HTMLElement>>('narrowingPopover');
@@ -685,10 +699,7 @@ export class CedarEmbeddableTermPicker {
   private readonly candidateKeys = computed(() =>
     this.candidates().map((candidate) => ({
       candidate,
-      keys: [
-        DisplayText.searchKey(candidate.sourceAcronym),
-        DisplayText.searchKey(this.candidateName(candidate.sourceAcronym)),
-      ],
+      keys: [DisplayText.searchKey(candidate.sourceAcronym), DisplayText.searchKey(this.candidateName(candidate))],
     })),
   );
   protected readonly choosingNarrowing = signal(false);
@@ -762,8 +773,8 @@ export class CedarEmbeddableTermPicker {
 
   private readonly observedHashes = signal(new Map<string, string>());
 
-  private hashKey(system: string, acronym: string): string {
-    return `${this.terminologyBaseUrl()}|${system}|${acronym}`;
+  private hashKey(system: string | undefined, acronym: string): string {
+    return `${this.terminologyBaseUrl()}|${systemOf(system)}|${acronym}`;
   }
 
   constructor() {
@@ -1241,22 +1252,32 @@ export class CedarEmbeddableTermPicker {
 
   private sourceSelectors(): readonly SourceSelector[] | undefined {
     if (this.effectiveSources().length) return this.effectiveSources();
-    const acronyms = this.narrowedTo();
-    return acronyms.length === 0 ? undefined : acronyms.map((sourceAcronym) => ({ sourceAcronym }));
+    const narrowed = this.narrowedTo();
+    return narrowed.length === 0 ? undefined : narrowed.map(selectorOf);
   }
 
   /**
    * Adds an ontology to the panel's choice, or takes it out. Nothing is searched until Apply, so a
    * run of clicks is one question rather than one per click.
+   *
+   * Held as the system and acronym together: a request that named the acronym alone asked for
+   * BioPortal's ontology of that name, whichever system the ticked one came from.
    */
-  protected toggleCandidate(acronym: string): void {
+  protected toggleCandidate(candidate: SourceRef): void {
+    const key = sourceKey(candidate);
+    const chosen = { sourceSystem: systemOf(candidate.sourceSystem), sourceAcronym: candidate.sourceAcronym };
     this.narrowingDraft.update((current) =>
-      current.includes(acronym) ? current.filter((a) => a !== acronym) : [...current, acronym],
+      this.drafted().has(key) ? current.filter((source) => sourceKey(source) !== key) : [...current, chosen],
     );
   }
 
-  protected isDrafted(acronym: string): boolean {
-    return this.drafted().has(acronym);
+  protected isDrafted(candidate: SourceRef): boolean {
+    return this.drafted().has(sourceKey(candidate));
+  }
+
+  /** What the narrowing list tracks a row by, which is the source it offers. */
+  protected sourceKeyOf(source: SourceRef): string {
+    return sourceKey(source);
   }
 
   /** The panel's Clear all: empties the choice, which Apply then makes the filter. */
@@ -1269,7 +1290,7 @@ export class CedarEmbeddableTermPicker {
     const chosen = this.narrowingDraft();
     this.closeNarrowing();
     const current = this.narrowedTo();
-    if (chosen.length !== current.length || chosen.some((acronym, i) => acronym !== current[i])) {
+    if (chosen.length !== current.length || chosen.some((source, i) => sourceKey(source) !== sourceKey(current[i]))) {
       this.narrowedTo.set(chosen);
     }
   }
@@ -1415,9 +1436,9 @@ export class CedarEmbeddableTermPicker {
   }
 
   /** What the narrowing panel calls an ontology, from the ranking that offered it. */
-  protected candidateName(acronym: string): string {
-    const name = this.candidateSources().get(acronym)?.sourceName ?? this.sourceOf(acronym)?.sourceName;
-    return name === undefined || name === acronym ? '' : name;
+  protected candidateName(candidate: SourceRef): string {
+    const name = this.candidateSources().get(sourceKey(candidate))?.sourceName ?? this.sourceOf(candidate)?.sourceName;
+    return name === undefined || name === candidate.sourceAcronym ? '' : name;
   }
 
   /**
@@ -1463,7 +1484,7 @@ export class CedarEmbeddableTermPicker {
         }
         const batch = (response.results.ontology?.collection ?? []).filter(isOntologyHit);
         found.push(...batch);
-        for (const source of response.sources) named.set(source.sourceAcronym, source);
+        for (const source of response.sources) named.set(sourceKey(source), source);
         // A short page is the end of the list, which is the same test the results tabs use.
         if (batch.length < NARROWING_PAGE) {
           break;
@@ -1670,12 +1691,20 @@ export class CedarEmbeddableTermPicker {
     }
   }
 
-  protected sourceOf(acronym: string): SourceBlock | undefined {
-    return this.sourceIndex().get(acronym);
+  protected sourceOf(source: SourceRef): SourceBlock | undefined {
+    return this.sourceIndex().bySource.get(sourceKey(source));
   }
 
-  protected sourceName(acronym: string): string {
-    return this.sourceOf(acronym)?.sourceName ?? acronym;
+  /**
+   * A source the server addresses by acronym alone: a source's releases and the trees read at them
+   * are asked for by acronym, so whatever holds one of those has only the acronym to go on.
+   */
+  private sourceByAcronym(acronym: string): SourceBlock | undefined {
+    return this.sourceIndex().byAcronym.get(acronym);
+  }
+
+  protected sourceName(source: SourceRef): string {
+    return this.sourceOf(source)?.sourceName ?? source.sourceAcronym;
   }
 
   /**
@@ -1685,8 +1714,8 @@ export class CedarEmbeddableTermPicker {
    * the rows said nothing about it. Only the well-known repositories get a name; anything else is
    * shown as the catalog recorded it rather than guessed at, and a direct download says so.
    */
-  protected authorityOf(acronym: string): string {
-    const source = this.sourceOf(acronym);
+  protected authorityOf(ref: SourceRef): string {
+    const source = this.sourceOf(ref);
     return source?.authorityLabel ?? source?.authority ?? '';
   }
 
@@ -1701,8 +1730,8 @@ export class CedarEmbeddableTermPicker {
   protected propertyRowName(hit: PropertyHit): string {
     return [
       this.localizer.t('results.propertyIn', { label: hit.termLabel, acronym: hit.sourceAcronym }),
-      this.sourceNameIfDistinct(hit.sourceAcronym),
-      this.authorityOf(hit.sourceAcronym),
+      this.sourceNameIfDistinct(hit),
+      this.authorityOf(hit),
       this.localizer.t(`results.propertyKind.${hit.propertyKind}`),
     ]
       .filter((part) => part !== '')
@@ -1710,14 +1739,16 @@ export class CedarEmbeddableTermPicker {
   }
 
   /** The name only when it says more than the acronym, so a row never reads "BERO BERO". */
-  protected sourceNameIfDistinct(acronym: string): string {
-    const name = this.sourceOf(acronym)?.sourceName;
+  protected sourceNameIfDistinct(source: SourceRef): string {
+    const acronym = source.sourceAcronym;
+    const name = this.sourceOf(source)?.sourceName;
     return name === undefined || name === acronym ? '' : name;
   }
 
   /** The selection's source as the bar states it: its name with the acronym after it, or the acronym alone. */
-  protected sourceLine(acronym: string): string {
-    const name = this.sourceNameIfDistinct(acronym);
+  protected sourceLine(source: SourceRef): string {
+    const acronym = source.sourceAcronym;
+    const name = this.sourceNameIfDistinct(source);
     return name === '' ? acronym : `${name} (${acronym})`;
   }
 
@@ -1728,7 +1759,7 @@ export class CedarEmbeddableTermPicker {
   protected valueSetLine(hit: ValueSetHit): string {
     return CedarEmbeddableTermPicker.line(
       [valueSetName(hit), hit.sourceAcronym],
-      [this.authorityOf(hit.sourceAcronym), this.labelsOf(hit.matchedTerms)],
+      [this.authorityOf(hit), this.labelsOf(hit.matchedTerms)],
     );
   }
 
@@ -1741,8 +1772,8 @@ export class CedarEmbeddableTermPicker {
     return CedarEmbeddableTermPicker.line(
       [hit.sourceAcronym],
       [
-        this.sourceName(hit.sourceAcronym),
-        this.authorityOf(hit.sourceAcronym),
+        this.sourceName(hit),
+        this.authorityOf(hit),
         this.distinguisher(hits, hit),
         hit.type === 'class' && hit.replacedBy
           ? this.localizer.t('detail.replacedBy', { term: hit.replacedBy.termLabel ?? hit.replacedBy.termIri })
@@ -1757,10 +1788,7 @@ export class CedarEmbeddableTermPicker {
    * ellipsis.
    */
   protected propertyLine(hit: PropertyHit): string {
-    return CedarEmbeddableTermPicker.line(
-      [hit.sourceAcronym],
-      [this.sourceNameIfDistinct(hit.sourceAcronym), this.authorityOf(hit.sourceAcronym)],
-    );
+    return CedarEmbeddableTermPicker.line([hit.sourceAcronym], [this.sourceNameIfDistinct(hit), this.authorityOf(hit)]);
   }
 
   /**
@@ -1768,10 +1796,7 @@ export class CedarEmbeddableTermPicker {
    * row is one line and gives way to an ellipsis.
    */
   protected ontologyLine(hit: OntologyHit): string {
-    return CedarEmbeddableTermPicker.line(
-      [this.sourceName(hit.sourceAcronym), hit.sourceAcronym],
-      [this.authorityOf(hit.sourceAcronym)],
-    );
+    return CedarEmbeddableTermPicker.line([this.sourceName(hit), hit.sourceAcronym], [this.authorityOf(hit)]);
   }
 
   /**
@@ -1786,7 +1811,7 @@ export class CedarEmbeddableTermPicker {
   protected versionOf(acronym: string): string {
     const pinned = this.pinned().get(acronym);
     const scope = this.fieldScope();
-    if (pinned !== undefined || scope === null) return this.nameOf(pinned ?? this.sourceOf(acronym)?.version);
+    if (pinned !== undefined || scope === null) return this.nameOf(pinned ?? this.sourceByAcronym(acronym)?.version);
     // A search within a field's constraints says nothing about releases, so a row names the one its
     // source's constraints pin. Where they pin two, a term found there cannot be said to come from
     // either, and the row names none rather than calling it latest.
@@ -1968,10 +1993,8 @@ export class CedarEmbeddableTermPicker {
   protected constraintHash(constraint: ControlledTermConfig): string | undefined {
     if (typeof constraint.version?.id === 'string') return constraint.version.id;
     const acronym = this.constraintAcronym(constraint);
-    const source = this.sourceOf(acronym);
-    return source && (!constraint.sourceSystem || constraint.sourceSystem === source.sourceSystem)
-      ? source.version?.id
-      : this.observedHashes().get(this.hashKey(constraint.sourceSystem || 'bioportal', acronym));
+    const source = this.sourceOf({ sourceSystem: constraint.sourceSystem, sourceAcronym: acronym });
+    return source ? source.version?.id : this.observedHashes().get(this.hashKey(constraint.sourceSystem, acronym));
   }
 
   protected readonly constraintHashes = computed(() =>
@@ -1994,8 +2017,8 @@ export class CedarEmbeddableTermPicker {
     return CedarEmbeddableTermPicker.split(acronym, this.text().trim());
   }
 
-  protected splitName(acronym: string): readonly [string, string, string] {
-    return CedarEmbeddableTermPicker.split(this.sourceName(acronym), this.text().trim());
+  protected splitName(source: SourceRef): readonly [string, string, string] {
+    return CedarEmbeddableTermPicker.split(this.sourceName(source), this.text().trim());
   }
 
   /** A string cut around the query: before, the match itself, after. */
@@ -2101,15 +2124,15 @@ export class CedarEmbeddableTermPicker {
    */
   /** Identifies a row across the four kinds, which have no one identifier between them. */
   protected keyOf(hit: Hit): string {
+    const source = sourceKey(hit);
     if (hit.type === 'ontology') {
-      return `ontology:${hit.sourceAcronym}`;
+      return `ontology:${source}`;
     }
-    if (hit.type === 'property')
-      return `property:${hit.sourceAcronym}:${hit.propertyKind}:${hit.termIri}:${hit.versionId}`;
+    if (hit.type === 'property') return `property:${source}:${hit.propertyKind}:${hit.termIri}:${hit.versionId}`;
     if (hit.type === 'class') {
-      return `class:${hit.sourceAcronym}:${hit.termIri}`;
+      return `class:${source}:${hit.termIri}`;
     }
-    return `${hit.type}:${hit.sourceAcronym}:${hit.termBaseIri}`;
+    return `${hit.type}:${source}:${hit.termBaseIri}`;
   }
 
   /** The IRI a constraint would carry, which differs by kind: a class names one, a branch its root. */
@@ -2160,7 +2183,7 @@ export class CedarEmbeddableTermPicker {
 
   /** The ontology's own IRI, which an ontology constraint records in place of a term's. */
   protected sourceIriOf(hit: Hit): string {
-    return this.sourceOf(hit.sourceAcronym)?.sourceIri ?? '';
+    return this.sourceOf(hit)?.sourceIri ?? '';
   }
 
   /**
@@ -2329,14 +2352,16 @@ export class CedarEmbeddableTermPicker {
       return null;
     }
     const acronym = hit.sourceAcronym;
-    const fixed = this.effectiveSources().find((source) => source.sourceAcronym === acronym)?.version;
+    const fixed = this.effectiveSources().find(
+      (source) => source.sourceAcronym === acronym && sameSystem(source.sourceSystem, hit.sourceSystem),
+    )?.version;
     const pinned =
       hit.type === 'property'
         ? { id: hit.versionId }
         : fixed && fixed !== 'latest'
-          ? { ...this.sourceOf(acronym)?.version, id: fixed.id }
+          ? { ...this.sourceOf(hit)?.version, id: fixed.id }
           : this.pinned().get(acronym);
-    const version = this.nameOf(pinned ?? this.sourceOf(acronym)?.version);
+    const version = this.nameOf(pinned ?? this.sourceOf(hit)?.version);
     // The date and the hash only where one was chosen: they are what a pinned constraint records
     // beside the declared version, and an unpinned one records none of the three.
     const of = {
@@ -2346,13 +2371,14 @@ export class CedarEmbeddableTermPicker {
       iri: this.iriOf(hit),
       // A pin can name an extraction a later one has corrected. It still resolves, so this is
       // something to say rather than something to fix underneath the author.
-      superseded: this.sourceOf(acronym)?.version?.superseded === true,
+      superseded: this.sourceOf(hit)?.version?.superseded === true,
+      source: { sourceSystem: hit.sourceSystem, sourceAcronym: acronym },
     };
     switch (hit.type) {
       case 'ontology':
         return {
           noun: 'ontology',
-          what: this.sourceName(acronym) || acronym,
+          what: this.sourceName(hit) || acronym,
           acronym,
           version,
           pinned: pinned !== undefined,
@@ -2890,7 +2916,7 @@ export class CedarEmbeddableTermPicker {
   /** How many releases this ontology has, when it has more than the one on the row. */
   protected versionCount(acronym: string): number | undefined {
     if (this.selectionMode() === 'term' || this.actionMode()) return undefined;
-    const source = this.sourceOf(acronym);
+    const source = this.sourceByAcronym(acronym);
     const count = source?.versionCount ?? 1;
     return source?.pinnable === true && count > 1 ? count : undefined;
   }
@@ -2955,7 +2981,7 @@ export class CedarEmbeddableTermPicker {
       return;
     }
     this.selectionProblem.set(null);
-    const source = this.sourceOf(hit.sourceAcronym);
+    const source = this.sourceOf(hit);
     const config = toControlledTermConfig({
       ...hit,
       version,

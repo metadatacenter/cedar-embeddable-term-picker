@@ -143,10 +143,11 @@ describe('CedarEmbeddableTermPicker', () => {
   function narrowTo(
     fixture: ReturnType<typeof TestBed.createComponent<CedarEmbeddableTermPicker>>,
     acronym: string,
+    sourceSystem?: string,
   ): void {
     const picker = fixture.componentInstance;
     void picker['openNarrowing']();
-    picker['toggleCandidate'](acronym);
+    picker['toggleCandidate']({ sourceSystem, sourceAcronym: acronym });
     picker['applyNarrowing']();
   }
 
@@ -589,6 +590,26 @@ describe('CedarEmbeddableTermPicker', () => {
     expect(shadow(fixture).querySelector('.narrowing')?.textContent).toContain('Ontologies');
   });
 
+  it('names the system of a source outside BioPortal when it narrows to one', async () => {
+    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    fixture.componentRef.setInput('query', 'melanoma');
+    await fixture.whenStable();
+    await settle();
+    await fixture.whenStable();
+
+    narrowTo(fixture, 'NCIT', 'AgroPortal');
+    await settle();
+    await fixture.whenStable();
+    expect(client.lastQuery?.sources).toEqual([{ sourceSystem: 'agroportal', sourceAcronym: 'NCIT' }]);
+
+    // BioPortal stays unnamed, as every request named it before other systems could be named.
+    fixture.componentInstance['clearNarrowing']();
+    narrowTo(fixture, 'NCIT', 'BioPortal');
+    await settle();
+    await fixture.whenStable();
+    expect(client.lastQuery?.sources).toEqual([{ sourceAcronym: 'NCIT' }]);
+  });
+
   it('holds what is ticked in the narrowing panel as a draft until Apply', async () => {
     const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
     fixture.componentRef.setInput('query', 'melanoma');
@@ -598,7 +619,7 @@ describe('CedarEmbeddableTermPicker', () => {
     const picker = fixture.componentInstance;
 
     void picker['openNarrowing']();
-    picker['toggleCandidate']('NCIT');
+    picker['toggleCandidate']({ sourceAcronym: 'NCIT' });
     await settle();
     // Ticked, and nothing asked: a run of clicks is one search, made on Apply.
     expect(client.lastQuery?.sources).toBeUndefined();
@@ -646,7 +667,7 @@ describe('CedarEmbeddableTermPicker', () => {
     await fixture.whenStable();
     expect(pages).toEqual([1, 2, 3, 4, 5, 6]);
     expect(merges).toHaveBeenCalledTimes(1);
-    expect(fixture.componentInstance['sourceOf']('UBERON')?.sourceAcronym).toBe('UBERON');
+    expect(fixture.componentInstance['sourceOf']({ sourceAcronym: 'UBERON' })?.sourceAcronym).toBe('UBERON');
     const finder = shadow(fixture).querySelector<HTMLInputElement>('.finder input')!;
     finder.value = 'UBERON';
     finder.dispatchEvent(new Event('input'));
