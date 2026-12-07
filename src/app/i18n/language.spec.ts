@@ -108,6 +108,20 @@ describe('the language input', () => {
     expect(text(fixture, '.search .label')).toBe('Find terms');
   });
 
+  it('reads a language tag with a region, or in capitals, by its language', async () => {
+    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    for (const tag of ['hu-HU', 'HU', ' hu ', 'hu_HU']) {
+      fixture.componentRef.setInput('language', tag);
+      await fixture.whenStable();
+      expect(text(fixture, '.search .label'), tag).toBe('Fogalmak keresése');
+    }
+    for (const tag of ['en-GB', 'de-AT', 'hungarian']) {
+      fixture.componentRef.setInput('language', tag);
+      await fixture.whenStable();
+      expect(text(fixture, '.search .label'), tag).toBe('Find terms');
+    }
+  });
+
   it('lets two pickers on one page speak different languages', async () => {
     const english = TestBed.createComponent(CedarEmbeddableTermPicker);
     const hungarian = TestBed.createComponent(CedarEmbeddableTermPicker);

@@ -38,9 +38,17 @@ const TRANSLATIONS: Readonly<Record<CetpLanguage, TranslationObject>> = { en, hu
  */
 const NUMBER_LOCALES: Readonly<Record<CetpLanguage, string>> = { en: 'en-US', hu: 'hu-HU' };
 
-/** A language the picker speaks, or the default for any other value a host sets. */
+/**
+ * A language the picker speaks, or the default for any other value a host sets.
+ *
+ * A host often passes what the page already knows, `navigator.language` or the document's `lang`,
+ * which is a tag such as `hu-HU` rather than a bare `hu`. The tag is read by its language subtag,
+ * in either case and with surrounding space ignored, so `hu-HU`, `HU` and ` hu ` all mean
+ * Hungarian, and `de-AT` falls back as `de` does.
+ */
 export function languageOf(value: unknown): CetpLanguage {
-  return LANGUAGES.find((language) => language === value) ?? DEFAULT_LANGUAGE;
+  const subtag = typeof value === 'string' ? value.trim().toLowerCase().split(/[-_]/)[0] : value;
+  return LANGUAGES.find((language) => language === subtag) ?? DEFAULT_LANGUAGE;
 }
 
 /**

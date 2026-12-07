@@ -203,8 +203,9 @@ single-selection integrations.
 
 ## Appearance and Language
 
-Set `language` to `en` or `hu`, as a property or attribute. English is the
-default. Language can change at runtime, and multiple pickers can use different
+Set `language` to `en` or `hu`, as a property or attribute. A tag with a
+region, such as `hu-HU` from `navigator.language`, is read by its language.
+English is the default, and the language for any other value. Language can change at runtime, and multiple pickers can use different
 languages and service URLs. Server-provided vocabulary labels are not translated.
 
 The component uses Shadow DOM. Its supported CSS custom properties let a host
