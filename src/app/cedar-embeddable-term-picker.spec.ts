@@ -798,6 +798,23 @@ describe('CedarEmbeddableTermPicker', () => {
       ?.click();
     expect(cancelled).toBe(1);
   });
+
+  it('leaves Escape to an input method that is composing, and to a control that handled it', async () => {
+    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    await fixture.whenStable();
+    let cancelled = 0;
+    fixture.componentInstance.cancelled.subscribe(() => (cancelled += 1));
+    const field = shadow(fixture).querySelector<HTMLInputElement>('input[type=search]')!;
+    const escape = (init: KeyboardEventInit) =>
+      field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true, ...init }));
+    escape({ isComposing: true });
+    const handled = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true, cancelable: true });
+    handled.preventDefault();
+    field.dispatchEvent(handled);
+    expect(cancelled).toBe(0);
+    escape({});
+    expect(cancelled).toBe(1);
+  });
   it('assembles and applies a set while targeted changes preserve unrelated entries and actions', async () => {
     const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
     const action = {

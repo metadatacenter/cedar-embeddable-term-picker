@@ -502,13 +502,18 @@ export class CedarEmbeddableTermPicker {
   /** Emitted when the author closes the picker without choosing anything. */
   readonly cancelled = output<void>();
 
-  /** Escape leaves the picker, which a modal host will expect and an inline one does no harm by. */
+  /**
+   * Escape leaves the picker, which a modal host will expect and an inline one does no harm by.
+   *
+   * Not while an input method is composing: there Escape dismisses the candidate window, and an
+   * author typing a Japanese or Chinese query would lose the picker along with the candidates.
+   * Nor when something inside the picker has already acted on the key and said so.
+   */
   @HostListener('keydown', ['$event'])
   protected onKeydown(event: KeyboardEvent): void {
-    if (event.key === 'Escape') {
-      event.stopPropagation();
-      this.cancelled.emit();
-    }
+    if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented) return;
+    event.stopPropagation();
+    this.cancelled.emit();
   }
 
   protected readonly text = linkedSignal(() => this.query());
