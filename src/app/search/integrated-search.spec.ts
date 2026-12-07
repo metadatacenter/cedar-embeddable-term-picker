@@ -346,6 +346,15 @@ describe('reading the integrated search answer', () => {
     ]);
   });
 
+  it('says the count is a floor where the server says it read only part of a source', () => {
+    expect(read({ totalCount: 1000, countCapped: true })?.results.class).toMatchObject({
+      totalCount: 1000,
+      countCapped: true,
+    });
+    for (const countCapped of [false, null, 'true', 1])
+      expect(read({ countCapped })?.results.class?.countCapped).toBe(false);
+  });
+
   it('falls back to the window it asked for when the server states none', () => {
     expect(read({})?.results.class).toMatchObject({ page: 3, pageSize: 20, countCapped: false });
     expect(read({ request: { limit: 0 }, currentOffset: -1 })?.results.class).toMatchObject({

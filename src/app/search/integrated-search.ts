@@ -184,7 +184,10 @@ export function integratedSearchResponse(
     results: {
       class: {
         totalCount: total,
-        countCapped: false,
+        // Where the server reorders a field's sources it reads the first 1,000 results of each, and a
+        // source that held more makes the count a floor. Read as exact, the tab claimed the field
+        // offered exactly what had been read.
+        countCapped: body['countCapped'] === true,
         page,
         pageSize: answeredLimit,
         collection: hits,
