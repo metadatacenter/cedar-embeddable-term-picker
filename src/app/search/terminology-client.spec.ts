@@ -2,7 +2,10 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { messageOf, phrase } from '../i18n/localization';
 import { TerminologyClient } from './terminology-client';
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 it('searches properties locally with the requested ontology pin and merges them with classes', async () => {
   const fetcher = vi.fn(
     async (url: string) =>
@@ -561,7 +564,8 @@ it("passes the caller's cancellation to every tree and release request", async (
     url.includes('/search/hierarchy') ? { sourceAcronym: 'DOID', termIri: 'urn:t', termLabel: 't', childCount: 0 } : [],
   );
   const client = new TerminologyClient();
-  const { signal } = new AbortController();
+  const controller = new AbortController();
+  const { signal } = controller;
   await client.hierarchy('DOID', 'urn:t', undefined, signal);
   await client.propertyVersions('RO', signal);
   await client.propertyHierarchy(
@@ -578,7 +582,49 @@ it("passes the caller's cancellation to every tree and release request", async (
     },
     signal,
   );
-  expect(sent.map((request) => request.init?.signal)).toEqual([signal, signal, signal]);
+  // Each request carries its own deadline as well, so what reaches fetch is a signal that follows
+  // the caller's rather than the caller's itself.
+  expect(sent.map((request) => request.init?.signal?.aborted)).toEqual([false, false, false]);
+  controller.abort();
+  expect(sent.map((request) => request.init?.signal?.aborted)).toEqual([true, true, true]);
+});
+
+it('gives up on a server that does not answer, and says so rather than that it is unreachable', async () => {
+  const deadline = new AbortController();
+  vi.spyOn(AbortSignal, 'timeout').mockReturnValue(deadline.signal);
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(
+      (_url: string, init: RequestInit) =>
+        new Promise<Response>((_resolve, reject) =>
+          init.signal!.addEventListener('abort', () => reject(init.signal!.reason)),
+        ),
+    ),
+  );
+  const client = new TerminologyClient();
+  const asked = client.search({ query: 'q', types: ['class'] }, new AbortController().signal);
+  deadline.abort(new DOMException('The operation timed out.', 'TimeoutError'));
+  await expect(asked).rejects.toThrow();
+  expect(await asked.catch((failure: unknown) => messageOf(failure, phrase('errors.searchFailed')))).toEqual(
+    phrase('errors.timedOut', { seconds: 30 }),
+  );
+  expect(AbortSignal.timeout).toHaveBeenCalledWith(30_000);
+});
+
+it("lets the caller's cancellation stay a cancellation while the deadline stands", async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(
+      (_url: string, init: RequestInit) =>
+        new Promise<Response>((_resolve, reject) =>
+          init.signal!.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError'))),
+        ),
+    ),
+  );
+  const controller = new AbortController();
+  const asked = new TerminologyClient().search({ query: 'q', types: ['class'] }, controller.signal);
+  controller.abort();
+  await expect(asked).rejects.toMatchObject({ name: 'AbortError' });
 });
 
 it('fails a tree read the server refused for any reason but absence, and keeps an unreadable 404 an absence', async () => {

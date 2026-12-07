@@ -16,14 +16,28 @@ import { serverBase } from './server-base';
 import { INTEGRATED_SEARCH_PATH, integratedSearchRequest, integratedSearchResponse } from './integrated-search';
 
 /**
+ * How long a request may take before the picker says the server did not answer. CED waits as long
+ * for its own lookups against the same server.
+ */
+export const REQUEST_TIMEOUT_MS = 30_000;
+
+/**
  * The server's response, or the reason none arrived. A request that never reached the server
  * rejects with the browser's own words, "Failed to fetch", which are English whatever the picker
  * speaks and say nothing an author can act on. A cancellation stays a cancellation.
+ *
+ * A server that accepts the connection and never answers would otherwise leave the spinner turning
+ * until the browser gave up on the socket, so every request also ends at `REQUEST_TIMEOUT_MS`, and
+ * says so in the author's language. The caller's own signal still cancels it as before.
  */
 async function reach(input: string, init?: RequestInit): Promise<Response> {
+  const cancelled = init?.signal ?? undefined;
+  const deadline = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
   try {
-    return await fetch(input, init);
+    return await fetch(input, { ...init, signal: cancelled ? AbortSignal.any([cancelled, deadline]) : deadline });
   } catch (error) {
+    if (cancelled?.aborted) throw error;
+    if (deadline.aborted) throw new MessageError(phrase('errors.timedOut', { seconds: REQUEST_TIMEOUT_MS / 1000 }));
     if ((error as { name?: string } | null)?.name === 'AbortError') throw error;
     throw new MessageError(phrase('errors.unreachable'));
   }

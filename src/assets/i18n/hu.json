@@ -199,7 +199,8 @@
     "invalidResponse": "A terminológiai kiszolgáló hiányos választ adott. Próbálja újra.",
     "sources": "A megadott szótári hatókör érvénytelen.",
     "fieldConstraints": "A megadott keresési megkötések érvénytelenek.",
-    "unreachable": "A terminológiai kiszolgáló nem érhető el. Ellenőrizze a kapcsolatot, és próbálja újra."
+    "unreachable": "A terminológiai kiszolgáló nem érhető el. Ellenőrizze a kapcsolatot, és próbálja újra.",
+    "timedOut": "A terminológiai kiszolgáló {{seconds}} másodpercen belül nem válaszolt. Próbálja újra."
   },
   "table": {
     "label": "Mezőmegkötések",

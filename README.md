@@ -125,7 +125,9 @@ autocomplete is insufficient. Without `terminologyBaseUrl`, requests go to
 the host page's own origin. The base can be an absolute `http` or `https` URL,
 or a path such as `/terminology/`. The picker reports any other value, and a URL
 with credentials, a query or a fragment, as a configuration error. A separate
-origin needs CORS support; keep upstream credentials on the server.
+origin needs CORS support; keep upstream credentials on the server. A request
+the server has not answered after 30 seconds ends, and the picker says that the
+server did not answer.
 
 ### Hosts with a Content Security Policy
 
