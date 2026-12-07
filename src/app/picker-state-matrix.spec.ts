@@ -35,6 +35,20 @@ const response = (label: string): SearchResponse => ({
     class: { collection: [{ ...term, termLabel: label }], totalCount: 1, countCapped: false, page: 1, pageSize: 25 },
   },
 });
+/** An answer whose first page is full, as the server sends every page but the last. */
+const fullResponse = (label: string): SearchResponse => ({
+  ...response(label),
+  results: {
+    class: {
+      ...response(label).results.class!,
+      collection: Array.from({ length: 25 }, (_, i) => ({
+        ...term,
+        termIri: `urn:term${i}`,
+        termLabel: `${label} ${i}`,
+      })),
+    },
+  },
+});
 function deferred<T>() {
   let resolve!: (value: T) => void, reject!: (reason: unknown) => void;
   const promise = new Promise<T>((yes, no) => {
@@ -394,6 +408,8 @@ describe('picker state transition matrix', () => {
     for (const operation of ['page', 'candidates', 'history']) {
       it(`keeps a replacement search intact after stale ${operation} ${failure ? 'failure' : 'success'}`, async () => {
         const { fixture, picker } = setup();
+        // A first page that is the whole list asks for no next one.
+        if (operation === 'page') client.search.mockResolvedValueOnce(fullResponse('Current'));
         await picker['run']('term');
         const old = deferred<SearchResponse>();
         client.search.mockReturnValueOnce(old.promise);

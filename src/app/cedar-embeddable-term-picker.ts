@@ -70,6 +70,7 @@ import {
   TAB_ORDER,
   TermRef,
   TreeRow,
+  TypeResults,
   SelectedConstraint,
   ValueSetHit,
   VersionInfo,
@@ -776,7 +777,15 @@ export class CedarEmbeddableTermPicker {
     this.marked.set(null);
     this.expanded.set(null);
     this.pages.set({});
-    this.exhausted.set({});
+    // A first page that came back short is the whole list, so nothing is asked for after it.
+    this.exhausted.set(
+      Object.fromEntries(
+        TAB_ORDER.filter((kind) => {
+          const results = response?.results[kind];
+          return results !== undefined && CedarEmbeddableTermPicker.endsList(results);
+        }).map((kind) => [kind, true]),
+      ),
+    );
     this.response.set(response);
     this.answered.set(this.question());
   }
@@ -1306,6 +1315,16 @@ export class CedarEmbeddableTermPicker {
     return this.exhausted()[kind] === true;
   }
 
+  /**
+   * Whether a page is the last of its list: the server sent fewer entries than a page holds.
+   *
+   * Counted as the server sent them, not as they remain. A page that lost an unusable term on the
+   * way in is still a full page, and ending the list there cut off every page after it.
+   */
+  private static endsList(results: TypeResults | undefined): boolean {
+    return (results?.receivedCount ?? results?.collection.length ?? 0) < PAGE_SIZE;
+  }
+
   /** Switches tabs, and fills the new one if its first page does not reach the bottom of the box. */
   protected showTab(kind: SearchKind): void {
     this.activeTab.set(kind);
@@ -1352,10 +1371,13 @@ export class CedarEmbeddableTermPicker {
    * Scrolling is what asks for more, so a page that does not fill the box leaves an author with no
    * way to ask: a tab whose first page is short of a screenful would end there while the tab badge
    * counted thousands. Bounded by the same short-page test that ends the list.
+   *
+   * Only for the tab on screen. The box is measured, and it holds the tab shown: filling a tab the
+   * author has left measured a box its pages never reach, and fetched that tab to its end.
    */
   private topUp(kind: SearchKind): void {
     setTimeout(() => {
-      if (!this.state.active) return;
+      if (!this.state.active || kind !== this.activeTab()) return;
       const list = this.list()?.nativeElement;
       // A box of no height is one that has not been laid out — a test environment, or a picker in a
       // hidden container. There is nothing to fill, and treating it as unfilled fetches for ever.
@@ -1412,7 +1434,7 @@ export class CedarEmbeddableTermPicker {
       }
       const results = next.results[kind];
       const arrived = results?.collection ?? [];
-      if (arrived.length < PAGE_SIZE) {
+      if (CedarEmbeddableTermPicker.endsList(results)) {
         this.exhausted.update((done) => ({ ...done, [kind]: true }));
       }
       if (!results || arrived.length === 0) {
@@ -1450,7 +1472,11 @@ export class CedarEmbeddableTermPicker {
         } else if (asked && !failed) {
           this.announcement.set([]);
         }
-        this.topUp(kind);
+        // Not after a failure. The box is as short as it was, so filling it would ask for the page
+        // that just failed, at once and for as long as it went on failing. Scrolling asks again.
+        // The tab on screen rather than this one: an author who switched while the page was read
+        // has a tab whose own filling waited for it.
+        if (!failed) this.topUp(this.activeTab());
       }
     }
   }

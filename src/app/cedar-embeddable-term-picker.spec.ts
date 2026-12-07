@@ -4,7 +4,25 @@ import { CedarEmbeddableTermPicker } from './cedar-embeddable-term-picker';
 import { hierarchyRows } from './search/hierarchy-rows';
 import { TAB_ORDER } from './search/search-types';
 import { TerminologyClient } from './search/terminology-client';
-import { SearchQuery, SearchResponse } from './search/search-types';
+import { ClassHit, SearchQuery, SearchResponse } from './search/search-types';
+
+/**
+ * The answer with its first page full, as the server sends every page but the last. The fixture
+ * holds two terms, and a first page that short is the whole list, which asks for no second one.
+ */
+function fullPage(response: SearchResponse): SearchResponse {
+  const held = response.results.class!;
+  const first = held.collection[0] as ClassHit;
+  const padding = Array.from({ length: 25 - held.collection.length }, (_, i) => ({
+    ...first,
+    termIri: `${first.termIri}/more${i}`,
+    termLabel: `More melanoma ${i}`,
+  }));
+  return {
+    ...response,
+    results: { ...response.results, class: { ...held, collection: [...held.collection, ...padding] } },
+  };
+}
 
 /** A client that answers from a fixture, so these specs need no server. */
 class StubClient {
@@ -455,6 +473,7 @@ describe('CedarEmbeddableTermPicker', () => {
   });
 
   it('appends the next page of one tab, and keeps the sources it learns', async () => {
+    client.response = fullPage(client.response);
     const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
     fixture.componentRef.setInput('query', 'melanoma');
     await fixture.whenStable();
@@ -614,6 +633,7 @@ describe('CedarEmbeddableTermPicker', () => {
   });
 
   it('keeps the answered rows on screen while the next search runs', async () => {
+    client.response = fullPage(client.response);
     const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
     fixture.componentRef.setInput('query', 'melanoma');
     await fixture.whenStable();
@@ -677,6 +697,7 @@ describe('CedarEmbeddableTermPicker', () => {
   });
 
   it('does not let a page fetched for an older query land on a newer one', async () => {
+    client.response = fullPage(client.response);
     // The stub answers instantly, so the interleaving this guards against cannot arise by timing.
     // Drive it directly: ask for more, change the query underneath, and let the answer arrive.
     const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
@@ -699,6 +720,7 @@ describe('CedarEmbeddableTermPicker', () => {
   });
 
   it("an aborted page fetch is not reported as the new query's failure", async () => {
+    client.response = fullPage(client.response);
     const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
     fixture.componentRef.setInput('query', 'melanoma');
     await fixture.whenStable();

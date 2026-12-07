@@ -313,6 +313,8 @@ describe('reading the integrated search answer', () => {
     });
     expect(answer?.results.class?.collection.map((hit) => [hit.sourceAcronym, hit.type])).toEqual([['DOID', 'class']]);
     expect(answer?.results.class?.collection[0]).not.toHaveProperty('definition');
+    // The page is counted as the server sent it, so the terms left out do not end the list.
+    expect(answer?.results.class?.receivedCount).toBe(6);
   });
 
   it('names a term from a source no constraint names as BioPortal, with no name for its source', () => {

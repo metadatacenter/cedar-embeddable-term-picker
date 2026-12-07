@@ -200,6 +200,11 @@ export interface TypeResults {
   readonly page: number;
   readonly pageSize: number;
   readonly collection: readonly Hit[];
+  /**
+   * How many entries the server sent, where the picker left some of them out as unusable. A list
+   * ends at a page the server sent short, so this, not what remains, says whether one did.
+   */
+  readonly receivedCount?: number;
 }
 
 /**

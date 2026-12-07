@@ -182,7 +182,14 @@ export function integratedSearchResponse(
     query,
     sources: [...sources.values()],
     results: {
-      class: { totalCount: total, countCapped: false, page, pageSize: answeredLimit, collection: hits },
+      class: {
+        totalCount: total,
+        countCapped: false,
+        page,
+        pageSize: answeredLimit,
+        collection: hits,
+        receivedCount: body['collection'].length,
+      },
     },
   };
 }

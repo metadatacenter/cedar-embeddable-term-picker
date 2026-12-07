@@ -22,6 +22,20 @@ import {
  * keeps them passing.
  */
 
+const MELANOMA_TERMS = [
+  classHit('NCIT', 'Melanoma', {
+    descendantCount: 321,
+    under: 'Melanocytic Neoplasm',
+    names: [{ label: 'Cutaneous melanoma' }, { label: 'mélanome', language: 'fr' }],
+  }),
+  classHit('DOID', 'melanoma', {
+    descendantCount: 31,
+    definition:
+      'A cell type cancer that has_material_basis_in abnormally proliferating cells derived from melanocytes.',
+  }),
+  classHit('OCHV', '6188', { matched: { label: 'HIV disease', language: 'en' } }),
+];
+
 const MELANOMA = {
   sources: [
     source('NCIT', {
@@ -36,22 +50,7 @@ const MELANOMA = {
     source('GONE', { served: 'unavailable', reason: 'sourceUnknown' }),
   ],
   results: {
-    class: results(
-      [
-        classHit('NCIT', 'Melanoma', {
-          descendantCount: 321,
-          under: 'Melanocytic Neoplasm',
-          names: [{ label: 'Cutaneous melanoma' }, { label: 'mélanome', language: 'fr' }],
-        }),
-        classHit('DOID', 'melanoma', {
-          descendantCount: 31,
-          definition:
-            'A cell type cancer that has_material_basis_in abnormally proliferating cells derived from melanocytes.',
-        }),
-        classHit('OCHV', '6188', { matched: { label: 'HIV disease', language: 'en' } }),
-      ],
-      { totalCount: 5439, distinctLabelCount: 2552 },
-    ),
+    class: results(MELANOMA_TERMS, { totalCount: 5439, distinctLabelCount: 2552 }),
     branch: results(
       [
         branchHit('RH-MESH', 'Melanoma', 'Neuroendocrine Tumors', 13),
@@ -1039,6 +1038,21 @@ test('nothing is said to match or not before a search has answered', async ({ pa
 });
 
 test('the list fills itself, asks for one type, and keeps the ontologies it learns', async ({ page }) => {
+  // A first page the server can follow with another: twenty-five labels, as it pages terms. A page
+  // of fewer is the whole list, and nothing is asked for after it.
+  const first = {
+    ...MELANOMA,
+    results: {
+      ...MELANOMA.results,
+      class: results(
+        [
+          ...MELANOMA_TERMS,
+          ...Array.from({ length: 23 }, (_, i) => classHit('NCIT', `melanoma ${String(i).padStart(2, '0')}`)),
+        ],
+        { totalCount: 5439, distinctLabelCount: 2552 },
+      ),
+    },
+  };
   const recorded = await stubSearch(page, (body) =>
     pageOf(body) === 2
       ? {
@@ -1051,8 +1065,10 @@ test('the list fills itself, asks for one type, and keeps the ontologies it lear
             }),
           },
         }
-      : MELANOMA,
+      : first,
   );
+  // A box tall enough that a full page leaves room below it.
+  await page.setViewportSize({ width: 1280, height: 2400 });
   await openPicker(page);
   await search(page, 'melanoma');
 
@@ -1081,7 +1097,7 @@ test('the list fills itself, asks for one type, and keeps the ontologies it lear
 
   // Appended once. A page appended to itself folds into the row it repeats, so the number of rows
   // cannot show it. The row's count of the terms under it, and the terms themselves, can.
-  await expect(page.locator('cedar-embeddable-term-picker .rowhead')).toHaveCount(3);
+  await expect(page.locator('cedar-embeddable-term-picker .rowhead')).toHaveCount(26);
   await expect(arrived).toHaveCount(1);
   await expect(arrived).toContainText('in 1 ontology');
 

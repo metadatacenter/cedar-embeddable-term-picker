@@ -480,6 +480,75 @@ describe('picker selection and browsing', () => {
       expect(picker['pageOf']('class')).toBe(1);
     });
 
+    it('ends the list at a short first page, and asks for no second', async () => {
+      const { picker } = setup();
+      client.search.mockResolvedValueOnce(page(3));
+      await picker['run']('melanoma');
+      expect(picker['isExhausted']('class')).toBe(true);
+      await picker['loadMore']('class');
+      expect(client.search).toHaveBeenCalledTimes(1);
+    });
+
+    it('ends the list where the server sent a short page, not where its usable rows ran short', async () => {
+      const received = (response: SearchResponse, count: number): SearchResponse => ({
+        ...response,
+        results: { class: { ...response.results.class!, receivedCount: count } },
+      });
+      const { picker } = setup();
+      client.search.mockResolvedValueOnce(received(page(24), 25));
+      await picker['run']('melanoma');
+      expect(picker['isExhausted']('class')).toBe(false);
+      client.search.mockResolvedValueOnce(received(page(24, 24), 25));
+      await picker['loadMore']('class');
+      expect(picker['isExhausted']('class')).toBe(false);
+      expect(picker['pageOf']('class')).toBe(2);
+      client.search.mockResolvedValueOnce(received(page(9, 48), 10));
+      await picker['loadMore']('class');
+      expect(picker['isExhausted']('class')).toBe(true);
+    });
+
+    describe('filling a list too short to scroll', () => {
+      /** A box taller than its rows, which is what makes the picker fetch on without a scroll. */
+      const unfilled = (picker: CedarEmbeddableTermPicker) =>
+        Object.defineProperty(picker, 'list', {
+          value: () => ({ nativeElement: { clientHeight: 400, scrollHeight: 100 } }),
+        });
+      const classPages = () =>
+        client.search.mock.calls
+          .map(([query]) => query as { types?: string[]; page?: number })
+          .filter((query) => query.types?.length === 1 && query.types[0] === 'class' && query.page !== undefined)
+          .map((query) => query.page);
+
+      it('asks for a failed page once, not again for as long as it fails', async () => {
+        const { picker } = setup();
+        unfilled(picker);
+        client.search.mockResolvedValueOnce(page(25));
+        client.search.mockRejectedValue(new Error('offline'));
+        await picker['run']('melanoma');
+        await vi.advanceTimersByTimeAsync(100);
+        expect(classPages()).toEqual([2]);
+        expect(picker['error']()).toBe('offline');
+        expect(picker['isExhausted']('class')).toBe(false);
+      });
+
+      it('fills only the tab on screen, and not one the author left while its page was read', async () => {
+        const { picker } = setup();
+        unfilled(picker);
+        let deliver!: (response: SearchResponse) => void;
+        client.search.mockResolvedValueOnce(page(25));
+        client.search.mockReturnValueOnce(new Promise<SearchResponse>((resolve) => (deliver = resolve)));
+        // Every further page is full, so a tab filled out of sight would be fetched to its end.
+        client.search.mockResolvedValue(page(25, 50));
+        await picker['run']('melanoma');
+        await vi.advanceTimersByTimeAsync(0);
+        expect(classPages()).toEqual([2]);
+        picker['showTab']('ontology');
+        deliver(page(25, 25));
+        await vi.advanceTimersByTimeAsync(100);
+        expect(classPages()).toEqual([2]);
+      });
+    });
+
     it('asks for no page while a search runs, before any answer, or for a kind that failed', async () => {
       const { picker } = setup();
       await picker['loadMore']('class');
@@ -963,6 +1032,16 @@ describe('picker selection and browsing', () => {
     });
 
     it('keeps the page it had when the next one fails, and says why', async () => {
+      // A first page that is the whole list asks for no next one, so this one is full.
+      client.search.mockResolvedValueOnce({
+        ...answer,
+        results: {
+          class: {
+            ...answer.results.class!,
+            collection: Array.from({ length: 25 }, (_, i) => ({ ...melanoma, termIri: `urn:m${i}` })),
+          },
+        },
+      });
       const { picker } = setup();
       await vi.advanceTimersByTimeAsync(1000);
       client.search.mockRejectedValueOnce(new Error('offline'));
