@@ -799,6 +799,23 @@ describe('CedarEmbeddableTermPicker', () => {
     expect(cancelled).toBe(1);
   });
 
+  it('stops saying it is searching once the query is too short to send', async () => {
+    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const release = client.holdAnswers();
+    fixture.componentRef.setInput('query', 'melanoma');
+    await fixture.whenStable();
+    await settle();
+    const picker = fixture.componentInstance;
+    expect(picker['searching']()).toBe(true);
+    fixture.componentRef.setInput('query', 'me');
+    await fixture.whenStable();
+    // Well inside the wait before the picker declines the query and says why.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(picker['searching']()).toBe(false);
+    expect(shadow(fixture).querySelector('.working')?.classList.contains('idle')).toBe(true);
+    release();
+  });
+
   it('closes the narrowing panel when a fixed scope replaces its chip', async () => {
     const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
     fixture.componentRef.setInput('query', 'melanoma');

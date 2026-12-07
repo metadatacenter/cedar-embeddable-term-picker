@@ -823,6 +823,9 @@ export class CedarEmbeddableTermPicker {
       const belowFloor =
         query.length > 0 && query.length < MIN_CORPUS_QUERY && this.narrowedTo().length === 0 && sources.length === 0;
       clearTimeout(this.debounce);
+      // A query too short to send is declined rather than searched, so nothing is under way while
+      // the picker waits to say so. The search the last query had in the air was cancelled with it.
+      if (belowFloor) untracked(() => this.searching.set(false));
       this.debounce = setTimeout(
         () => (belowFloor ? this.declineCorpusWide() : void this.run(query)),
         belowFloor ? SHORT_QUERY_MS : DEBOUNCE_MS,
