@@ -223,12 +223,6 @@ export interface SearchResponse {
   readonly results: Partial<Record<SearchKind, TypeResults>>;
 }
 
-/** What the server says when it will not answer, as opposed to answering with nothing. */
-export interface SearchError {
-  readonly errorKey?: string;
-  readonly errorMessage?: string;
-}
-
 export function isClassHit(hit: Hit): hit is ClassHit {
   return hit.type === 'class';
 }
