@@ -22,6 +22,8 @@ that connection and decides how to apply and store selections.
 CEDAR provides three components for designing templates, choosing vocabularies,
 and collecting metadata:
 
+<!-- The table is kept as CED's README writes it, without Prettier's column padding. -->
+<!-- prettier-ignore -->
 | Component | Role |
 |---|---|
 | [CEDAR Embeddable Designer (CED)](https://metadatacenter.readthedocs.io/en/latest/cedar-embeddable-designer/) | Authors templates and reusable elements, including their fields, structure, constraints, and defaults. The included Field Designer authors standalone fields. |

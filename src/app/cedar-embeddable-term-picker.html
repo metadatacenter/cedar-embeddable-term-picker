@@ -441,34 +441,34 @@
     draws it beside the selection.
   -->
   <ng-template #narrowingRow>
-  @if (fieldScope(); as scope) {
-  <!--
+    @if (fieldScope(); as scope) {
+    <!--
     What a chosen term has to satisfy, one chip a constraint. Each says what kind of constraint it
     is, what it names, which source it is in and, where it pins one, which release, so a field
     constrained to a branch, two classes and a value set reads as those four rather than as the
     ontologies they come from.
   -->
-  <div class="narrowing">
-    <span class="meta inline">{{ 'narrowing.searchingWithin' | translate }}</span>
-    @for (constraint of scope.constraints; track $index) {
-    <span class="chip within" [title]="constraintUri(constraint)"
-      ><span class="kind">{{ constraintKind(constraint) | translate }}</span> {{ constraintLabel(constraint) }}
-      <span class="source"
-        >· {{ constraintAcronym(constraint) }}@if (constraint.version; as version) { · {{ version.declaredVersion ??
-        shortHash(version.id) }} }</span
-      ></span
-    >
-    }
-  </div>
-  } @else if (effectiveSources().length) {
-  <div class="narrowing">
-    <span class="meta inline">{{ 'narrowing.searchingOnly' | translate }}</span>
-    @for (source of effectiveSources(); track $index) {
-    <span class="chip">{{ source.sourceAcronym }}</span>
-    }
-  </div>
-  } @else {
-  <!--
+    <div class="narrowing">
+      <span class="meta inline">{{ 'narrowing.searchingWithin' | translate }}</span>
+      @for (constraint of scope.constraints; track $index) {
+      <span class="chip within" [title]="constraintUri(constraint)"
+        ><span class="kind">{{ constraintKind(constraint) | translate }}</span> {{ constraintLabel(constraint) }}
+        <span class="source"
+          >· {{ constraintAcronym(constraint) }}@if (constraint.version; as version) { · {{ version.declaredVersion ??
+          shortHash(version.id) }} }</span
+        ></span
+      >
+      }
+    </div>
+    } @else if (effectiveSources().length) {
+    <div class="narrowing">
+      <span class="meta inline">{{ 'narrowing.searchingOnly' | translate }}</span>
+      @for (source of effectiveSources(); track $index) {
+      <span class="chip">{{ source.sourceAcronym }}</span>
+      }
+    </div>
+    } @else {
+    <!--
     The ontologies the search is narrowed to, drawn as Workspace's listing filters are: one chip
     holding the filter's value, which opens a panel to change it, and, once the filter is on, a
     segment that clears it. The chosen ontologies are named on the chip rather than counted.
@@ -476,126 +476,129 @@
     it, and hidden words finish the name by saying what the acronyms are. The title repeats the
     acronyms for a pointer, and an empty description keeps them from being read a second time.
   -->
-  <div class="narrowing">
-    <span #narrowingChip class="filter-chip" [class.active]="narrowedTo().length > 0">
-      <button
-        type="button"
-        aria-haspopup="dialog"
-        [attr.aria-controls]="choosingNarrowing() ? 'narrowing-panel' : null"
-        [attr.aria-expanded]="choosingNarrowing()"
-        [attr.aria-description]="narrowedTo().length ? '' : null"
-        [title]="narrowedTo().join(', ')"
-        (click)="openNarrowing()"
-      >
-        <span class="value">{{ narrowedTo().length ? narrowedTo().join(', ') : ('narrowing.chip' | translate) }}</span>
+    <div class="narrowing">
+      <span #narrowingChip class="filter-chip" [class.active]="narrowedTo().length > 0">
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          [attr.aria-controls]="choosingNarrowing() ? 'narrowing-panel' : null"
+          [attr.aria-expanded]="choosingNarrowing()"
+          [attr.aria-description]="narrowedTo().length ? '' : null"
+          [title]="narrowedTo().join(', ')"
+          (click)="openNarrowing()"
+        >
+          <span class="value"
+            >{{ narrowedTo().length ? narrowedTo().join(', ') : ('narrowing.chip' | translate) }}</span
+          >
+          @if (narrowedTo().length) {
+          <span class="sr-only"> {{ localizer.plural('narrowing.chipNarrowed', narrowedTo().length) }}</span>
+          }
+          <cetp-icon size="small" name="chevron-down" />
+        </button>
         @if (narrowedTo().length) {
-        <span class="sr-only"> {{ localizer.plural('narrowing.chipNarrowed', narrowedTo().length) }}</span>
+        <button
+          type="button"
+          class="clear"
+          [title]="'narrowing.clearChip' | translate"
+          [attr.aria-label]="'narrowing.clearChip' | translate"
+          (click)="clearNarrowing()"
+        >
+          <cetp-icon size="small" name="close" />
+        </button>
         }
-        <cetp-icon size="small" name="chevron-down" />
-      </button>
-      @if (narrowedTo().length) {
-      <button
-        type="button"
-        class="clear"
-        [title]="'narrowing.clearChip' | translate"
-        [attr.aria-label]="'narrowing.clearChip' | translate"
-        (click)="clearNarrowing()"
-      >
-        <cetp-icon size="small" name="close" />
-      </button>
-      }
-    </span>
-  </div>
+      </span>
+    </div>
 
-  @if (choosingNarrowing()) {
-  <!--
+    @if (choosingNarrowing()) {
+    <!--
     Floating over the results rather than taking a place above them, so opening it, typing in its
     finder and closing it move nothing under it. What is ticked here is a draft until Apply, as in
     Workspace's filters: a run of clicks is one search rather than one per click.
   -->
-  <section
-    #narrowingPopover
-    id="narrowing-panel"
-    class="filter-popover"
-    popover="manual"
-    role="dialog"
-    [attr.aria-label]="'narrowing.panelLabel' | translate"
-    (keydown)="onNarrowingKeydown($event)"
-  >
-    <!--
+    <section
+      #narrowingPopover
+      id="narrowing-panel"
+      class="filter-popover"
+      popover="manual"
+      role="dialog"
+      [attr.aria-label]="'narrowing.panelLabel' | translate"
+      (keydown)="onNarrowingKeydown($event)"
+    >
+      <!--
       A way into a list of hundreds. The panel holds every ontology the query reaches, so this finds
       a row in it rather than running a search of its own — the counts stay counts of the query.
     -->
-    <label class="finder">
-      <input
-        spellcheck="false"
-        type="search"
-        [value]="narrowingFilter()"
-        [placeholder]="'narrowing.finderPlaceholder' | translate"
-        [attr.aria-label]="'narrowing.finderLabel' | translate"
-        (input)="narrowingFilter.set($any($event.target).value)"
-      />
-    </label>
-    <!--
+      <label class="finder">
+        <input
+          spellcheck="false"
+          type="search"
+          [value]="narrowingFilter()"
+          [placeholder]="'narrowing.finderPlaceholder' | translate"
+          [attr.aria-label]="'narrowing.finderLabel' | translate"
+          (input)="narrowingFilter.set($any($event.target).value)"
+        />
+      </label>
+      <!--
       The column on the right is how many of each ontology's terms the query matched, which is the
       whole reason the list is in this order — and it was a bare figure until it was named.
     -->
-    <p class="candidates-head">
-      <span id="narrowing-count" class="grow">
-        @if (narrowingFilter()) { {{ localizer.plural('narrowing.visibleOf', candidates().length, { shown:
-        visibleCandidates().length, total: candidates().length }) }} } @else { {{ localizer.plural('counts.ontologies',
-        candidates().length) }} }
-      </span>
-      <span>{{ 'narrowing.matchingTerms' | translate }}</span>
-    </p>
-    <!--
+      <p class="candidates-head">
+        <span id="narrowing-count" class="grow">
+          @if (narrowingFilter()) { {{ localizer.plural('narrowing.visibleOf', candidates().length, { shown:
+          visibleCandidates().length, total: candidates().length }) }} } @else { {{
+          localizer.plural('counts.ontologies', candidates().length) }} }
+        </span>
+        <span>{{ 'narrowing.matchingTerms' | translate }}</span>
+      </p>
+      <!--
       As tall as the whole ranking whatever the finder holds, so filtering it does not pull the
       panel's foot up and down under the author's eye.
     -->
-    <!--
+      <!--
       The head's count names the group of boxes. The name of its column follows each box's count in
       the box's name, so a reader who cannot see the column does not hear a bare number.
     -->
-    <div class="candidates" role="group" aria-labelledby="narrowing-count">
-      @for (candidate of visibleCandidates(); track candidate.sourceAcronym) {
-      <label class="candidate" [class.on]="isDrafted(candidate.sourceAcronym)">
-        <span class="who">{{ candidate.sourceAcronym }}</span>
-        <!-- A long name gives way to an ellipsis, so its title holds the whole of it. -->
-        <span class="dim ellipsis" [title]="candidateName(candidate.sourceAcronym)"
-          >{{ candidateName(candidate.sourceAcronym) }}</span
-        >
-        <span class="meta inline"
-          >{{ candidate.matchCount === undefined ? '' : localizer.number(candidate.matchCount) }}@if
-          (candidate.matchCount !== undefined) {<span class="sr-only"> {{ 'narrowing.matchingTerms' | translate }}</span
-          >}</span
-        >
-        <input
-          type="checkbox"
-          spellcheck="false"
-          [checked]="isDrafted(candidate.sourceAcronym)"
-          (change)="toggleCandidate(candidate.sourceAcronym)"
-        />
-      </label>
-      } @empty { @if (candidates().length > 0) {
-      <p class="empty">{{ 'narrowing.noneByThatName' | translate }}</p>
-      } @else if (loadingCandidates()) {
-      <p class="empty">{{ 'narrowing.looking' | translate }}</p>
-      } @else if (rankable()) {
-      <p class="empty">{{ 'narrowing.noneHoldsMatch' | translate }}</p>
-      } @else {
-      <p class="empty">{{ 'narrowing.nothingYet' | translate }}</p>
-      } } @for (row of reservedRows(); track row) {
-      <span class="reserved-row" aria-hidden="true">&nbsp;</span>
-      }
-    </div>
-    <footer>
-      <button type="button" (click)="clearDraft()">{{ 'narrowing.clearAll' | translate }}</button>
-      <span class="grow"></span>
-      <button type="button" (click)="closeNarrowing()">{{ 'narrowing.cancel' | translate }}</button>
-      <button type="button" class="primary" (click)="applyNarrowing()">{{ 'narrowing.apply' | translate }}</button>
-    </footer>
-  </section>
-  } }
+      <div class="candidates" role="group" aria-labelledby="narrowing-count">
+        @for (candidate of visibleCandidates(); track candidate.sourceAcronym) {
+        <label class="candidate" [class.on]="isDrafted(candidate.sourceAcronym)">
+          <span class="who">{{ candidate.sourceAcronym }}</span>
+          <!-- A long name gives way to an ellipsis, so its title holds the whole of it. -->
+          <span class="dim ellipsis" [title]="candidateName(candidate.sourceAcronym)"
+            >{{ candidateName(candidate.sourceAcronym) }}</span
+          >
+          <span class="meta inline"
+            >{{ candidate.matchCount === undefined ? '' : localizer.number(candidate.matchCount) }}@if
+            (candidate.matchCount !== undefined) {<span class="sr-only">
+              {{ 'narrowing.matchingTerms' | translate }}</span
+            >}</span
+          >
+          <input
+            type="checkbox"
+            spellcheck="false"
+            [checked]="isDrafted(candidate.sourceAcronym)"
+            (change)="toggleCandidate(candidate.sourceAcronym)"
+          />
+        </label>
+        } @empty { @if (candidates().length > 0) {
+        <p class="empty">{{ 'narrowing.noneByThatName' | translate }}</p>
+        } @else if (loadingCandidates()) {
+        <p class="empty">{{ 'narrowing.looking' | translate }}</p>
+        } @else if (rankable()) {
+        <p class="empty">{{ 'narrowing.noneHoldsMatch' | translate }}</p>
+        } @else {
+        <p class="empty">{{ 'narrowing.nothingYet' | translate }}</p>
+        } } @for (row of reservedRows(); track row) {
+        <span class="reserved-row" aria-hidden="true">&nbsp;</span>
+        }
+      </div>
+      <footer>
+        <button type="button" (click)="clearDraft()">{{ 'narrowing.clearAll' | translate }}</button>
+        <span class="grow"></span>
+        <button type="button" (click)="closeNarrowing()">{{ 'narrowing.cancel' | translate }}</button>
+        <button type="button" class="primary" (click)="applyNarrowing()">{{ 'narrowing.apply' | translate }}</button>
+      </footer>
+    </section>
+    } }
   </ng-template>
   @if (!tableMode()) {
   <ng-container [ngTemplateOutlet]="narrowingRow" />
@@ -1011,8 +1014,8 @@
       under it, so the line that comes and goes lengthens what scrolls rather than the box around it.
     -->
     <p class="tail">
-      @if (appendingTo() === activeTab()) { {{ 'status.readingMore' | translate }} } @else if (isExhausted(activeTab()) &&
-      pageOf(activeTab()) > 1) { {{ 'status.noMore' | translate }} }
+      @if (appendingTo() === activeTab()) { {{ 'status.readingMore' | translate }} } @else if (isExhausted(activeTab())
+      && pageOf(activeTab()) > 1) { {{ 'status.noMore' | translate }} }
     </p>
   </div>
 </section>
