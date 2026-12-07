@@ -437,6 +437,29 @@ export class CedarEmbeddableTermPicker {
   });
 
   /**
+   * The sources a field pins at more than one release, each with its releases in the order of the
+   * field's constraints. A constraint that pins no release adds the latest.
+   *
+   * The designer lets an author pin one ontology twice in one field, at two releases. A search within
+   * the field searches each constraint at its own release and does not say which one a term came
+   * from, so a term of such a source is read at each release in turn until one holds it
+   * (`releaseOf`).
+   */
+  private readonly severalReleases = computed<ReadonlyMap<string, readonly (string | undefined)[]>>(() => {
+    const scope = this.fieldScope();
+    const releases = new Map<string, (string | undefined)[]>();
+    if (scope === null || this.actionMode()) return releases;
+    for (const c of scope.constraints) {
+      const acronym = servedAcronym(constraintAcronym(c));
+      if (!acronym) continue;
+      const pinned = releases.get(acronym) ?? [];
+      if (!pinned.includes(c.version?.id)) pinned.push(c.version?.id);
+      releases.set(acronym, pinned);
+    }
+    return new Map([...releases].filter(([, pinned]) => pinned.length > 1));
+  });
+
+  /**
    * The sources a chosen term may come from, or null where any may.
    *
    * Those the search is held to, and for a field, those its arrangements move a term in from. A
@@ -862,7 +885,10 @@ export class CedarEmbeddableTermPicker {
   }
 
   private treeQuestion(acronym: string): string {
-    return JSON.stringify([this.question(), this.hierarchyVersion(acronym)]);
+    // Where the field pins the source at several releases, the one on screen follows from what the
+    // reads found, and a read at one of them is not made stale by another answering.
+    const release = this.severalReleases().get(acronym) ?? this.hierarchyVersion(acronym);
+    return JSON.stringify([this.question(), release]);
   }
 
   private async run(query: string): Promise<void> {
@@ -1080,10 +1106,49 @@ export class CedarEmbeddableTermPicker {
     return this.response()?.results[kind]?.collection ?? [];
   }
 
-  /** A field's fixed release applies to browsing as well as search. */
+  /**
+   * The release a source's tree is browsed at. A field's fixed release applies to browsing as well as
+   * search, and where the field pins the source at several, the tree on screen is at the one its term
+   * was found in.
+   */
   private hierarchyVersion(acronym: string): string | undefined {
+    const several = this.severalReleases().get(acronym);
+    if (several) {
+      const marked = this.marked();
+      return marked?.sourceAcronym === acronym ? this.releaseOf(this.treeFocus(marked)) : several[0];
+    }
     const fixed = this.effectiveSources().find((source) => source.sourceAcronym === acronym)?.version;
     return fixed && fixed !== 'latest' ? fixed.id : this.pinned().get(acronym)?.id;
+  }
+
+  /**
+   * The release a term's tree and its check are read at.
+   *
+   * Its source's, except where the field pins that source at several releases. Reading such a term
+   * at the first of them refused every term only a later one holds. There the term is read at the
+   * first release that holds it, or failing that at the first not yet known to lack it, which is the
+   * one a read is under way or due at. A term other than the marked row's tries the release the tree
+   * on screen is at first, so a term picked from that tree stays in it.
+   */
+  private releaseOf(hit: Hit): string | undefined {
+    const several = this.severalReleases().get(hit.sourceAcronym);
+    if (several === undefined) return this.hierarchyVersion(hit.sourceAcronym);
+    const marked = this.marked();
+    const order =
+      marked !== null && marked.sourceAcronym === hit.sourceAcronym && this.keyOf(marked) !== this.keyOf(hit)
+        ? [...new Set([this.releaseOf(marked), ...several])]
+        : several;
+    const held = (release: string | undefined) => this.hierarchies().get(this.heldKey(hit, release))?.kind;
+    return (
+      order.find((release) => held(release) === 'found') ??
+      order.find((release) => held(release) !== 'absent') ??
+      order[0]
+    );
+  }
+
+  /** The key a term's tree, or the check of a value set, is held under at a release. */
+  private heldKey(hit: Hit, release: string | undefined): string {
+    return `${this.keyOf(hit)}\u0000${release ?? ''}`;
   }
 
   /** A page of results, from within the field's constraints where the host gave them. */
@@ -1640,7 +1705,9 @@ export class CedarEmbeddableTermPicker {
     // A search within a field's constraints says nothing about releases, so a row names the one its
     // source's constraints pin. Where they pin two, a term found there cannot be said to come from
     // either, and the row names none rather than calling it latest.
-    const releases = scope.constraints.filter((c) => constraintAcronym(c) === acronym).map((c) => c.version);
+    const releases = scope.constraints
+      .filter((c) => servedAcronym(constraintAcronym(c)) === acronym)
+      .map((c) => c.version);
     return new Set(releases.map((release) => release?.id ?? null)).size === 1 ? this.nameOf(releases[0]) : '';
   }
 
@@ -1935,7 +2002,7 @@ export class CedarEmbeddableTermPicker {
       // Except where its release is fixed. A pick there is recorded only once that release is
       // known to hold it, and nothing else read it for a row shown without its tree, so the bar
       // said the release was being checked and Use stayed off until the row was clicked.
-      if ((first.type === 'class' || first.type === 'branch') && this.hierarchyVersion(first.sourceAcronym)) {
+      if ((first.type === 'class' || first.type === 'branch') && this.releaseOf(first)) {
         void this.readHierarchy(first);
       }
     }
@@ -2248,9 +2315,9 @@ export class CedarEmbeddableTermPicker {
    * row of an unpinned collection needs none: its constraint records no release to disagree with.
    */
   private async readValueSet(hit: ValueSetHit): Promise<void> {
-    const version = this.hierarchyVersion(hit.sourceAcronym);
+    const version = this.releaseOf(hit);
     if (!version) return;
-    const key = `${this.keyOf(hit)}\u0000${version}`;
+    const key = this.heldKey(hit, version);
     if (this.hierarchies().has(key) && this.hierarchies().get(key)?.kind !== 'failed') return;
     const operation = this.state.begin(`valueSet:${key}`, () => this.treeQuestion(hit.sourceAcronym));
     let outcome: HierarchyOutcome;
@@ -2270,6 +2337,8 @@ export class CedarEmbeddableTermPicker {
     if (!operation.current()) return;
     operation.finish();
     this.hierarchies.update((held) => new Map(held).set(key, outcome));
+    // A release the field pins that lacks the value set sends the check on to the next one.
+    if (outcome.kind === 'absent' && this.releaseOf(hit) !== version) return this.readValueSet(hit);
   }
 
   /**
@@ -2281,7 +2350,8 @@ export class CedarEmbeddableTermPicker {
   private readHierarchy(hit: ClassHit | BranchHit): Promise<void> {
     // Keyed by release as well as by term: a hierarchy belongs to a release, so stepping an
     // ontology back asks again rather than redrawing the shape the current one happens to have.
-    const key = `${this.keyOf(hit)}\u0000${this.hierarchyVersion(hit.sourceAcronym) ?? ''}`;
+    const release = this.releaseOf(hit);
+    const key = this.heldKey(hit, release);
     if (this.hierarchies().has(key) && this.hierarchies().get(key)?.kind !== 'failed') {
       return Promise.resolve();
     }
@@ -2291,18 +2361,18 @@ export class CedarEmbeddableTermPicker {
     const question = `${key}\u0000${this.treeQuestion(hit.sourceAcronym)}`;
     const reading = this.hierarchyReads.get(question);
     if (reading) return reading;
-    const read = this.fetchHierarchy(hit, key).finally(() => this.hierarchyReads.delete(question));
+    const read = this.fetchHierarchy(hit, key, release).finally(() => this.hierarchyReads.delete(question));
     this.hierarchyReads.set(question, read);
     return read;
   }
 
-  private async fetchHierarchy(hit: ClassHit | BranchHit, key: string): Promise<void> {
+  private async fetchHierarchy(hit: ClassHit | BranchHit, key: string, release: string | undefined): Promise<void> {
     const iri = this.termIriOf(hit);
-    const nodeKey = this.nodeKey(hit.sourceAcronym, iri);
+    const nodeKey = this.nodeKey(hit.sourceAcronym, iri, release);
     const operation = this.state.begin(`hierarchy:${key}`, () => this.treeQuestion(hit.sourceAcronym));
     let outcome: HierarchyOutcome;
     try {
-      outcome = await this.client.hierarchy(hit.sourceAcronym, iri, this.hierarchyVersion(hit.sourceAcronym));
+      outcome = await this.client.hierarchy(hit.sourceAcronym, iri, release);
     } catch (error) {
       // A hierarchy is context, not the answer, so a failure leaves the panel without it rather
       // than replacing the results. What it must not do is claim the store holds nothing: nothing
@@ -2312,6 +2382,8 @@ export class CedarEmbeddableTermPicker {
     if (!operation.current()) return;
     operation.finish();
     this.hierarchies.update((held) => new Map(held).set(key, outcome));
+    // A release the field pins that lacks the term sends the read on to the next one.
+    if (outcome.kind === 'absent' && this.releaseOf(hit) !== release) return this.readHierarchy(hit);
     if (outcome.kind !== 'found') {
       return;
     }
@@ -2351,7 +2423,7 @@ export class CedarEmbeddableTermPicker {
   }
 
   private hierarchyOutcomeOf(hit: Hit): HierarchyOutcome | undefined {
-    return this.hierarchies().get(`${this.keyOf(hit)}\u0000${this.hierarchyVersion(hit.sourceAcronym) ?? ''}`);
+    return this.hierarchies().get(this.heldKey(hit, this.releaseOf(hit)));
   }
 
   /** The tree, where one was read. */
@@ -2393,8 +2465,8 @@ export class CedarEmbeddableTermPicker {
    * children differ between two of them, and a node opened before a step would otherwise be
    * redrawn from what the other release holds.
    */
-  private nodeKey(acronym: string, iri: string): string {
-    return `${acronym}\u0000${iri}\u0000${this.hierarchyVersion(acronym) ?? ''}`;
+  private nodeKey(acronym: string, iri: string, release = this.hierarchyVersion(acronym)): string {
+    return `${acronym}\u0000${iri}\u0000${release ?? ''}`;
   }
 
   /**
@@ -2559,9 +2631,10 @@ export class CedarEmbeddableTermPicker {
    */
   protected treeRows(hit: Hit): readonly TreeRow[] {
     const tree = this.hierarchyOf(hit);
+    const release = this.releaseOf(hit);
     return tree
       ? hierarchyRows(tree, hit.sourceAcronym, this.nodes(), this.openNodes(), (iri) =>
-          this.nodeKey(hit.sourceAcronym, iri),
+          this.nodeKey(hit.sourceAcronym, iri, release),
         )
       : [];
   }
@@ -2652,7 +2725,7 @@ export class CedarEmbeddableTermPicker {
     if (hit === null || (hit.type !== 'class' && hit.type !== 'branch' && hit.type !== 'valueSet')) {
       return null;
     }
-    if (!this.hierarchyVersion(hit.sourceAcronym)) {
+    if (!this.releaseOf(hit)) {
       return null;
     }
     const outcome = this.hierarchyOutcomeOf(hit);
