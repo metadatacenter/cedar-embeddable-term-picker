@@ -147,6 +147,7 @@
   "results": {
     "obsolete": "obsolete",
     "matched": "matched {{label}}",
+    "under": "under {{label}}",
     "noTerms": "No terms match.",
     "noBranches": "No branches match. A branch is a term with descendants.",
     "noTermsMatch": "no terms match",

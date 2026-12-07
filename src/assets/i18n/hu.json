@@ -147,6 +147,7 @@
   "results": {
     "obsolete": "elavult",
     "matched": "egyezés: {{label}}",
+    "under": "{{label}} alatt",
     "noTerms": "Nincs egyező fogalom.",
     "noBranches": "Nincs egyező ág. Az ág olyan fogalom, amelynek leszármazottai vannak.",
     "noTermsMatch": "nincs egyező fogalom",

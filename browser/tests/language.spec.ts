@@ -1,5 +1,5 @@
 import { Locator, Page, expect, test } from '@playwright/test';
-import { classHit, openPicker, results, search, source, stubHierarchy, stubSearch } from './support';
+import { branchHit, classHit, openPicker, results, search, source, stubHierarchy, stubSearch } from './support';
 
 /**
  * The language a host chooses, through the element's attribute and its property.
@@ -386,4 +386,30 @@ test("a saved action's keyword is read in English, as the model writes it", asyn
   await expect(action.locator('[lang]')).toHaveText(['delete']);
   expect(await inLanguage(action.locator('[lang]'), 'en')).toBe(true);
   expect(await inLanguage(action, 'hu')).toBe(true);
+});
+
+test('a Hungarian picker tells two placings of one concept apart in Hungarian', async ({ page }) => {
+  await stubSearch(page, () => ({
+    sources: [source('RH-MESH')],
+    results: {
+      branch: results(
+        [
+          branchHit('RH-MESH', 'Melanoma', 'Neuroendocrine Tumors', 13),
+          branchHit('RH-MESH', 'Melanoma', 'Nevi and Melanomas', 13),
+        ],
+        { distinctLabelCount: 1 },
+      ),
+    },
+  }));
+  await openPicker(page);
+  const picker = page.locator('cedar-embeddable-term-picker');
+  await picker.evaluate((element) => element.setAttribute('language', 'hu'));
+  await search(page, 'melanoma');
+  await picker.getByRole('tab', { name: /^Ágak/ }).click();
+  await picker.locator('.rowhead').click();
+  const children = picker.locator('.child');
+  // The postposition follows the parent, as Hungarian puts it, and no English is left beside it.
+  await expect(children.nth(0)).toContainText('Neuroendocrine Tumors alatt');
+  await expect(children.nth(1)).toContainText('Nevi and Melanomas alatt');
+  for (const child of await children.all()) await expect(child).not.toContainText('under');
 });

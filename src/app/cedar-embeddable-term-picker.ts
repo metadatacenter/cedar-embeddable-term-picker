@@ -2046,7 +2046,7 @@ export class CedarEmbeddableTermPicker {
       return '';
     }
     return this.byParent(twins)
-      ? `under ${this.parentOf(hit)}`
+      ? this.localizer.t('results.under', { label: this.parentOf(hit) })
       : CedarEmbeddableTermPicker.shortId(this.termIriOf(hit));
   }
 
