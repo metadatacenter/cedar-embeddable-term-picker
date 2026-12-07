@@ -1163,6 +1163,26 @@ describe('CedarEmbeddableTermPicker', () => {
     expect(picker['activeTab']()).toBe('property');
   });
 
+  it('blames a row whose links it cannot read on that row, and still adds to the table', async () => {
+    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    fixture.componentRef.setInput('constraintSet', {
+      constraints: [{ sourceType: 'ontology', ontologyId: 'DOID', links: { icon: 'bioportal' } }],
+      actions: [],
+    });
+    await fixture.whenStable();
+    const picker = fixture.componentInstance;
+    expect(picker['draftError']()).toEqual({ key: 'errors.invalidConstraint', params: { number: 1 } });
+    picker['choose']({ type: 'ontology', sourceAcronym: 'OBI', sourceSystem: 'bioportal' });
+    expect(picker['draft']().constraints).toHaveLength(2);
+    const applied = vi.fn();
+    picker.constraintsSelected.subscribe(applied);
+    picker['applyConstraints']();
+    expect(applied).not.toHaveBeenCalled();
+    picker['removeConstraint'](0);
+    picker['applyConstraints']();
+    expect(applied).toHaveBeenCalledOnce();
+  });
+
   it('defaults to an unlimited table and retains over-limit initial entries for the author to remove', async () => {
     const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
     await fixture.whenStable();

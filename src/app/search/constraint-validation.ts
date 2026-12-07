@@ -21,6 +21,27 @@ const text = (value: unknown): value is string => typeof value === 'string' && !
 /** Absolute IRIs, including URNs and Unicode; spaces, controls and malformed escapes are not identifiers. */
 export const validIri = (value: unknown): value is string =>
   typeof value === 'string' && IdentifierPolicy.isValid(value);
+/**
+ * An action's `sourceUri`, as the model library reads it: an IRI, which need not be absolute, since
+ * the legacy editor writes `template` there.
+ */
+const validReference = (value: unknown): value is string => {
+  if (!text(value)) return false;
+  try {
+    IdentifierPolicy.assertIri(value, 'sourceUri');
+    return true;
+  } catch {
+    return false;
+  }
+};
+/** The largest value a Java `int` holds, which is how the Java libraries read a depth and a position. */
+const JAVA_INT_MAX = 2147483647;
+/** A whole number from zero to the largest Java `int`. */
+const position = (value: unknown): value is number =>
+  Number.isSafeInteger(value) && (value as number) >= 0 && (value as number) <= JAVA_INT_MAX;
+/** A version's optional labels are text where they are given at all. */
+const versionLabels = (version: Record<string, unknown>): boolean =>
+  ['effectiveDate', 'declaredVersion'].every((key) => version[key] === undefined || typeof version[key] === 'string');
 
 export function validateConstraints(
   value: unknown,
@@ -40,10 +61,12 @@ export function validateConstraints(
       return;
     }
     const c = constraint;
+    // A row's links are that row's fault, so they are reported against it: the set as a whole is
+    // still a set, and an author can remove the row.
     try {
       readConstraintLinks(c['links']);
     } catch {
-      add('shape');
+      add('links');
     }
     if (types && !types.includes(kinds[c['sourceType'] as string])) add('disabled');
     const identifier =
@@ -51,12 +74,13 @@ export function validateConstraints(
         ? text(c['ontologyId'])
         : validIri(c['sourceType'] === 'ontology-branch' ? c['branchRootId'] : c['sourceId']);
     if (!identifier) add('identifier');
-    if (c['version'] !== undefined && (!record(c['version']) || !text(c['version']['id']))) add('version');
+    if (c['sourceSystem'] !== undefined && !text(c['sourceSystem'])) add('identifier');
     if (
-      c['sourceType'] === 'ontology-branch' &&
-      c['searchDepth'] !== undefined &&
-      (!Number.isSafeInteger(c['searchDepth']) || (c['searchDepth'] as number) < 0)
+      c['version'] !== undefined &&
+      (!record(c['version']) || !text(c['version']['id']) || !versionLabels(c['version']))
     )
+      add('version');
+    if (c['sourceType'] === 'ontology-branch' && c['searchDepth'] !== undefined && !position(c['searchDepth']))
       add('depth');
     if (
       c['sourceType'] === 'ontology-property' &&
@@ -72,10 +96,11 @@ export function validateConstraints(
       !record(action) ||
       !['delete', 'move'].includes(action['action'] as string) ||
       !validIri(action['termUri']) ||
-      !text(action['sourceUri']) ||
+      !validReference(action['sourceUri']) ||
       !text(action['source']) ||
       !['OntologyClass', 'Value'].includes(action['type'] as string) ||
-      (action['action'] === 'move' && (!Number.isSafeInteger(action['to']) || (action['to'] as number) < 0))
+      // A move needs a position. A delete needs none, but the Java reader reads one wherever it is given.
+      (action['action'] === 'move' ? !position(action['to']) : action['to'] !== undefined && !position(action['to']))
     ) {
       issues.push({ path: `actions/${index}`, row: index + 1, code: 'action' });
     }
