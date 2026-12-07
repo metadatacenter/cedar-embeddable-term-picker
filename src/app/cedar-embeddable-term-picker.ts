@@ -213,14 +213,18 @@ export class CedarEmbeddableTermPicker {
    * The language the picker speaks: `en` or `hu`.
    *
    * Settable as a property or as the `language` attribute, and at any time: the picker redraws in
-   * the new language at once, including any message already on screen. A value the picker does not
-   * speak falls back to English rather than showing translation keys.
+   * the new language at once, including any message already on screen. A tag such as `hu-HU` is
+   * read by its language. A value the picker does not speak falls back to English rather than
+   * showing translation keys.
    */
   readonly language = input<CetpLanguage, unknown>(DEFAULT_LANGUAGE, { transform: languageOf });
 
   /** A default is one term; constraint authoring also offers branches and vocabularies. */
   readonly selectionMode = input<'constraint' | 'constraints' | 'term'>('constraints');
-  /** Any subset of the five selectable kinds; omitted enables all. */
+  /**
+   * Any subset of the five selectable kinds. When it is omitted, the mode decides: `constraints`
+   * enables all five, `constraint` every kind but `property`, and `term` `class` alone.
+   */
   readonly termTypes = input<readonly SearchKind[] | undefined>();
   /** Maximum number of selected table entries; omitted means unlimited. */
   readonly maximumTerms = input<number | undefined>();

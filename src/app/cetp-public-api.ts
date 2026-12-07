@@ -48,10 +48,14 @@ export interface CedarEmbeddableTermPickerElement extends HTMLElement {
   query: string;
   /**
    * The language of every string the picker shows, `en` unless set. Also settable as the
-   * `language` attribute, and changeable at any time. Any other value falls back to `en`.
+   * `language` attribute, and changeable at any time. A tag with a region, such as `hu-HU`, is read
+   * by its language, and any other value falls back to `en`.
    */
   language: CetpLanguage;
-  /** Enabled types. Omitted means all five; an empty array enables none. */
+  /**
+   * The enabled types. When they are omitted, `constraints` mode enables all five, `constraint` mode
+   * every kind but `property`, and `term` mode `class` alone. An empty array enables none.
+   */
   termTypes?: readonly import('./search/search-types').SearchKind[];
   /** Maximum table entries; omitted means unlimited. */
   maximumTerms?: number;

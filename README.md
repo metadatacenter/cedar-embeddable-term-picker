@@ -182,7 +182,8 @@ their authoring controls and constraint reordering are not available in this
 release. Serialization belongs to the host's model library.
 
 `termTypes` chooses among `ontology`, `branch`, `class`, `valueSet`, and `property`.
-Omitting it enables all five; an empty array enables none. `maximumTerms` is an
+Omitted, it enables all five in `constraints` mode, every kind but `property` in
+`constraint` mode, and `class` alone in `term` mode. An empty array enables none. `maximumTerms` is an
 optional positive whole-number limit on table entries. A whole ontology counts
 as one entry.
 

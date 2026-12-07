@@ -6,7 +6,7 @@ export interface ControlledTermVersionRef {
 }
 
 /**
- * A vocabulary constraint, as one of the four things it can actually be.
+ * A vocabulary constraint, as one of the five things it can actually be.
  *
  * This was one interface with fifteen optional fields, which made every field look
  * readable on every kind of constraint and left the compiler nothing to say about it.

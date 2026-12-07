@@ -8,7 +8,7 @@ import type { ConstraintLinks } from './constraint-links';
  * translation. The design is in `cedar-development/ops/VERSIONING-ROADMAP.md`, "The Search API".
  */
 
-/** The four kinds a controlled-term field can be constrained to. */
+/** The five kinds a controlled-term field can be constrained to. */
 export const SEARCH_KINDS = ['ontology', 'branch', 'class', 'valueSet', 'property'] as const;
 
 export type SearchKind = (typeof SEARCH_KINDS)[number];

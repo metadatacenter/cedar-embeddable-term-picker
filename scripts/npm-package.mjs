@@ -85,7 +85,7 @@ export function packageMetadata(rootPackage = readJson(join(ROOT, 'package.json'
     description: rootPackage.description,
     // The bundle is a side-effecting script that registers a custom element and
     // exports nothing, so `main` is a courtesy and `types` is what a host imports
-    // `CedConfig` from. The declaration also carries the `HTMLElementTagNameMap`
+    // the element's and the constraints' types from. The declaration also carries the `HTMLElementTagNameMap`
     // entry that makes `document.querySelector('cedar-embeddable-term-picker')` typed.
     main: 'cedar-embeddable-term-picker.js',
     types: PACKAGE_TYPES,
