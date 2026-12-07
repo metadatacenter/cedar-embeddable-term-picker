@@ -320,6 +320,24 @@ export class CedarEmbeddableTermPicker {
   protected readonly displayedDraft = computed(() => displayConstraints(this.draft()));
   readonly validationReport = computed(() => validateConstraints(this.draft(), this.maximumTerms(), this.tabs()));
   readonly state = new PickerCoordinator();
+  /** The constraint rows, counted from 0, whose depth the picker refuses. */
+  protected readonly invalidDepths = computed(
+    () =>
+      new Set(
+        this.validationReport()
+          .filter((issue) => issue.code === 'depth' && issue.row !== undefined)
+          .map((issue) => (issue.row ?? 0) - 1),
+      ),
+  );
+  /**
+   * The constraint row, counted from 0, that the message under the table is about, so the row's
+   * depth field can be described by it. Null when the message is about the set or an action.
+   */
+  protected readonly draftErrorRow = computed(() => {
+    const issue = this.validationReport()[0];
+    if (this.draftError() === null || issue?.row === undefined || !issue.path.startsWith('constraints/')) return null;
+    return issue.row - 1;
+  });
   protected readonly draftError = computed(() => {
     // A misconfigured host is the one problem worth stating: a draft judged against a limit the host
     // got wrong would only repeat it.
@@ -387,6 +405,9 @@ export class CedarEmbeddableTermPicker {
 
   protected removeConstraint(index: number): void {
     this.selectionProblem.set(null);
+    const removed = this.draft().constraints[index];
+    if (removed !== undefined)
+      this.announcement.set([passage(this.localizer.t('table.removed', { label: this.constraintLabel(removed) }))]);
     this.editDraft((d) => ({ ...d, constraints: d.constraints.filter((_, i) => i !== index) }));
     this.editing.set(null);
     this.actionMode.set(null);
@@ -420,6 +441,9 @@ export class CedarEmbeddableTermPicker {
 
   protected removeAction(index: number): void {
     this.editDraft((d) => ({ ...d, actions: d.actions.filter((_, i) => i !== index) }));
+    this.announcement.set([
+      passage(this.localizer.t('table.actionRemoved', { number: this.localizer.number(index + 1) })),
+    ]);
   }
 
   protected applyConstraints(): void {
@@ -570,12 +594,38 @@ export class CedarEmbeddableTermPicker {
    * Not while an input method is composing: there Escape dismisses the candidate window, and an
    * author typing a Japanese or Chinese query would lose the picker along with the candidates.
    * Nor when something inside the picker has already acted on the key and said so.
+   *
+   * Something open inside the picker closes first, one layer a press: a constraint's details, then
+   * a source's release history. Focus returns to the control that opened it, since the control the
+   * author was on may have closed with it.
    */
   @HostListener('keydown', ['$event'])
   protected onKeydown(event: KeyboardEvent): void {
     if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented) return;
     event.stopPropagation();
+    if (this.closeInnermost(event.composedPath())) {
+      event.preventDefault();
+      return;
+    }
     this.cancelled.emit();
+  }
+
+  /** Closes the open details or release history the key was pressed in, saying whether it did. */
+  private closeInnermost(path: readonly EventTarget[]): boolean {
+    const elements = path.filter((target): target is HTMLElement => target instanceof HTMLElement);
+    const details = elements.find((element): element is HTMLDetailsElement => element instanceof HTMLDetailsElement);
+    if (details?.open) {
+      details.open = false;
+      details.querySelector<HTMLElement>(':scope > summary')?.focus();
+      return true;
+    }
+    const history = elements.find((element) => element.classList.contains('history'));
+    if (history === undefined || this.historyFor() === null) return false;
+    let row = history.parentElement;
+    while (row !== null && row.querySelector('button.of[aria-expanded="true"]') === null) row = row.parentElement;
+    this.historyFor.set(null);
+    afterNextRender(() => row?.querySelector<HTMLElement>('button.of')?.focus(), { injector: this.injector });
+    return true;
   }
 
   protected readonly text = linkedSignal(() => this.query());
@@ -2596,6 +2646,12 @@ export class CedarEmbeddableTermPicker {
     // A release the field pins that lacks the term sends the read on to the next one.
     if (outcome.kind === 'absent' && this.releaseOf(hit) !== release) return this.readHierarchy(hit);
     if (outcome.kind !== 'found') {
+      // The row says why there is no tree where the tree would have been, which an author listening
+      // for the tree would not otherwise hear.
+      const marked = this.marked();
+      const focus = marked === null ? null : this.treeFocus(marked);
+      if (focus !== null && this.heldKey(focus, this.releaseOf(focus)) === key)
+        this.announcement.set(this.refusalPassages({ answered: outcome.kind === 'absent', reason: outcome.reason }));
       return;
     }
     // The term itself opens, since what is under it is the first thing an author looks at. Its
@@ -3110,6 +3166,8 @@ export class CedarEmbeddableTermPicker {
         index === null ? [...d.constraints, config] : d.constraints.map((c, i) => (i === index ? config : c)),
     }));
     this.editing.set(null);
+    if (index === null)
+      this.announcement.set([passage(this.localizer.t('table.added', { label: this.constraintLabel(config) }))]);
   }
 
   protected onCancel(): void {

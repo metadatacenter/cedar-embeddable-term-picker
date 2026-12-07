@@ -1598,3 +1598,28 @@ textarea {
     }
   }
 }
+
+// A forced palette drops shadows and repaints backgrounds, which took every selection frame, the
+// match highlight and the search field's clear glyph with it. The selected rows are framed with an
+// outline in the system highlight colour, the highlight keeps its own system colours, and the glyph
+// is painted in the button text colour.
+@media (forced-colors: active) {
+  .pick.marked,
+  .node.picked > .term,
+  .release.on,
+  .candidate.on {
+    outline: 1px solid Highlight;
+    outline-offset: -1px;
+  }
+
+  mark {
+    forced-color-adjust: none;
+    background: Mark;
+    color: MarkText;
+  }
+
+  input[type='search']::-webkit-search-cancel-button {
+    forced-color-adjust: none;
+    background: ButtonText;
+  }
+}

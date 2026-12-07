@@ -46,6 +46,7 @@ import { PropertyHit, PropertyHierarchy, PropertySummary, VersionInfo } from './
                 type="button"
                 class="release"
                 [class.active]="version.id === current().versionId"
+                [attr.aria-current]="version.id === current().versionId ? 'true' : null"
                 (click)="changeVersion(version.id!)"
               >
                 <span>{{ version.declaredVersion || version.effectiveDate || version.id }}</span>

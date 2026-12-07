@@ -551,6 +551,27 @@ for (const width of [1280, 375]) {
   });
 }
 
+test("the tree's picked term and the release being read say so, and stay framed in a forced palette", async ({
+  page,
+  browserName,
+}) => {
+  await openWithTree(page);
+  const picked = picker(page).locator('.tree button.term[aria-current="true"]');
+  await expect(picked).toHaveCount(1);
+  await expect(picked).toHaveText('Melanoma');
+  await expect(picker(page).locator('.tree button.twist').first()).toHaveAttribute('aria-label', /^(Expand|Collapse) /);
+  await picker(page).locator('.child').first().locator('button.of').click();
+  const current = picker(page).locator('.history button.release[aria-current="true"]');
+  await expect(picker(page).locator('.history button.release')).toHaveCount(3);
+  await expect(current).toHaveCount(1);
+  await expect(current).toHaveClass(/\bon\b/);
+  // Playwright emulates a forced palette in Chromium alone.
+  if (browserName !== 'chromium') return;
+  await page.emulateMedia({ forcedColors: 'active' });
+  for (const selected of [picked, current])
+    expect(await selected.evaluate((element) => getComputedStyle(element).outlineStyle)).toBe('solid');
+});
+
 /**
  * Hovers a control and checks the page, then focuses it from the keyboard and checks again, so a
  * hover colour and a focus ring are each read as drawn.

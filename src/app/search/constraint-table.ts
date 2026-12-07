@@ -31,6 +31,11 @@ export class ConstraintTableComponent {
   private readonly injector = inject(Injector);
   readonly set = input.required<ControlledTermSet>();
   readonly hashes = input<readonly (string | undefined)[]>([]);
+  /** The rows whose depth the picker refuses, so the depth field can say it is invalid. */
+  readonly invalidDepths = input<ReadonlySet<number>>(new Set());
+  /** The row the picker's message about the draft is about, and the message's id, to describe it. */
+  readonly errorRow = input<number | null>(null);
+  readonly errorId = input<string | null>(null);
   readonly removed = output<number>();
   readonly actionRemoved = output<number>();
   readonly depthChanged = output<{ index: number; depth: number }>();

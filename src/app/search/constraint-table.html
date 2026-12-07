@@ -33,7 +33,8 @@
                 min="0"
                 step="1"
                 [value]="c.searchDepth"
-                [attr.aria-describedby]="'depth-hint-' + i"
+                [attr.aria-invalid]="invalidDepths().has(i) ? 'true' : null"
+                [attr.aria-describedby]="'depth-hint-' + i + (errorRow() === i && errorId() ? ' ' + errorId() : '')"
                 (change)="changeDepth(i, $event)"
             /></label>
             <!-- A bare 0 reads as no levels at all, and it means the opposite. -->

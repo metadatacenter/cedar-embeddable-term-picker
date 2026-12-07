@@ -103,7 +103,8 @@
     "branch": "Ágak",
     "ontology": "Ontológiák",
     "valueSet": "Értékkészletek",
-    "property": "Tulajdonságok"
+    "property": "Tulajdonságok",
+    "label": "Találattípusok"
   },
   "status": {
     "searching": "keresés…",
@@ -233,7 +234,10 @@
       "valueSet": "Értékkészlet",
       "ontologyProperty": "Tulajdonság"
     },
-    "removeAction": "{{number}}. művelet törlése"
+    "removeAction": "{{number}}. művelet törlése",
+    "added": "{{label}} hozzáadva.",
+    "removed": "{{label}} eltávolítva.",
+    "actionRemoved": "{{number}}. művelet törölve."
   },
   "property": {
     "details": "Tulajdonság részletei",

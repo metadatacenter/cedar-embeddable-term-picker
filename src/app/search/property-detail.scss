@@ -123,3 +123,11 @@ button:disabled {
 [role='alert'] {
   color: tokens.$status-error-text;
 }
+
+// A forced palette repaints the tint that marks the release being read, so it is outlined instead.
+@media (forced-colors: active) {
+  .release.active {
+    outline: 1px solid Highlight;
+    outline-offset: -1px;
+  }
+}

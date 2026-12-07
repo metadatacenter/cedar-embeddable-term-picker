@@ -17,6 +17,9 @@
   [attr.lang]="language()"
   [set]="displayedDraft()"
   [hashes]="constraintHashes()"
+  [invalidDepths]="invalidDepths()"
+  [errorRow]="draftErrorRow()"
+  errorId="cetp-draft-error"
   (removed)="removeConstraint($event)"
   (actionRemoved)="removeAction($event)"
   (depthChanged)="updateBranchDepth($event.index, $event.depth)"
@@ -24,7 +27,7 @@
 } @if (configurationError(); as message) {
 <p class="selection-error" role="alert" [attr.lang]="language()">{{ localizer.say(message) }}</p>
 } @if (draftError(); as message) {
-<p class="selection-error" role="alert" [attr.lang]="language()">{{ localizer.say(message) }}</p>
+<p id="cetp-draft-error" class="selection-error" role="alert" [attr.lang]="language()">{{ localizer.say(message) }}</p>
 } @if (selectionError(); as message) {
 <p class="selection-error" role="alert" [attr.lang]="language()">{{ message }}</p>
 }
@@ -135,6 +138,7 @@
                 type="button"
                 class="twist"
                 [attr.aria-expanded]="row.open"
+                [attr.aria-label]="(row.open ? 'tree.collapse' : 'tree.expand') | translate: { label: row.label }"
                 [title]="(row.open ? 'tree.collapse' : 'tree.expand') | translate: { label: row.label }"
                 (click)="toggleNode(row.acronym, row.iri)"
               >
@@ -151,6 +155,7 @@
               <button
                 type="button"
                 class="term"
+                [attr.aria-current]="isPicked(row) ? 'true' : null"
                 [title]="'tree.useHint' | translate: { iri: row.iri }"
                 (click)="pickNode(hit, row)"
                 (dblclick)="chooseNode(hit, row)"
@@ -270,6 +275,7 @@
           type="button"
           class="release"
           [class.on]="isShowing(acronym, release, i)"
+          [attr.aria-current]="isShowing(acronym, release, i) ? 'true' : null"
           [attr.aria-description]="releaseColumns(release)"
           (click)="pinTo(hit, release, i)"
         >
@@ -523,6 +529,7 @@
       class="filter-popover"
       popover="manual"
       role="dialog"
+      aria-modal="true"
       [attr.aria-label]="'narrowing.panelLabel' | translate"
       (keydown)="onNarrowingKeydown($event)"
     >
@@ -608,7 +615,7 @@
     and Home and End move focus along the strip, and Enter or Space shows the focused tab. Showing a
     tab can fetch its results, so moving focus alone fetches nothing.
   -->
-  <nav class="tabs" role="tablist">
+  <nav class="tabs" role="tablist" [attr.aria-label]="'tabs.label' | translate">
     @for (tab of tabs(); track tab) {
     <button
       type="button"
@@ -664,8 +671,8 @@
   <div
     class="results"
     id="cetp-results"
-    role="tabpanel"
-    [attr.aria-labelledby]="'cetp-tab-' + activeTab()"
+    [attr.role]="tabs().length ? 'tabpanel' : null"
+    [attr.aria-labelledby]="tabs().includes(activeTab()) ? 'cetp-tab-' + activeTab() : null"
     #list
     (cetpNearEnd)="onScroll($event)"
   >

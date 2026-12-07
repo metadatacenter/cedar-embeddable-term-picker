@@ -103,7 +103,8 @@
     "branch": "Branches",
     "ontology": "Ontologies",
     "valueSet": "Value sets",
-    "property": "Properties"
+    "property": "Properties",
+    "label": "Result kinds"
   },
   "status": {
     "searching": "searching…",
@@ -233,7 +234,10 @@
       "valueSet": "Value set",
       "ontologyProperty": "Property"
     },
-    "removeAction": "Remove action {{number}}"
+    "removeAction": "Remove action {{number}}",
+    "added": "Added {{label}}.",
+    "removed": "Removed {{label}}.",
+    "actionRemoved": "Removed action {{number}}."
   },
   "property": {
     "details": "Property details",

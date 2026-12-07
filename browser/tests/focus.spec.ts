@@ -158,6 +158,48 @@ test('Enter on a row’s release count opens the history, as a click does, and l
   await expect(picker(page).locator('.selection-detail')).toHaveCount(1);
 });
 
+test('Escape inside a release history closes it and returns to its count, leaving the picker open', async ({
+  page,
+}) => {
+  // The history reads a source's releases with a search of their own.
+  await stubSearch(page, (body) =>
+    body.includeVersions
+      ? {
+          sources: [
+            source('MELO', {
+              versionCount: 2,
+              declaredVersion: '1.0',
+              versions: [
+                { id: 'hash-b', declaredVersion: '1.0', effectiveDate: '2026-06-01T00:00:00.000Z' },
+                { id: 'hash-a', declaredVersion: '0.9', effectiveDate: '2026-01-01T00:00:00.000Z' },
+              ],
+            }),
+          ],
+          results: { ontology: results([]) },
+        }
+      : ANSWER,
+  );
+  await page.goto('/?mode=constraints');
+  await picker(page).locator('.picker').waitFor();
+  await picker(page).evaluate((element) => {
+    (window as unknown as { cancels: number }).cancels = 0;
+    element.addEventListener('cancelled', () => (window as unknown as { cancels: number }).cancels++);
+  });
+  await search(page, 'melanoma');
+  await picker(page).locator('.tab').nth(2).click();
+  const count = picker(page).locator('.row.pick').first().locator('button.of');
+  await count.press('Enter');
+  await expect(picker(page).locator('.history button.release')).toHaveCount(2);
+  await picker(page).locator('.history button.release').first().focus();
+  await page.keyboard.press('Escape');
+  await expect(picker(page).locator('.history')).toHaveCount(0);
+  await expect(count).toHaveAttribute('aria-expanded', 'false');
+  expect(await focused(count)).toBe(true);
+  expect(await page.evaluate(() => (window as unknown as { cancels: number }).cancels)).toBe(0);
+  await page.keyboard.press('Escape');
+  expect(await page.evaluate(() => (window as unknown as { cancels: number }).cancels)).toBe(1);
+});
+
 test('each result is a list item whose name is a button, reached by Tab and ringed on its row', async ({ page }) => {
   await stubSearch(page, () => ANSWER);
   await page.goto('/?mode=constraint');

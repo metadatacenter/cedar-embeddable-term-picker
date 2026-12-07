@@ -917,6 +917,108 @@ describe('CedarEmbeddableTermPicker', () => {
     escape({});
     expect(cancelled).toBe(1);
   });
+  it('closes an open constraint before leaving the picker on Escape, and returns focus to its summary', async () => {
+    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    fixture.componentRef.setInput('selectionMode', 'constraints');
+    fixture.componentRef.setInput('constraintSet', {
+      constraints: [
+        { sourceType: 'ontology-branch', sourceId: 'NCIT', branchRootId: 'urn:root', branchRootName: 'Root' },
+      ],
+      actions: [],
+    });
+    await fixture.whenStable();
+    let cancelled = 0;
+    fixture.componentInstance.cancelled.subscribe(() => (cancelled += 1));
+    const details = shadow(fixture).querySelector<HTMLDetailsElement>('cetp-constraint-table details')!;
+    details.open = true;
+    const depth = details.querySelector<HTMLInputElement>('input')!;
+    const escape = () =>
+      depth.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true, cancelable: true }),
+      );
+    escape();
+    expect(details.open).toBe(false);
+    expect(shadow(fixture).activeElement).toBe(details.querySelector('summary'));
+    expect(cancelled).toBe(0);
+    escape();
+    expect(cancelled).toBe(1);
+  });
+
+  it('marks a refused depth invalid and describes it with the message under the table', async () => {
+    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const branch = {
+      sourceType: 'ontology-branch',
+      sourceId: 'NCIT',
+      branchRootId: 'urn:root',
+      branchRootName: 'Root',
+    };
+    fixture.componentRef.setInput('selectionMode', 'constraints');
+    fixture.componentRef.setInput('constraintSet', {
+      constraints: [branch, { ...branch, branchRootId: 'urn:other', searchDepth: -1 }],
+      actions: [],
+    });
+    await fixture.whenStable();
+    const [first, second] = [
+      ...shadow(fixture).querySelectorAll<HTMLInputElement>('cetp-constraint-table details input'),
+    ];
+    const message = shadow(fixture).querySelector('#cetp-draft-error');
+    expect(message?.textContent).toBeTruthy();
+    expect(second.getAttribute('aria-invalid')).toBe('true');
+    expect(second.getAttribute('aria-describedby')).toBe('depth-hint-1 cetp-draft-error');
+    expect(first.hasAttribute('aria-invalid')).toBe(false);
+    expect(first.getAttribute('aria-describedby')).toBe('depth-hint-0');
+  });
+
+  it('says what the table gained and lost, which the table shows without saying', async () => {
+    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    fixture.componentRef.setInput('selectionMode', 'constraints');
+    fixture.componentRef.setInput('constraintSet', {
+      constraints: [],
+      actions: [{ action: 'delete', termUri: 'urn:old', sourceUri: 'urn:root', source: 'NCIT', type: 'OntologyClass' }],
+    });
+    await fixture.whenStable();
+    const picker = fixture.componentInstance as unknown as {
+      choose(hit: unknown): void;
+      removeConstraint(i: number): void;
+      removeAction(i: number): void;
+      announcement(): readonly { text: string }[];
+    };
+    const said = () =>
+      picker
+        .announcement()
+        .map((part) => part.text)
+        .join('');
+    picker.choose({
+      type: 'class',
+      sourceSystem: 'bioportal',
+      sourceAcronym: 'NCIT',
+      termIri: 'http://ncit/Melanoma',
+      termLabel: 'Melanoma',
+    });
+    expect(said()).toBe('Added Melanoma.');
+    picker.removeConstraint(0);
+    expect(said()).toBe('Removed Melanoma.');
+    picker.removeAction(0);
+    expect(said()).toBe('Removed action 1.');
+  });
+
+  it('names its tab list, and leaves no tab panel where no tab names one', async () => {
+    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    fixture.componentRef.setInput('query', 'melanoma');
+    await fixture.whenStable();
+    await settle();
+    await fixture.whenStable();
+    const root = shadow(fixture);
+    expect(root.querySelector('nav.tabs')?.getAttribute('aria-label')).toBe('Result kinds');
+    const panel = () => root.querySelector('#cetp-results');
+    expect(panel()?.getAttribute('role')).toBe('tabpanel');
+    expect(panel()?.getAttribute('aria-labelledby')).toBe('cetp-tab-class');
+    fixture.componentRef.setInput('termTypes', []);
+    await fixture.whenStable();
+    expect(panel()?.hasAttribute('role')).toBe(false);
+    expect(panel()?.hasAttribute('aria-labelledby')).toBe(false);
+  });
+
   it('assembles and applies a set while targeted changes preserve unrelated entries and actions', async () => {
     const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
     const action = {
