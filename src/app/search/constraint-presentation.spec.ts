@@ -35,6 +35,11 @@ describe('what a constraint row reads', () => {
     for (const [constraint, label] of labels) expect(constraintLabel(constraint)).toBe(label);
   });
 
+  it('reads a row of a kind it does not recognize as empty text, not as undefined', () => {
+    const unknown = { sourceType: 'something-else' } as unknown as ControlledTermConfig;
+    expect([constraintLabel(unknown), constraintUri(unknown), constraintAcronym(unknown)]).toEqual(['', '', '']);
+  });
+
   it('identifies an ontology by its uri, else its acronym, and every other kind by its own IRI', () => {
     expect(constraintUri({ sourceType: 'ontology', ontologyId: 'DOID', uri: 'urn:doid' })).toBe('urn:doid');
     expect(constraintUri({ sourceType: 'ontology', ontologyId: 'DOID' })).toBe('DOID');

@@ -11,7 +11,7 @@ import {
   output,
 } from '@angular/core';
 import { Localizer } from '../i18n/localization';
-import type { ControlledTermSet } from './constraint-set';
+import type { ControlledTermConfig, ControlledTermSet } from './constraint-set';
 import { constraintKind, constraintLabel, constraintUri, constraintAcronym } from './constraint-presentation';
 
 /** Whatever a keyboard can reach, in the order it reaches it. */
@@ -43,6 +43,18 @@ export class ConstraintTableComponent {
   protected readonly constraintLabel = constraintLabel;
   protected readonly constraintUri = constraintUri;
   protected readonly constraintAcronym = constraintAcronym;
+
+  /**
+   * What keeps each row's own state with it, such as a branch's open details, when a row above it
+   * is removed or moved. Tracked by position, removing a row opened the details of the one that
+   * took its place. The key is what the row names, less the depth it edits in place, and is read
+   * from the row alone: Angular keys the rows it already shows by their old positions, so a key
+   * looked up by position in the new list gave an old row the key of a new one.
+   */
+  protected rowKey(c: ControlledTermConfig): string {
+    return JSON.stringify([c.sourceType, c.sourceSystem, constraintAcronym(c), constraintUri(c), c.version?.id]);
+  }
+
   protected shortHash(id: string): string {
     return id.slice(0, 12);
   }

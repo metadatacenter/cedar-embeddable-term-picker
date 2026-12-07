@@ -50,7 +50,7 @@ async function reach(input: string, init?: RequestInit): Promise<Response> {
  * Framework-free apart from the decorator: no Angular types cross this boundary, so what it returns
  * can be tested without a DOM and the component holds no knowledge of HTTP.
  */
-@Injectable({ providedIn: 'root' })
+@Injectable()
 export class TerminologyClient {
   /**
    * Where the terminology server's version-aware search lives.

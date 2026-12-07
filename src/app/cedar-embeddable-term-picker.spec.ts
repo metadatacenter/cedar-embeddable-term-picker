@@ -1014,6 +1014,60 @@ describe('CedarEmbeddableTermPicker', () => {
     expect(titles.map((title) => title.getAttribute('dir'))).toEqual(titles.map(() => 'auto'));
   });
 
+  it('asks nothing again when a host assigns an equal copy of its sources or term types', async () => {
+    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const searches = vi.spyOn(client, 'search');
+    fixture.componentRef.setInput('selectionMode', 'constraints');
+    fixture.componentRef.setInput('sources', [{ sourceAcronym: 'NCIT' }]);
+    fixture.componentRef.setInput('termTypes', ['class', 'ontology']);
+    fixture.componentRef.setInput('query', 'melanoma');
+    await fixture.whenStable();
+    await settle();
+    const asked = searches.mock.calls.length;
+    expect(asked).toBeGreaterThan(0);
+    fixture.componentRef.setInput('sources', [{ sourceAcronym: 'NCIT' }]);
+    fixture.componentRef.setInput('termTypes', ['class', 'ontology']);
+    await fixture.whenStable();
+    await settle();
+    expect(searches.mock.calls.length).toBe(asked);
+  });
+
+  it("keeps a row's open details with that row when a row above it is removed", async () => {
+    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const branch = {
+      sourceType: 'ontology-branch',
+      sourceId: 'NCIT',
+      branchRootId: 'urn:root',
+      branchRootName: 'Root',
+    };
+    fixture.componentRef.setInput('selectionMode', 'constraints');
+    fixture.componentRef.setInput('constraintSet', {
+      constraints: [branch, { ...branch, branchRootId: 'urn:other', branchRootName: 'Other' }],
+      actions: [],
+    });
+    await fixture.whenStable();
+    const details = () => [...shadow(fixture).querySelectorAll<HTMLDetailsElement>('cetp-constraint-table details')];
+    at(details(), 1).open = true;
+    (fixture.componentInstance as unknown as { removeConstraint(index: number): void }).removeConstraint(0);
+    await fixture.whenStable();
+    expect(details().map((row) => [row.querySelector('summary')?.textContent?.trim(), row.open])).toEqual([
+      ['Branch Other', true],
+    ]);
+  });
+
+  it('reads a stored version of "latest" as the latest release, not as a pin', async () => {
+    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    fixture.componentRef.setInput('selectionMode', 'constraints');
+    fixture.componentRef.setInput('constraintSet', {
+      constraints: [{ sourceType: 'ontology', ontologyId: 'NCIT', version: 'latest' }],
+      actions: [],
+    });
+    await fixture.whenStable();
+    const cell = shadow(fixture).querySelector('cetp-constraint-table td:nth-child(2) small');
+    expect(cell?.textContent).toContain('latest');
+    expect(cell?.textContent).not.toContain('pinned');
+  });
+
   it('names its tab list, and leaves no tab panel where no tab names one', async () => {
     const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
     fixture.componentRef.setInput('query', 'melanoma');

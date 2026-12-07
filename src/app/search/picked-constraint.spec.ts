@@ -137,6 +137,26 @@ describe('the constraint each kind of pick becomes', () => {
     });
   });
 
+  it('records how many terms an ontology or a value set holds, where the search said', () => {
+    const ontology = toControlledTermConfig({ type: 'ontology', sourceAcronym: 'NCIT', termCount: 190000 });
+    const set = toControlledTermConfig({ type: 'valueSet', sourceAcronym: 'VS', termBaseIri: 'urn:vs', termCount: 3 });
+    expect([ontology, set].map((config) => ('numTerms' in config ? config.numTerms : 'absent'))).toEqual([190000, 3]);
+    expect(toControlledTermConfig({ type: 'ontology', sourceAcronym: 'NCIT' })).not.toHaveProperty('numTerms');
+  });
+
+  it('leaves out what the pick has no value for, rather than recording it as undefined', () => {
+    const config = toControlledTermConfig({ type: 'class', sourceAcronym: 'NCIT', termIri: 'urn:t', termLabel: 'T' });
+    expect(Object.entries(config).filter(([, value]) => value === undefined)).toEqual([]);
+    expect(Object.keys(config)).not.toContain('version');
+  });
+
+  it("escapes an acronym in the BioPortal address an ontology's uri is derived from", () => {
+    const config = toControlledTermConfig({ type: 'ontology', sourceAcronym: 'A/B?C' });
+    expect(config.sourceType === 'ontology' ? config.uri : undefined).toBe(
+      'https://data.bioontology.org/ontologies/A%2FB%3FC',
+    );
+  });
+
   it('records a property with its kind and the ontology it belongs to', () => {
     expect(
       toControlledTermConfig({

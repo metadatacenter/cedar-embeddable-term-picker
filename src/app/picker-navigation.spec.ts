@@ -400,6 +400,22 @@ describe('picker selection and browsing', () => {
       picker['pinTo'](melanoma, { id: 'oldest' }, 2);
       await vi.waitFor(() => expect(picker['picked']()).toBe(melanoma));
     });
+
+    it("takes a carried term's links and definition from the release it is carried into", async () => {
+      const { picker } = setup();
+      await vi.advanceTimersByTimeAsync(1000);
+      picker['mark'](melanoma);
+      await vi.waitFor(() => expect(picker['hierarchyOf'](melanoma)).toBeDefined());
+      const links = { landingPage: 'https://example.org/old' };
+      void picker['pickNode'](melanoma, row('urn:uveal', 'uveal melanoma', { links, definition: 'Old.' }));
+      client.hierarchy.mockImplementation(async (_acronym: string, iri: string) => ({
+        kind: 'found',
+        hierarchy: tree(iri, 'uveal melanoma', iri === 'urn:uveal' ? { definition: 'New.' } : {}),
+      }));
+      picker['pinTo'](melanoma, { id: 'older' }, 1);
+      await vi.waitFor(() => expect(picker['picked']()).toMatchObject({ definition: 'New.' }));
+      expect(picker['picked']()).not.toHaveProperty('links');
+    });
   });
 
   describe('releases', () => {
@@ -907,6 +923,36 @@ describe('picker selection and browsing', () => {
       );
       term['choose'](melanoma);
       expect(emitted).toHaveBeenLastCalledWith(melanoma);
+    });
+
+    it("names a pick's source, as the constraint it becomes records it", async () => {
+      const emitted = vi.fn();
+      const { picker } = setup({ selectionMode: 'constraint' });
+      await vi.advanceTimersByTimeAsync(1000);
+      picker.selected.subscribe(emitted);
+      picker['choose'](ontology);
+      expect(emitted).toHaveBeenLastCalledWith({
+        ...ontology,
+        sourceName: 'Human Disease Ontology',
+        sourceIri: 'http://purl.obolibrary.org/obo/doid',
+      });
+    });
+
+    it('chooses a tree term double-clicked while its pinned release is still being checked, once it is', async () => {
+      const emitted = vi.fn();
+      const { picker } = setup({
+        selectionMode: 'constraint',
+        sources: [{ sourceAcronym: 'DOID', version: { id: 'field-release' } }],
+      });
+      picker.selected.subscribe(emitted);
+      let answer!: (value: unknown) => void;
+      client.hierarchy.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+      picker['chooseNode'](melanoma, row('urn:uveal', 'uveal melanoma'));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(emitted).not.toHaveBeenCalled();
+      answer({ kind: 'found', hierarchy: tree('urn:uveal', 'uveal melanoma') });
+      await vi.waitFor(() => expect(emitted).toHaveBeenCalledOnce());
+      expect(emitted.mock.lastCall?.[0]).toMatchObject({ termIri: 'urn:uveal', version: { id: 'field-release' } });
     });
 
     it('refuses a pick from outside the sources a field is held to', () => {

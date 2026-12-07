@@ -3,14 +3,21 @@ import { systemOf } from './source-key';
 
 /** The translation key of the word a constraint row uses for its kind. */
 export function constraintKind(c: ControlledTermConfig): string {
-  return {
+  const kinds: Readonly<Record<string, string>> = {
     'ontology-term': 'table.kind.ontologyTerm',
     'ontology-branch': 'table.kind.ontologyBranch',
     ontology: 'table.kind.ontology',
     'value-set': 'table.kind.valueSet',
     'ontology-property': 'table.kind.ontologyProperty',
-  }[c.sourceType];
+  };
+  return kinds[c.sourceType] ?? '';
 }
+
+/*
+ * Each of these returns an empty string for a row whose kind it does not recognize. The table shows
+ * a host's set as it was given, refused rows included, and a row read as undefined failed wherever
+ * its label or acronym was used as text.
+ */
 
 /**
  * What an author reads on a constraint row.
@@ -31,6 +38,8 @@ export function constraintLabel(c: ControlledTermConfig): string {
       return c.label || c.sourceName || c.sourceId || c.sourceType;
     case 'value-set':
       return c.sourceName || c.sourceId || c.sourceType;
+    default:
+      return '';
   }
 }
 
@@ -51,6 +60,8 @@ export function constraintUri(c: ControlledTermConfig): string {
     case 'ontology-term':
     case 'value-set':
       return c.sourceId;
+    default:
+      return '';
   }
 }
 
@@ -79,6 +90,8 @@ export function constraintAcronym(c: ControlledTermConfig): string {
     case 'value-set':
       // A value set names the collection it belongs to and carries no `source`.
       return c.ontologyId || '';
+    default:
+      return '';
   }
 }
 

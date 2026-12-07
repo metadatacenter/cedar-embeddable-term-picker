@@ -160,6 +160,17 @@ type SelectionMode = 'constraint' | 'constraints' | 'term';
 const SELECTION_MODES: readonly SelectionMode[] = ['constraint', 'constraints', 'term'];
 
 /** A mode as the input reads it, with anything that is not one of the three read as the default. */
+/**
+ * Whether two lists hold equal entries in the same order.
+ *
+ * A host outside Angular can assign a fresh copy of the same list on every render, as a React
+ * effect or a Vue watcher does. Read by identity, each copy was a new question: the search in the
+ * air was dropped and the same one sent again.
+ */
+function sameEntries<T>(a: readonly T[], b: readonly T[]): boolean {
+  return a.length === b.length && JSON.stringify(a) === JSON.stringify(b);
+}
+
 function selectionModeOf(value: unknown): SelectionMode {
   return SELECTION_MODES.find((mode) => mode === value) ?? 'constraints';
 }
@@ -485,14 +496,16 @@ export class CedarEmbeddableTermPicker {
     // where the search reads it, so the set is refused as a whole before any search is sent.
     return Array.isArray(constraints) && Array.isArray(actions) && constraints.every(entry) && actions.every(entry);
   }
-  protected readonly safeSources = computed(() =>
-    Array.isArray(this.sources())
-      ? this.sources().filter((source) => source && typeof source.sourceAcronym === 'string')
-      : [],
+  protected readonly safeSources = computed(
+    () =>
+      Array.isArray(this.sources())
+        ? this.sources().filter((source) => source && typeof source.sourceAcronym === 'string')
+        : [],
+    { equal: sameEntries },
   );
 
   protected readonly scopeIndex = linkedSignal(() => {
-    this.sources();
+    this.safeSources();
     return 0;
   });
   protected readonly actionConstraint = signal(0);
@@ -858,16 +871,18 @@ export class CedarEmbeddableTermPicker {
   /** The ontology whose release history is open beneath its row. One at a time. */
   protected readonly historyFor = signal<string | null>(null);
 
-  protected readonly tabs = computed<readonly SearchKind[]>(() =>
-    this.actionMode()
-      ? ['class']
-      : this.termTypes() === undefined
-        ? this.selectionMode() === 'term'
-          ? ['class']
-          : this.selectionMode() === 'constraint'
-            ? TAB_ORDER.filter((type) => type !== 'property')
-            : TAB_ORDER
-        : TAB_ORDER.filter((type) => Array.isArray(this.termTypes()) && this.termTypes()?.includes(type)),
+  protected readonly tabs = computed<readonly SearchKind[]>(
+    () =>
+      this.actionMode()
+        ? ['class']
+        : this.termTypes() === undefined
+          ? this.selectionMode() === 'term'
+            ? ['class']
+            : this.selectionMode() === 'constraint'
+              ? TAB_ORDER.filter((type) => type !== 'property')
+              : TAB_ORDER
+          : TAB_ORDER.filter((type) => Array.isArray(this.termTypes()) && this.termTypes()?.includes(type)),
+    { equal: sameEntries },
   );
 
   private debounce?: ReturnType<typeof setTimeout>;
@@ -881,10 +896,18 @@ export class CedarEmbeddableTermPicker {
    */
   private treeReads = new AbortController();
 
-  private readonly observedHashes = signal(new Map<string, string>());
+  /**
+   * The content hash each source last answered with, for a table row that pins none. A hash is the
+   * server's, so the map starts again when the picker is pointed at another one, and holds at most
+   * one entry for each source that server serves.
+   */
+  private readonly observedHashes = linkedSignal<string | null | undefined, Map<string, string>>({
+    source: () => this.terminologyBaseUrl(),
+    computation: () => new Map(),
+  });
 
   private hashKey(system: string | undefined, acronym: string): string {
-    return `${this.terminologyBaseUrl()}|${systemOf(system)}|${acronym}`;
+    return `${systemOf(system)}|${acronym}`;
   }
 
   constructor() {
@@ -2134,7 +2157,9 @@ export class CedarEmbeddableTermPicker {
     // for a hierarchy under a key nothing has fetched and waits for a read that was never started.
     const marked = this.marked();
     if (marked !== null && (marked.type === 'class' || marked.type === 'branch')) {
-      void this.readHierarchy(marked).then(() => this.followPick(acronym));
+      // The two reads are of different terms, so neither waits for the other.
+      void this.readHierarchy(marked);
+      void this.followPick(acronym);
     } else if (marked?.type === 'valueSet') {
       void this.readValueSet(marked);
     }
@@ -2267,12 +2292,6 @@ export class CedarEmbeddableTermPicker {
     }
   }
 
-  /**
-   * Emits the constraint, carrying a version only when the author stepped off latest.
-   *
-   * A class is never versioned: it has no snapshot of its own, so a version on it would name
-   * something that does not exist.
-   */
   /** Identifies a row across the four kinds, which have no one identifier between them. */
   protected keyOf(hit: Hit): string {
     const source = sourceKey(hit);
@@ -2907,7 +2926,14 @@ export class CedarEmbeddableTermPicker {
       if (this.hierarchyOutcomeOf(picked)?.kind === 'absent') this.setPick(marked);
       return;
     }
-    this.setPick({ ...picked, termLabel: found.termLabel });
+    // What the term links to and how it is defined are the new release's, as its label is.
+    const { links: _links, definition: _definition, ...term } = picked;
+    this.setPick({
+      ...term,
+      termLabel: found.termLabel,
+      ...(found.links === undefined ? {} : { links: found.links }),
+      ...(found.definition === undefined ? {} : { definition: found.definition }),
+    });
   }
 
   /**
@@ -3066,7 +3092,17 @@ export class CedarEmbeddableTermPicker {
 
   /** Chooses a term reached by browsing rather than by searching. */
   protected chooseNode(hit: Hit, row: TreeRow): void {
-    this.choose(this.nodeAsHit(hit, row));
+    const node = this.nodeAsHit(hit, row);
+    // A double-click arrives while its first click is still reading the term at a pinned release,
+    // and a term there is recorded only once that read finds it. It waits for the read rather than
+    // being refused as still checking, which did nothing an author could see.
+    if (this.releaseOf(node) && this.hierarchyOutcomeOf(node) === undefined) {
+      void this.readHierarchy(node).then(() => {
+        if (this.state.active) this.choose(node);
+      });
+      return;
+    }
+    this.choose(node);
   }
 
   /** How many releases this ontology has, when it has more than the one on the row. */
@@ -3120,7 +3156,13 @@ export class CedarEmbeddableTermPicker {
     // A default value names a term, not a release, so a term chosen for one carries none.
     const version = hit.type !== 'property' && this.selectionMode() === 'term' ? undefined : this.pinOf(hit);
     if (!this.tableMode()) {
-      this.selected.emit(version === undefined ? hit : { ...hit, version });
+      const source = this.sourceOf(hit);
+      this.selected.emit({
+        ...hit,
+        ...(source?.sourceName === undefined ? {} : { sourceName: source.sourceName }),
+        ...(source?.sourceIri === undefined ? {} : { sourceIri: source.sourceIri }),
+        ...(version === undefined ? {} : { version }),
+      });
       return;
     }
     const action = this.actionMode();

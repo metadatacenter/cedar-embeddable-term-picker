@@ -9,7 +9,7 @@
       </tr>
     </thead>
     <tbody>
-      @for (c of set().constraints; track $index; let i = $index) {
+      @for (c of set().constraints; track rowKey(c); let i = $index) {
       <tr>
         <td>
           @if (c.sourceType === 'ontology-branch') {
@@ -62,7 +62,7 @@
         <td>
           <span>{{ constraintAcronym(c) }}</span
           ><small>
-            · {{ c.sourceSystem || 'bioportal' }} · @if (c.version) { {{ c.version.declaredVersion ||
+            · {{ c.sourceSystem || 'bioportal' }} · @if (c.version?.id) { {{ c.version.declaredVersion ||
             c.version.effectiveDate || ('common.pinned' | translate) }} } @else {
             <em>{{ 'common.latest' | translate }}</em> } @if (hashes()[i]; as hash) { ·
             <code class="hash" [title]="hash">{{ shortHash(hash) }}</code> }

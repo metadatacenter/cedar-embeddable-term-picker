@@ -54,12 +54,14 @@ export interface PickedBranch extends HitBase {
 
 export interface PickedOntology extends HitBase {
   readonly type: 'ontology';
+  readonly termCount?: number | undefined;
 }
 
 export interface PickedValueSet extends HitBase {
   readonly type: 'valueSet';
   readonly termBaseIri: string;
   readonly termBaseLabel?: string;
+  readonly termCount?: number | undefined;
 }
 
 /**
@@ -166,10 +168,11 @@ export function toControlledTermConfig(picked: PickedConstraint): ControlledTerm
     case 'ontology':
       return {
         sourceType: 'ontology',
-        uri: picked.sourceIri ?? `https://data.bioontology.org/ontologies/${picked.sourceAcronym}`,
+        uri: picked.sourceIri ?? `https://data.bioontology.org/ontologies/${encodeURIComponent(picked.sourceAcronym)}`,
         sourceId: picked.sourceAcronym,
         ontologyId: picked.sourceAcronym,
         ontologyName: sourceName,
+        ...(picked.termCount === undefined ? {} : { numTerms: picked.termCount }),
         ...recorded,
       };
     case 'valueSet':
@@ -181,6 +184,7 @@ export function toControlledTermConfig(picked: PickedConstraint): ControlledTerm
         sourceName: valueSetName(picked),
         ontologyId: picked.sourceAcronym,
         ontologyName: sourceName,
+        ...(picked.termCount === undefined ? {} : { numTerms: picked.termCount }),
         ...recorded,
       };
   }

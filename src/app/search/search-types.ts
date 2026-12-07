@@ -187,9 +187,14 @@ export type Hit = ClassHit | BranchHit | OntologyHit | ValueSetHit | PropertyHit
  *
  * A hit is a constraint entry plus the evidence for choosing it, and this is the entry with the one
  * thing the search could not know — which version the author settled on. Absent means latest, which
- * freeze-on-publish resolves when the template is published.
+ * freeze-on-publish resolves when the template is published. The name and IRI of the entry's source
+ * come with it, since a hit leaves them to its source's block and a constraint records them.
  */
-export type SelectedConstraint = Hit & { readonly version?: VersionInfo };
+export type SelectedConstraint = Hit & {
+  readonly version?: VersionInfo;
+  readonly sourceName?: string;
+  readonly sourceIri?: string;
+};
 
 export interface TypeResults {
   readonly totalCount: number;
