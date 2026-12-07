@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { classHit, openPicker, results, search, source, stubSearch } from './support';
+import { classHit, openPicker, results, search, source, stubSearch, useHostFontsBuild } from './support';
 
 /**
  * What the picker leaves to the page that embeds it.
@@ -103,6 +103,17 @@ test('under a strict content security policy, the nonce a host names admits the 
     return [...document.fonts].filter((face) => face.status === 'loaded').map((face) => face.family);
   });
   expect(faces.some((family) => family.includes('CEDAR Roboto'))).toBe(true);
+});
+
+test('the host-fonts build, which registers no faces of its own, is admitted by the same policy', async ({ page }) => {
+  await useHostFontsBuild(page, { hostFaces: false });
+  const refused = await strictHost(page, 'cetp-test');
+  expect(refused).toEqual([]);
+  const primary = await page
+    .locator('cedar-embeddable-term-picker')
+    .evaluate((picker) => getComputedStyle(picker).getPropertyValue('--cedar-color-primary').trim());
+  expect(primary).not.toBe('');
+  expect(await page.locator('style[data-cedar-font-faces]').count()).toBe(0);
 });
 
 test('without the nonce, the same policy refuses the picker its styles', async ({ page }) => {
