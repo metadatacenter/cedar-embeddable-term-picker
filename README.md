@@ -200,6 +200,9 @@ as one entry.
 
 For an individual default term, use a fresh picker with `selectionMode = 'term'`,
 supply the field's set through `fieldConstraints`, and listen for `selected`.
+A set with no constraints leaves the search to `sources`. A set whose constraints
+the search can take none of, such as an ontology with no acronym, is refused as
+invalid rather than searched more widely.
 Leave `termTypes` and `maximumTerms` unset. Term mode chooses one term and never
 shows the table. A `selectionMode` other than the three modes is read as
 `constraints`. The search respects the field's constraints, but the host should

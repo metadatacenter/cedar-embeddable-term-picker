@@ -308,6 +308,31 @@ describe('choosing a term within a field', () => {
     expect(client.searchWithin).not.toHaveBeenCalled();
   });
 
+  it('refuses constraints the search can take none of rather than searching everywhere', async () => {
+    const { picker } = setup('term', {
+      constraints: [
+        { sourceType: 'ontology', ontologyName: 'An ontology with no acronym' },
+        { sourceType: 'ontology-branch', sourceId: 'DOID' },
+      ],
+      actions: [],
+    });
+    expect(picker['configurationError']()).toEqual({ key: 'errors.fieldConstraints' });
+    await picker['run']('asthma');
+    expect(client.search).not.toHaveBeenCalled();
+    expect(client.searchWithin).not.toHaveBeenCalled();
+  });
+
+  it('leaves a set with no constraints to the sources a host passes', async () => {
+    const { fixture, picker } = setup('term', { constraints: [], actions: [] });
+    fixture.componentRef.setInput('sources', [{ sourceAcronym: 'DOID' }]);
+    fixture.detectChanges();
+    expect(picker['configurationError']()).toBeNull();
+    await picker['run']('asthma');
+    expect(client.searchWithin).not.toHaveBeenCalled();
+    expect(client.search).toHaveBeenCalledOnce();
+    expect(at(client.search.mock.calls, 0)[0].sources).toEqual([{ sourceAcronym: 'DOID' }]);
+  });
+
   it('refuses constraints that are not a constraint set rather than searching everywhere', async () => {
     const { picker } = setup('term', { constraints: 'DOID' });
     expect(picker['configurationError']()).toEqual({ key: 'errors.fieldConstraints' });

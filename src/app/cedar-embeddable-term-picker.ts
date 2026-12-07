@@ -305,6 +305,16 @@ export class CedarEmbeddableTermPicker {
       !CedarEmbeddableTermPicker.isConstraintSet(fieldConstraints)
     )
       return phrase('errors.fieldConstraints');
+    // Constraints the search can take none of would otherwise leave term mode to the host's sources,
+    // or to every vocabulary, and offer terms the field refuses. A set with no constraints at all
+    // still leaves the search to the sources, as a host from before `fieldConstraints` expects.
+    if (
+      this.selectionMode() === 'term' &&
+      CedarEmbeddableTermPicker.isConstraintSet(fieldConstraints) &&
+      fieldConstraints.constraints.length > 0 &&
+      searchableConstraints(fieldConstraints).length === 0
+    )
+      return phrase('errors.fieldConstraints');
     const sources = this.sources();
     if (
       !Array.isArray(sources) ||
@@ -475,7 +485,9 @@ export class CedarEmbeddableTermPicker {
    *
    * With any that hold terms, a search in term mode looks only within them, through the route the
    * metadata editor offers the field's values by, and the strip above the results names each one.
-   * Takes precedence over `sources`, which can say only which ontologies to search.
+   * Takes precedence over `sources`, which can say only which ontologies to search. A set with no
+   * constraints leaves the search to `sources`. A set whose constraints the search can take none
+   * of is refused, as a malformed one is.
    */
   readonly fieldConstraints = input<ControlledTermSet | undefined>(undefined);
   protected readonly fieldScope = computed<ControlledTermSet | null>(() => {
