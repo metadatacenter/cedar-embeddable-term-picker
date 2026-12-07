@@ -176,9 +176,19 @@ export class Localizer {
     this.translations.use(language);
   }
 
+  /**
+   * A phrase in the active language. Every number it shows is written as that language writes
+   * numbers, so a count reads "12,345" in English and "12 345" in Hungarian wherever it appears.
+   * The other numbers a phrase takes, a position, a limit or an HTTP status, read the same way.
+   */
   t(key: string, params?: InterpolationParameters): string {
     this.language();
-    const text: unknown = this.translations.instant(key, params);
+    const written =
+      params &&
+      Object.fromEntries(
+        Object.entries(params).map(([name, value]) => [name, typeof value === 'number' ? this.number(value) : value]),
+      );
+    const text: unknown = this.translations.instant(key, written);
     return typeof text === 'string' ? text : key;
   }
 

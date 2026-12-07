@@ -61,7 +61,7 @@
     [title]="localizer.plural('stepper.showAllReleases', count, { acronym })"
     (click)="openHistory(acronym); $event.stopPropagation()"
   >
-    {{ 'stepper.of' | translate: { count } }}
+    {{ localizer.t('stepper.of', { count }) }}
     <span class="sr-only">{{ localizer.plural('stepper.releasesOf', count, { acronym }) }}</span
     ><span class="caret"
       ><cetp-icon size="small" [name]="isHistoryOpen(acronym) ? 'chevron-up' : 'chevron-down'"
@@ -174,7 +174,7 @@
                   -->
               @if (row.open && row.total > row.shown) {
               <span class="meta inline"
-                >· {{ 'tree.shownOf' | translate: { shown: row.shown, total: row.total } }}</span
+                >· {{ localizer.t('tree.shownOf', { shown: row.shown, total: row.total }) }}</span
               >
               }
             </li>
@@ -227,7 +227,7 @@
           (name.language) { · {{ name.language }}}</span
         >
         } @if (moreNames(hit); as more) {
-        <span class="meta inline">{{ 'detail.moreNames' | translate: { count: more } }}</span>
+        <span class="meta inline">{{ localizer.t('detail.moreNames', { count: more }) }}</span>
         }
       </dd>
       } @if (hit.obsolete) {
@@ -401,10 +401,7 @@
         @if (sourceOf(chosen.source)?.version?.id; as hash) {
         <span class="release-part meta inline"><code class="hash" [title]="hash">{{ shortHash(hash) }}</code></span> } }
         @if (chosen.descendants) {
-        <span class="release-part meta inline"
-          >{{ localizer.plural('counts.descendants', chosen.descendants, { count: localizer.number(chosen.descendants)
-          }) }}</span
-        >
+        <span class="release-part meta inline">{{ localizer.plural('counts.descendants', chosen.descendants) }}</span>
         }
       </p>
       <!--
@@ -841,8 +838,7 @@
                 }
               </button>
               <!-- At a narrow width the count gives way to the row's name, so its title holds the whole. -->
-              @let descendants = localizer.plural('counts.descendants', descendantsOf(hit), { count:
-              localizer.number(descendantsOf(hit)) });
+              @let descendants = localizer.plural('counts.descendants', descendantsOf(hit));
               <span class="meta inline" [title]="descendants">{{ descendants }}</span>
               <ng-container *ngTemplateOutlet="stepper; context: { $implicit: hit.sourceAcronym }" />
             </div>
@@ -887,8 +883,8 @@
             }
           </button>
           <span class="meta inline">
-            @if (hit.matchCount) { {{ localizer.plural('counts.terms', hit.matchCount, { count:
-            localizer.number(hit.matchCount) }) }} } @else { {{ 'results.noTermsMatch' | translate }} }
+            @if (hit.matchCount) { {{ localizer.plural('counts.terms', hit.matchCount) }} } @else { {{
+            'results.noTermsMatch' | translate }} }
           </span>
           <ng-container *ngTemplateOutlet="stepper; context: { $implicit: hit.sourceAcronym }" />
         </div>

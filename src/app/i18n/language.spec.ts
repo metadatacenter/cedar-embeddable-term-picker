@@ -1,9 +1,10 @@
-import { vi } from 'vitest';
+import { afterEach, vi } from 'vitest';
+import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { CedarEmbeddableTermPicker } from '../cedar-embeddable-term-picker';
 import { TerminologyClient } from '../search/terminology-client';
 import { SearchResponse } from '../search/search-types';
-import { languageTag, messageLanguage, phrase } from './localization';
+import { Localizer, languageTag, messageLanguage, phrase, provideLocalization } from './localization';
 
 /** A client that answers every search with one fixture, so these specs need no server. */
 class StubClient {
@@ -189,5 +190,25 @@ describe('a message', () => {
 
   it("is English when it is the server's text", () => {
     expect(messageLanguage('The store holds no term urn:x in NCIT.')).toBe('en');
+  });
+});
+
+describe('a number a phrase shows', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('is written as the active language writes numbers, however the phrase is asked for', async () => {
+    TestBed.configureTestingModule({ providers: provideLocalization() });
+    const localizer = TestBed.inject(Localizer);
+    const said = () => [
+      localizer.t('tree.shownOf', { shown: 1200, total: 12552 }),
+      localizer.plural('counts.terms', 12552),
+      localizer.say(phrase('table.removeAction', { number: 10000 })),
+    ];
+    await TestBed.inject(ApplicationRef).whenStable();
+    expect(said()).toEqual(['1,200 of 12,552', '12,552 terms', 'Remove action 10,000']);
+    localizer.use('hu');
+    await TestBed.inject(ApplicationRef).whenStable();
+    // Hungarian groups digits with a no-break space, and only from five digits.
+    expect(said()).toEqual(['12\u00a0552 közül 1200', '12\u00a0552 fogalom', '10\u00a0000. művelet törlése']);
   });
 });

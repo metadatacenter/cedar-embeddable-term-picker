@@ -32,7 +32,7 @@ import { PropertyHit, PropertyHierarchy, PropertySummary, VersionInfo } from './
             [attr.aria-expanded]="showReleases()"
             (click)="showReleases.set(!showReleases())"
           >
-            {{ 'stepper.of' | translate: { count: versions().length } }}
+            {{ localizer.t('stepper.of', { count: versions().length }) }}
             <span class="sr-only">{{ localizer.plural('property.releasesOf', versions().length) }}</span>
             <span aria-hidden="true"
               ><cetp-icon size="small" [name]="showReleases() ? 'chevron-up' : 'chevron-down'"

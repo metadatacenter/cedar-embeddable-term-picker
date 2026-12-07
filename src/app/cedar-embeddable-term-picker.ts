@@ -459,9 +459,7 @@ export class CedarEmbeddableTermPicker {
 
   protected removeAction(index: number): void {
     this.editDraft((d) => ({ ...d, actions: d.actions.filter((_, i) => i !== index) }));
-    this.announcement.set([
-      passage(this.localizer.t('table.actionRemoved', { number: this.localizer.number(index + 1) })),
-    ]);
+    this.announcement.set([passage(this.localizer.t('table.actionRemoved', { number: index + 1 }))]);
   }
 
   protected applyConstraints(): void {
