@@ -101,7 +101,11 @@ test('no source names a counted form itself', async () => {
       const literal = phrase.replace(/\./g, '\\.');
       if (new RegExp(`['"\`]${literal}\\.(one|many)`).test(source))
         offenders.push(`${file}: names a form of ${phrase}`);
-      if (new RegExp(`['"\`]${literal}['"\`]\\s*\\|\\s*translate|phrase\\(\\s*['"\`]${literal}['"\`]`).test(source))
+      if (
+        new RegExp(`['"\`]${literal}['"\`]\\s*\\|\\s*translate|(?:phrase|\\.t)\\(\\s*['"\`]${literal}['"\`]`).test(
+          source,
+        )
+      )
         offenders.push(`${file}: renders ${phrase} without countKey`);
     }
   }

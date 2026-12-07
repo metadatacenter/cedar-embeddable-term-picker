@@ -34,6 +34,11 @@
  * class returns when the first returns its value through `this`. The picker once built its
  * "under …" text that way, and every other rule passed it.
  *
+ * A literal a template passes to a call whose value it shows, as in `{{ label('none') }}`, is a
+ * finding too, unless it is shaped like a translation key. And the catalogue and the sources must
+ * agree: a translation nothing names is a finding, and so is a key the sources name that has no
+ * translation.
+ *
  * `CETP_I18N_ROOT` points the scan at another checkout, which is how a count is taken of a tree
  * the translation work has not reached.
  */
@@ -67,6 +72,9 @@ const ATTRIBUTES = new Set(
     'matTooltip',
   ].map((name) => name.toLowerCase()),
 );
+
+/** What a translation key looks like: a namespace, then a dot before each further segment. */
+const KEY = /^[a-z][A-Za-z0-9]*(?:\.[A-Za-z0-9]+)+$/;
 
 /** The pipe whose input is a translation key rather than text. */
 const TRANSLATION_PIPE = 'translate';
@@ -147,6 +155,11 @@ function shownLiterals(ast) {
   return shownLeaves(ast).flatMap((leaf) => {
     if (leaf instanceof ng.LiteralPrimitive) return typeof leaf.value === 'string' ? [leaf.value] : [];
     if (leaf instanceof ng.TemplateLiteral) return leaf.elements.map((element) => element.text);
+    // A call whose value is shown can show what it is given, as `{{ label('none') }}` would. A key
+    // is the one literal such a call is expected to take, and it is shaped like one.
+    if (leaf instanceof ng.Call || leaf instanceof ng.SafeCall) {
+      return leaf.args.flatMap(shownLiterals).filter((text) => !KEY.test(text));
+    }
     return [];
   });
 }
@@ -542,6 +555,67 @@ test('the member rule follows an alias to the member and that member to the next
   assert.deepEqual(
     found.map((finding) => finding.text),
     ['under ', 'none'],
+  );
+});
+
+test('a literal given to a call whose value is shown is a finding, and a key given to one is not', () => {
+  const template = `<span [title]="label('none')">{{ say('tree.expand') }} {{ say('Expand') }}</span>`;
+  const found = scanTemplate(template, join(SOURCE, 'row.html'), () => 1);
+  assert.deepEqual(
+    found.attributes.map((finding) => finding.text),
+    ['none'],
+  );
+  assert.deepEqual(
+    found.interpolations.map((finding) => finding.text),
+    ['Expand'],
+  );
+});
+
+/**
+ * The keys the sources name, whole or as the start of one they build, as in
+ * `` `selection.heading.${noun}` `` or `'selection.details.' + noun`. Keys are written in single quotes or backticks; a double quote
+ * in a template opens an expression, not a string.
+ */
+function keysNamed() {
+  const whole = new Set();
+  const starts = new Set();
+  for (const file of sourceFiles(SOURCE)) {
+    const text = readFileSync(file, 'utf8');
+    for (const [, key] of text.matchAll(/['`]([a-z][A-Za-z0-9]*(?:\.[A-Za-z0-9]+)+)['`]/g)) whole.add(key);
+    for (const [, start] of text.matchAll(/`([a-z][A-Za-z0-9]*(?:\.[A-Za-z0-9]+)*\.)\$\{/g)) starts.add(start);
+    for (const [, start] of text.matchAll(/'([a-z][A-Za-z0-9]*(?:\.[A-Za-z0-9]+)*\.)'\s*\+/g)) starts.add(start);
+  }
+  return { whole, starts };
+}
+
+/** Every key of a catalogue, with a counted phrase's forms as keys beneath its own. */
+function catalogueKeys(node, prefix = '') {
+  return Object.entries(node).flatMap(([name, value]) => {
+    const key = prefix ? `${prefix}.${name}` : name;
+    return value && typeof value === 'object' ? catalogueKeys(value, key) : [key];
+  });
+}
+
+test('every translation is named by the sources, and every key they name is translated', () => {
+  const catalogue = JSON.parse(readFileSync(join(ROOT, 'src', 'assets', 'i18n', 'en.json'), 'utf8'));
+  const keys = catalogueKeys(catalogue);
+  const { whole, starts } = keysNamed();
+  // A key the sources name covers the forms beneath it, which `countKey` and `plural` choose from.
+  const named = (key) =>
+    whole.has(key) ||
+    [...whole].some((name) => key.startsWith(`${name}.`)) ||
+    [...starts].some((start) => key.startsWith(start));
+  assert.deepEqual(
+    keys.filter((key) => !named(key)),
+    [],
+    'translations nothing names',
+  );
+  const namespaces = new Set(Object.keys(catalogue));
+  const translated = (name) => keys.some((key) => key === name || key.startsWith(`${name}.`));
+  assert.deepEqual(
+    [...whole].filter((name) => namespaces.has(name.split('.')[0]) && !translated(name)),
+    [],
+    'keys with no translation',
   );
 });
 

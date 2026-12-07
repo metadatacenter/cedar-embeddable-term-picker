@@ -33,10 +33,10 @@ interface HitBase {
   readonly links?: ConstraintLinks;
   readonly type: string;
   readonly sourceAcronym: string;
-  readonly sourceSystem?: string;
-  readonly sourceIri?: string;
-  readonly sourceName?: string;
-  readonly version?: PickedVersion;
+  readonly sourceSystem?: string | undefined;
+  readonly sourceIri?: string | undefined;
+  readonly sourceName?: string | undefined;
+  readonly version?: PickedVersion | undefined;
 }
 
 export interface PickedClass extends HitBase {
@@ -105,9 +105,21 @@ export function toControlledTermConfig(picked: PickedConstraint): ControlledTerm
       ? undefined
       : {
           id: picked.version.id,
-          effectiveDate: picked.version.effectiveDate,
-          declaredVersion: picked.version.declaredVersion,
+          ...(picked.version.effectiveDate === undefined ? {} : { effectiveDate: picked.version.effectiveDate }),
+          ...(picked.version.declaredVersion === undefined ? {} : { declaredVersion: picked.version.declaredVersion }),
         };
+  /*
+   * What every kind of constraint records about its source. A member the pick has no value for is
+   * left out rather than set to undefined: the two read the same to JSON, but not to `in`, to
+   * `Object.keys`, or to a host compiled with `exactOptionalPropertyTypes`.
+   */
+  const links = readConstraintLinks(picked.links) ?? undefined;
+  const recorded = {
+    ...(picked.sourceSystem === undefined ? {} : { sourceSystem: picked.sourceSystem }),
+    ...(links === undefined ? {} : { links }),
+    ...(picked.sourceIri === undefined ? {} : { iri: picked.sourceIri }),
+    ...(version === undefined ? {} : { version }),
+  };
 
   /*
    * A name, always. The picker's `sourceName` is optional — a source block can
@@ -126,10 +138,7 @@ export function toControlledTermConfig(picked: PickedConstraint): ControlledTerm
         ontologyId: picked.sourceAcronym,
         ontologyName: sourceName,
         propertyKind: picked.propertyKind,
-        sourceSystem: picked.sourceSystem,
-        links: readConstraintLinks(picked.links) ?? undefined,
-        iri: picked.sourceIri,
-        version,
+        ...recorded,
       };
     case 'class':
       return {
@@ -139,10 +148,7 @@ export function toControlledTermConfig(picked: PickedConstraint): ControlledTerm
         sourceName: picked.termLabel,
         ontologyId: picked.sourceAcronym,
         ontologyName: sourceName,
-        sourceSystem: picked.sourceSystem,
-        links: readConstraintLinks(picked.links) ?? undefined,
-        iri: picked.sourceIri,
-        version,
+        ...recorded,
       };
     case 'branch':
       return {
@@ -155,10 +161,7 @@ export function toControlledTermConfig(picked: PickedConstraint): ControlledTerm
         // the root's direct subtypes, and now that integrated search honours depth, an author who
         // picked DOID's "disease" would have been offered 8 terms of its 12,220.
         searchDepth: 0,
-        sourceSystem: picked.sourceSystem,
-        links: readConstraintLinks(picked.links) ?? undefined,
-        iri: picked.sourceIri,
-        version,
+        ...recorded,
       };
     case 'ontology':
       return {
@@ -167,10 +170,7 @@ export function toControlledTermConfig(picked: PickedConstraint): ControlledTerm
         sourceId: picked.sourceAcronym,
         ontologyId: picked.sourceAcronym,
         ontologyName: sourceName,
-        sourceSystem: picked.sourceSystem,
-        links: readConstraintLinks(picked.links) ?? undefined,
-        iri: picked.sourceIri,
-        version,
+        ...recorded,
       };
     case 'valueSet':
       return {
@@ -181,10 +181,7 @@ export function toControlledTermConfig(picked: PickedConstraint): ControlledTerm
         sourceName: valueSetName(picked),
         ontologyId: picked.sourceAcronym,
         ontologyName: sourceName,
-        sourceSystem: picked.sourceSystem,
-        links: readConstraintLinks(picked.links) ?? undefined,
-        iri: picked.sourceIri,
-        version,
+        ...recorded,
       };
   }
 }

@@ -106,8 +106,11 @@ export class TerminologyClient {
       return {
         query: query.query,
         sources: classes.sources,
-        errors: properties.errors,
-        results: { ...classes.results, property: properties.results.property },
+        ...(properties.errors === undefined ? {} : { errors: properties.errors }),
+        results: {
+          ...classes.results,
+          ...(properties.results.property === undefined ? {} : { property: properties.results.property }),
+        },
       };
     }
     if (!types.length) return { query: query.query, sources: [], results: {} };
@@ -123,7 +126,7 @@ export class TerminologyClient {
         ontologyOrder: query.ontologyOrder,
         ...pagingOf(query, SEARCH_DEFAULT_LIMIT),
       }),
-      signal,
+      signal: signal ?? null,
     });
     const body: unknown = await response.json().catch(() => null);
     if (!response.ok) {
@@ -147,7 +150,7 @@ export class TerminologyClient {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(integratedSearchRequest(query.query, within, limit, offset)),
-      signal,
+      signal: signal ?? null,
     });
     const body: unknown = await response.json().catch(() => null);
     if (!response.ok) {
@@ -184,7 +187,7 @@ export class TerminologyClient {
     }>('/search', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      signal,
+      signal: signal ?? null,
       body: JSON.stringify({
         query: query.query,
         ...paging,
@@ -239,7 +242,7 @@ export class TerminologyClient {
         offset: String(offset),
         limit: String(PROPERTY_CHILD_PAGE),
       })}`,
-      { signal },
+      { signal: signal ?? null },
     );
   }
 
@@ -247,7 +250,9 @@ export class TerminologyClient {
     acronym: string,
     signal?: AbortSignal,
   ): Promise<readonly (VersionInfo & { propertiesAvailable: boolean })[]> {
-    return this.propertyRequest(`/versions?${new URLSearchParams({ source_acronym: acronym })}`, { signal });
+    return this.propertyRequest(`/versions?${new URLSearchParams({ source_acronym: acronym })}`, {
+      signal: signal ?? null,
+    });
   }
 
   /**
@@ -284,7 +289,7 @@ export class TerminologyClient {
     if (type) {
       query.set('type', type);
     }
-    const response = await reach(`${this.endpoint}/hierarchy?${query}`, { signal });
+    const response = await reach(`${this.endpoint}/hierarchy?${query}`, { signal: signal ?? null });
     const body: unknown = await response.json().catch(() => null);
     if (response.status === 404) {
       return {

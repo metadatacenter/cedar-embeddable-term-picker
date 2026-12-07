@@ -12,7 +12,7 @@ export const DEFAULT_SOURCE_SYSTEM = 'bioportal';
 
 /** A source as anything that names one does: a hit, a source block, a constraint's selector. */
 export interface SourceRef {
-  readonly sourceSystem?: string;
+  readonly sourceSystem?: string | undefined;
   readonly sourceAcronym: string;
 }
 
@@ -42,7 +42,7 @@ export function sourceKey(source: SourceRef): string {
  * A source as a request names it: the system only where it is not the default, which is how a
  * request named every source before systems other than BioPortal could be named.
  */
-export function selectorOf(source: SourceRef): SourceRef {
+export function selectorOf(source: SourceRef): { readonly sourceSystem?: string; readonly sourceAcronym: string } {
   const system = systemOf(source.sourceSystem);
   return system === DEFAULT_SOURCE_SYSTEM
     ? { sourceAcronym: source.sourceAcronym }

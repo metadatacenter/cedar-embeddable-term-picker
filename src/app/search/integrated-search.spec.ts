@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ControlledTermSet } from './constraint-set';
 import { integratedSearchRequest, integratedSearchResponse, searchableConstraints } from './integrated-search';
+import { at } from '../../testing/at';
 
 const DOID = 'http://purl.obolibrary.org/obo/';
 
@@ -82,14 +83,10 @@ describe('searching within a field', () => {
   });
 
   it('leaves a branch depth to the server when the field records none', () => {
-    const [branch] = field.constraints;
+    const branch = at(field.constraints, 0);
     if (branch.sourceType !== 'ontology-branch') throw new Error('the fixture leads with its branch');
-    const body = integratedSearchRequest(
-      'x',
-      { constraints: [{ ...branch, searchDepth: undefined }], actions: [] },
-      20,
-      0,
-    );
+    const { searchDepth: _depth, ...withoutDepth } = branch;
+    const body = integratedSearchRequest('x', { constraints: [withoutDepth], actions: [] }, 20, 0);
     expect(body.parameterObject.valueConstraints.branches[0]).not.toHaveProperty('maxDepth');
   });
 
@@ -331,7 +328,7 @@ describe('reading the integrated search answer', () => {
 
   it('takes the acronym from the end of the source address, whatever its trailing slash', () => {
     const answer = read({ collection: [term({ source: 'https://data.bioontology.org/ontologies/HP/' })] });
-    expect(answer?.results.class?.collection[0].sourceAcronym).toBe('HP');
+    expect(answer?.results.class?.collection[0]?.sourceAcronym).toBe('HP');
   });
 
   it("names a term's system after the constraint it was found within", () => {

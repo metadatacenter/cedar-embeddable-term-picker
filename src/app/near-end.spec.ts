@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { NearEnd } from './near-end';
+import { at } from '../testing/at';
 
 /** A list 1,000 pixels tall in a box of 200, which counts how often its view is checked. */
 @Component({
@@ -39,7 +40,7 @@ describe('NearEnd', () => {
     expect(fixture.componentInstance.reached).toEqual([]);
     await scroll(601);
     expect(fixture.componentInstance.reached).toHaveLength(1);
-    expect(fixture.componentInstance.reached[0].type).toBe('scroll');
+    expect(at(fixture.componentInstance.reached, 0).type).toBe('scroll');
   });
 
   it('checks no view for a scroll away from the end', async () => {

@@ -5,6 +5,7 @@ import { hierarchyRows } from './search/hierarchy-rows';
 import { TAB_ORDER } from './search/search-types';
 import { TerminologyClient } from './search/terminology-client';
 import { ClassHit, SearchQuery, SearchResponse } from './search/search-types';
+import { at } from '../testing/at';
 
 /**
  * The answer with its first page full, as the server sends every page but the last. The fixture
@@ -163,7 +164,7 @@ describe('CedarEmbeddableTermPicker', () => {
     await settle();
     await fixture.whenStable();
     const picker = fixture.componentInstance;
-    const term = client.response.results.class!.collection[0];
+    const term = at(client.response.results.class!.collection, 0);
     picker['toggle']('Melanoma', [term]);
     await fixture.whenStable();
     expect(shadow(fixture).querySelector('.chosen')?.textContent).toContain('Melanoma');
@@ -249,7 +250,7 @@ describe('CedarEmbeddableTermPicker', () => {
 
     const rows = [...shadow(fixture).querySelectorAll('.rowhead')];
     expect(rows.length).toBe(1);
-    expect(rows[0].textContent).toContain('2 ontologies');
+    expect(at(rows, 0).textContent).toContain('2 ontologies');
   });
 
   it('shows the collapsed count on the terms tab, not the hit count', async () => {
@@ -280,9 +281,9 @@ describe('CedarEmbeddableTermPicker', () => {
     client.response = {
       ...client.response,
       sources: [
-        { ...client.response.sources[0], versionCount: 3 },
-        { ...client.response.sources[1], versionCount: 1 },
-        client.response.sources[2],
+        { ...at(client.response.sources, 0), versionCount: 3 },
+        { ...at(client.response.sources, 1), versionCount: 1 },
+        at(client.response.sources, 2),
       ],
       results: {
         branch: {
@@ -319,15 +320,15 @@ describe('CedarEmbeddableTermPicker', () => {
     await settle();
     await fixture.whenStable();
 
-    shadow(fixture).querySelectorAll<HTMLButtonElement>('.tab')[1].click();
+    at(shadow(fixture).querySelectorAll<HTMLButtonElement>('.tab'), 1).click();
     await fixture.whenStable();
 
     // Both branches carry the same label, so they fold into one row and the ontologies sit inside it.
     const rows = shadow(fixture).querySelectorAll('.rowhead');
     expect(rows.length).toBe(1);
-    expect(rows[0].textContent).toContain('2 ontologies');
+    expect(at(rows, 0).textContent).toContain('2 ontologies');
 
-    rows[0].dispatchEvent(new Event('click'));
+    at(rows, 0).dispatchEvent(new Event('click'));
     await fixture.whenStable();
 
     // One release is nothing to open, so that row shows its version and no way in.
@@ -338,7 +339,7 @@ describe('CedarEmbeddableTermPicker', () => {
   it("states a value set's line and the selection's source in full, as titles", async () => {
     client.response = {
       ...client.response,
-      sources: [{ ...client.response.sources[0], authorityLabel: 'BioPortal' }, client.response.sources[1]],
+      sources: [{ ...at(client.response.sources, 0), authorityLabel: 'BioPortal' }, at(client.response.sources, 1)],
       results: {
         valueSet: {
           totalCount: 3,
@@ -380,7 +381,7 @@ describe('CedarEmbeddableTermPicker', () => {
     await fixture.whenStable();
 
     const tabs = [...shadow(fixture).querySelectorAll<HTMLButtonElement>('.tab')];
-    tabs[TAB_ORDER.indexOf('valueSet')].click();
+    at(tabs, TAB_ORDER.indexOf('valueSet')).click();
     await fixture.whenStable();
 
     // The name and the source, whose copy it is, then the terms that matched, an IRI where a term has no label.
@@ -405,16 +406,16 @@ describe('CedarEmbeddableTermPicker', () => {
 
     // The source line's title is its text: a name with its acronym, or the acronym alone.
     const about = () => shadow(fixture).querySelector<HTMLElement>('.chosen .about');
-    shadow(fixture).querySelectorAll<HTMLElement>('.row.pick')[0].click();
+    at(shadow(fixture).querySelectorAll<HTMLElement>('.row.pick'), 0).click();
     await fixture.whenStable();
     expect(about()?.textContent?.trim()).toBe('National Cancer Institute Thesaurus (NCIT)');
     expect(about()?.title).toBe('National Cancer Institute Thesaurus (NCIT)');
-    shadow(fixture).querySelectorAll<HTMLElement>('.row.pick')[1].click();
+    at(shadow(fixture).querySelectorAll<HTMLElement>('.row.pick'), 1).click();
     await fixture.whenStable();
     expect(about()?.textContent?.trim()).toBe('DOID');
     expect(about()?.title).toBe('DOID');
     // The selection bar names a nameless set as its row does.
-    shadow(fixture).querySelectorAll<HTMLElement>('.row.pick')[2].click();
+    at(shadow(fixture).querySelectorAll<HTMLElement>('.row.pick'), 2).click();
     await fixture.whenStable();
     expect(shadow(fixture).querySelector<HTMLElement>('.chosen strong')?.title).toBe('http://doid/vs-blank');
   });
@@ -422,7 +423,7 @@ describe('CedarEmbeddableTermPicker', () => {
   it('lists the results, each with its name as the button that opens it', async () => {
     client.response = {
       ...client.response,
-      sources: [{ ...client.response.sources[0], versionCount: 3 }, client.response.sources[1]],
+      sources: [{ ...at(client.response.sources, 0), versionCount: 3 }, at(client.response.sources, 1)],
     };
     const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
     fixture.componentRef.setInput('selectionMode', 'constraint');
@@ -457,18 +458,18 @@ describe('CedarEmbeddableTermPicker', () => {
     await fixture.whenStable();
     expect(names.map((name) => name?.getAttribute('aria-expanded'))).toEqual(['false', 'true']);
     expect(names.map((name) => name?.getAttribute('aria-description'))).toEqual(['', 'Selected term']);
-    expect(items[1].querySelector('.selection-detail')).not.toBeNull();
+    expect(at(items, 1).querySelector('.selection-detail')).not.toBeNull();
     // A second click closes the detail and keeps the selection.
     rows[1]?.click();
     await fixture.whenStable();
     expect(names[1]?.getAttribute('aria-expanded')).toBe('false');
     expect(names[1]?.getAttribute('aria-description')).toBe('Selected term');
-    expect(items[1].querySelector('.selection-detail')).toBeNull();
+    expect(at(items, 1).querySelector('.selection-detail')).toBeNull();
 
     // The release count opens the history, inside the same list item, and leaves the row unmarked.
     rows[0]?.querySelector<HTMLButtonElement>('button.of')?.click();
     await fixture.whenStable();
-    expect(items[0].querySelector('.history')).not.toBeNull();
+    expect(at(items, 0).querySelector('.history')).not.toBeNull();
     expect(names[0]?.getAttribute('aria-expanded')).toBe('false');
     expect(names[0]?.getAttribute('aria-description')).toBe('');
   });
@@ -558,9 +559,9 @@ describe('CedarEmbeddableTermPicker', () => {
     // The page arrived under the rows already there rather than replacing them.
     const rows = shadow(fixture).querySelectorAll('.rowhead');
     expect(rows.length).toBeGreaterThan(1);
-    expect(rows[rows.length - 1].textContent).toContain('Intraocular melanoma');
+    expect(at(rows, -1).textContent).toContain('Intraocular melanoma');
 
-    shadow(fixture).querySelectorAll<HTMLButtonElement>('.rowhead')[rows.length - 1].click();
+    at(shadow(fixture).querySelectorAll<HTMLButtonElement>('.rowhead'), rows.length - 1).click();
     await fixture.whenStable();
     expect(shadow(fixture).querySelector('.child')?.textContent).toContain('An Ontology From Page Two');
   });
@@ -958,9 +959,9 @@ describe('CedarEmbeddableTermPicker', () => {
       actions: [],
     });
     await fixture.whenStable();
-    const [first, second] = [
-      ...shadow(fixture).querySelectorAll<HTMLInputElement>('cetp-constraint-table details input'),
-    ];
+    const depths = shadow(fixture).querySelectorAll<HTMLInputElement>('cetp-constraint-table details input');
+    const first = at(depths, 0);
+    const second = at(depths, 1);
     const message = shadow(fixture).querySelector('#cetp-draft-error');
     expect(message?.textContent).toBeTruthy();
     expect(second.getAttribute('aria-invalid')).toBe('true');
@@ -1000,6 +1001,17 @@ describe('CedarEmbeddableTermPicker', () => {
     expect(said()).toBe('Removed Melanoma.');
     picker.removeAction(0);
     expect(said()).toBe('Removed action 1.');
+  });
+
+  it('sets each term name the server wrote in its own direction', async () => {
+    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    fixture.componentRef.setInput('query', 'melanoma');
+    await fixture.whenStable();
+    await settle();
+    await fixture.whenStable();
+    const titles = [...shadow(fixture).querySelectorAll('.rowhead .title')];
+    expect(titles.length).toBeGreaterThan(0);
+    expect(titles.map((title) => title.getAttribute('dir'))).toEqual(titles.map(() => 'auto'));
   });
 
   it('names its tab list, and leaves no tab panel where no tab names one', async () => {
@@ -1139,8 +1151,8 @@ describe('CedarEmbeddableTermPicker', () => {
     picker.chooseNode(hit, rows[1]);
     picker.chooseNode(hit, rows[2]);
     expect(picker.draft().constraints[0]).toMatchObject({ sourceId: 'urn:child', links });
-    expect(picker.draft().constraints[1].sourceId).toBe('urn:other');
-    expect(picker.draft().constraints[1].links).toBeUndefined();
+    expect(at(picker.draft().constraints, 1).sourceId).toBe('urn:other');
+    expect(at(picker.draft().constraints, 1).links).toBeUndefined();
   });
 
   it('authors exclusions and term positions separately from constraint order', async () => {

@@ -88,7 +88,7 @@ export class ConstraintTableComponent {
   /** The control at a position in a list, or the last one when the list has grown shorter than that. */
   private nearest(selector: string, index: number): HTMLElement | null {
     const controls = this.host.nativeElement.querySelectorAll<HTMLElement>(selector);
-    return controls.length ? controls[Math.min(index, controls.length - 1)] : null;
+    return controls[Math.min(index, controls.length - 1)] ?? null;
   }
 
   /** The first control a keyboard reaches after an element, anywhere in the picker. */

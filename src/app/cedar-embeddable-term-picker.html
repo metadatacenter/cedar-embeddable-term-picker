@@ -207,10 +207,13 @@
       } @if (hit.matchedLabels?.length) {
       <dt>{{ 'detail.matched' | translate }}</dt>
       <dd>
-        <!-- A name the source tagged with a language is read in that language. -->
+        <!--
+          A name the source tagged with a language is read in that language, and set in its own
+          direction, so a right-to-left name does not reorder the punctuation beside it.
+        -->
         @for (name of hit.matchedLabels; track name.label) {
         <span class="chip match"
-          ><span [attr.lang]="languageTag(name.language)">{{ name.label }}</span>@if (name.language) { · {{
+          ><span dir="auto" [attr.lang]="languageTag(name.language)">{{ name.label }}</span>@if (name.language) { · {{
           name.language }}}</span
         >
         }
@@ -220,8 +223,8 @@
       <dd>
         @for (name of names; track name.label) {
         <span class="alias"
-          ><span [attr.lang]="languageTag(name.language)">{{ elide(name.label, 44, 12) }}</span>@if (name.language) { ·
-          {{ name.language }}}</span
+          ><span dir="auto" [attr.lang]="languageTag(name.language)">{{ elide(name.label, 44, 12) }}</span>@if
+          (name.language) { · {{ name.language }}}</span
         >
         } @if (moreNames(hit); as more) {
         <span class="meta inline">{{ 'detail.moreNames' | translate: { count: more } }}</span>
@@ -698,6 +701,7 @@
             class="title"
             [class.obsolete]="group.hits[0].obsolete"
             [title]="group.label"
+            dir="auto"
             [attr.lang]="group.language"
             >{{ group.label }}</span
           >
@@ -707,12 +711,13 @@
           <span class="who">{{ group.code }}</span>
           } @if (group.hits[0].obsolete) {
           <span class="chip warn">{{ 'results.obsolete' | translate }}</span>
-          } @if (!group.code && group.hits[0].matchedLabels?.length) {
+          } @let matched = group.hits[0].matchedLabels?.[0]; @if (!group.code && matched) {
           <!-- The phrase is in the picker's language and the name inside it in its own. -->
-          @let matched = group.hits[0].matchedLabels![0]; @let words = around('results.matched', 'label');
+          @let words = around('results.matched', 'label');
           <span class="chip attached" [title]="matched.label"
-            >{{ words[0] }}<span [attr.lang]="languageTag(matched.language)">{{ elide(matched.label, 64, 20) }}</span>{{
-            words[1] }}@if (matched.language) { · {{ matched.language }}}</span
+            >{{ words[0] }}<span dir="auto" [attr.lang]="languageTag(matched.language)"
+              >{{ elide(matched.label, 64, 20) }}</span
+            >{{ words[1] }}@if (matched.language) { · {{ matched.language }}}</span
           >
           }
         </span>

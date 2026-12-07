@@ -34,10 +34,22 @@ const unusedVariables = [
   },
 ];
 
+// A promise left unawaited loses its rejection, and one passed where a callback's result is ignored
+// runs out of order with what follows it. Both need the types, so they are named here rather than
+// taken with the whole type-checked preset, whose other rules this code has not been written to.
+const promiseRules = {
+  '@typescript-eslint/no-floating-promises': 'error',
+  '@typescript-eslint/no-misused-promises': 'error',
+  '@typescript-eslint/await-thenable': 'error',
+};
+
 export default tseslint.config(
   {
     ignores: [
       'dist/**',
+      'dist-bundle/**',
+      'dist-npm/**',
+      'dist-types/**',
       'out-tsc/**',
       '**/node_modules/**',
       '.angular/**',
@@ -72,6 +84,7 @@ export default tseslint.config(
     rules: {
       'prettier/prettier': 'error',
       '@typescript-eslint/no-unused-vars': unusedVariables,
+      ...promiseRules,
       // The component this repository exists to publish is a custom element, whose tag
       // is `cedar-embeddable-term-picker` by contract with the host page. Every other selector
       // carries the `cetp` prefix angular.json declares.
@@ -82,14 +95,20 @@ export default tseslint.config(
     },
   },
   {
-    // The browser suite is its own package and outside the one program the type-aware rules
-    // read, so it takes the rules that need no types.
+    // The browser suite is its own package with a program of its own, which the promise rules read.
     files: ['browser/**/*.ts'],
     extends: [js.configs.recommended, ...tseslint.configs.recommended, prettierRecommended],
-    languageOptions: { globals: { ...globals.node, ...globals.browser } },
+    languageOptions: {
+      globals: { ...globals.node, ...globals.browser },
+      parserOptions: {
+        project: ['./browser/tsconfig.json'],
+        tsconfigRootDir: import.meta.dirname,
+      },
+    },
     rules: {
       'prettier/prettier': 'error',
       '@typescript-eslint/no-unused-vars': unusedVariables,
+      ...promiseRules,
     },
   },
   {

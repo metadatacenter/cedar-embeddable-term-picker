@@ -61,7 +61,7 @@ describe('the constraint each kind of pick becomes', () => {
   it('records a value as a value, and any other term type as a class', () => {
     const term = { ...base, type: 'class' as const, termIri: 'urn:term', termLabel: 'term' };
     const typeOf = (termType?: string) => {
-      const config = toControlledTermConfig({ ...term, termType });
+      const config = toControlledTermConfig(termType === undefined ? term : { ...term, termType });
       return config.sourceType === 'ontology-term' ? config.termType : undefined;
     };
     expect(typeOf('value')).toBe('Value');
@@ -183,7 +183,9 @@ describe('the constraint each kind of pick becomes', () => {
 
   it.each([undefined, '', '  '])('names a value set the store holds no label for (%j) by its IRI', (label) => {
     const picked: PickedConstraint = { type: 'valueSet', sourceAcronym: 'CEDARVS', termBaseIri: 'urn:set' };
-    expect(toControlledTermConfig({ ...picked, termBaseLabel: label })).toMatchObject({ sourceName: 'urn:set' });
+    expect(toControlledTermConfig(label === undefined ? picked : { ...picked, termBaseLabel: label })).toMatchObject({
+      sourceName: 'urn:set',
+    });
     expect(toControlledTermConfig({ ...picked, termBaseLabel: 'Yes or no' })).toMatchObject({
       sourceName: 'Yes or no',
     });

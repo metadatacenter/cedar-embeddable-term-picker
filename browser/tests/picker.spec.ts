@@ -2215,7 +2215,7 @@ test("the table keeps its layout when a host replaces the element's classes", as
   await page.goto('/?mode=constraints');
   const picker = page.locator('cedar-embeddable-term-picker');
   await picker.locator('.picker').waitFor();
-  await picker.evaluate((host) => (host.className = 'host-styled'));
+  await picker.evaluate((host) => host.setAttribute('class', 'host-styled'));
   await expect(picker).toHaveCSS('display', 'flex');
   await expect(picker).toHaveCSS('flex-direction', 'column');
 });

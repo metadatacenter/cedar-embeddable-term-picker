@@ -162,9 +162,6 @@
     "noProperties": "Nincs egyező tulajdonság.",
     "noValueSets": "Nincs egyező értékkészlet."
   },
-  "authority": {
-    "url": "közvetlen letöltés"
-  },
   "errors": {
     "terminologyBaseUrl": "A terminologyBaseUrl értéke http vagy https URL, illetve például /terminology/ alakú útvonal legyen, hitelesítő adatok, lekérdezés és töredék nélkül.",
     "maximumTerms": "A maximumTerms értéke pozitív egész szám legyen; korlát nélküli működéshez hagyja el.",

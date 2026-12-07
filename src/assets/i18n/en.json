@@ -162,9 +162,6 @@
     "noProperties": "No properties match.",
     "noValueSets": "No value set matches."
   },
-  "authority": {
-    "url": "direct download"
-  },
   "errors": {
     "terminologyBaseUrl": "terminologyBaseUrl must be an http or https URL, or a path such as /terminology/, without credentials, a query or a fragment.",
     "maximumTerms": "maximumTerms must be a positive whole number, or omitted for no limit.",

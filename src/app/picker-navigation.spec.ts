@@ -13,6 +13,7 @@ import type {
   TreeRow,
   ValueSetHit,
 } from './search/search-types';
+import { at } from '../testing/at';
 
 /**
  * Selection, browsing and table editing, driven through the picker's own methods.
@@ -256,7 +257,7 @@ describe('picker selection and browsing', () => {
       client.hierarchy.mockReturnValue(new Promise(() => undefined));
       picker['mark'](melanoma);
       await vi.advanceTimersByTimeAsync(0);
-      const [read] = client.hierarchy.mock.calls;
+      const read = at(client.hierarchy.mock.calls, 0);
       const signal = read[3] as AbortSignal;
       expect(signal.aborted).toBe(false);
       fixture.componentRef.setInput('query', 'carcinoma');
@@ -341,7 +342,7 @@ describe('picker selection and browsing', () => {
       const links = { landingPage: 'https://example.org/uveal' };
       const uveal = row('urn:uveal', 'uveal melanoma', { hasChildren: true, links, definition: 'Of the eye.' });
       picker['mark'](melanoma);
-      picker['pickNode'](melanoma, uveal);
+      void picker['pickNode'](melanoma, uveal);
       const picked = picker['picked']();
       expect(picked).toEqual({
         type: 'class',
@@ -382,7 +383,7 @@ describe('picker selection and browsing', () => {
       await vi.advanceTimersByTimeAsync(1000);
       picker['mark'](melanoma);
       await vi.waitFor(() => expect(picker['hierarchyOf'](melanoma)).toBeDefined());
-      picker['pickNode'](melanoma, row('urn:uveal', 'uveal melanoma'));
+      void picker['pickNode'](melanoma, row('urn:uveal', 'uveal melanoma'));
       client.hierarchy.mockImplementation(async (_acronym: string, iri: string) => ({
         kind: 'found',
         hierarchy: tree(iri, iri === 'urn:uveal' ? 'uveal melanoma, renamed' : 'melanoma'),
@@ -435,9 +436,9 @@ describe('picker selection and browsing', () => {
       picker['response'].set(answer);
       expect(picker['versionCount']('DOID')).toBe(3);
       expect(picker['versionCount']('NCIT')).toBeUndefined();
-      picker['response'].set({ ...answer, sources: [{ ...answer.sources[0], versionCount: 1 }] });
+      picker['response'].set({ ...answer, sources: [{ ...at(answer.sources, 0), versionCount: 1 }] });
       expect(picker['versionCount']('DOID')).toBeUndefined();
-      picker['response'].set({ ...answer, sources: [{ ...answer.sources[0], pinnable: false }] });
+      picker['response'].set({ ...answer, sources: [{ ...at(answer.sources, 0), pinnable: false }] });
       expect(picker['versionCount']('DOID')).toBeUndefined();
       picker['response'].set(answer);
       fixture.componentRef.setInput('selectionMode', 'term');
@@ -460,7 +461,7 @@ describe('picker selection and browsing', () => {
   describe('paging', () => {
     const page = (count: number, from = 0): SearchResponse => ({
       ...answer,
-      sources: [{ ...answer.sources[0], sourceAcronym: `S${from}` }],
+      sources: [{ ...at(answer.sources, 0), sourceAcronym: `S${from}` }],
       results: {
         class: {
           totalCount: 100,
@@ -618,7 +619,7 @@ describe('picker selection and browsing', () => {
       picker['text'].set('ce');
       await picker['openNarrowing']();
       expect(client.search).toHaveBeenCalledOnce();
-      expect(client.search.mock.calls[0][0]).toMatchObject({ query: 'ce', types: ['ontology'] });
+      expect(at(client.search.mock.calls, 0)[0]).toMatchObject({ query: 'ce', types: ['ontology'] });
     });
 
     it("reads a term's tree once for any number who ask for it at once", async () => {
@@ -667,11 +668,11 @@ describe('picker selection and browsing', () => {
   });
 
   describe('telling sources apart', () => {
-    const agro = { ...answer.sources[0], sourceSystem: 'agroportal', sourceName: 'Agronomy Disease Ontology' };
+    const agro = { ...at(answer.sources, 0), sourceSystem: 'agroportal', sourceName: 'Agronomy Disease Ontology' };
 
     it('keeps apart two systems that serve one acronym, and reads a system in any case', () => {
       const { picker } = setup();
-      picker['response'].set({ ...answer, sources: [answer.sources[0], agro] });
+      picker['response'].set({ ...answer, sources: [at(answer.sources, 0), agro] });
       expect(picker['sourceOf']({ sourceAcronym: 'DOID' })?.sourceName).toBe('Human Disease Ontology');
       expect(picker['sourceOf']({ sourceSystem: 'BioPortal', sourceAcronym: 'DOID' })?.sourceName).toBe(
         'Human Disease Ontology',
@@ -782,7 +783,7 @@ describe('picker selection and browsing', () => {
       picker['updateAction'](1, { to: 2.5 });
       expect(picker['draft']().actions.map((a) => a.to)).toEqual([1, 0]);
       picker['updateAction'](0, { type: 'Value' });
-      expect(picker['draft']().actions[0].type).toBe('Value');
+      expect(at(picker['draft']().actions, 0).type).toBe('Value');
       picker['removeAction'](0);
       expect(picker['draft']().actions.map((a) => a.termUri)).toEqual(['urn:u']);
     });
@@ -793,7 +794,7 @@ describe('picker selection and browsing', () => {
       picker.constraintsSelected.subscribe(emitted);
       picker['applyConstraints']();
       expect(emitted).toHaveBeenCalledWith({ constraints, actions: [] });
-      expect(emitted.mock.calls[0][0]).not.toBe(picker['draft']());
+      expect(at(emitted.mock.calls, 0)[0]).not.toBe(picker['draft']());
       fixture.componentRef.setInput('maximumTerms', 0);
       fixture.detectChanges();
       picker['applyConstraints']();
@@ -961,7 +962,7 @@ describe('picker selection and browsing', () => {
     it('picks the row again when its panel closes, whatever was picked inside it', () => {
       const { picker } = setup();
       picker['mark'](melanoma);
-      picker['pickNode'](melanoma, row('urn:uveal', 'uveal melanoma'));
+      void picker['pickNode'](melanoma, row('urn:uveal', 'uveal melanoma'));
       picker['mark'](melanoma);
       expect(picker['picked']()).toBe(melanoma);
     });

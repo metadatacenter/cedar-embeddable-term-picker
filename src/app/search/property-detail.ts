@@ -140,7 +140,7 @@ import { PropertyHit, PropertyHierarchy, PropertySummary, VersionInfo } from './
         @for (literal of tree.selected.property.literals; track $index) {
           @if (isDescription(literal.predicate)) {
             <p class="description">
-              <span [attr.lang]="languageTag(literal.lang)">{{ literal.value }}</span>
+              <span dir="auto" [attr.lang]="languageTag(literal.lang)">{{ literal.value }}</span>
               @if (literal.lang) {
                 ({{ literal.lang }})
               }

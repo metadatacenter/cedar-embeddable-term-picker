@@ -152,7 +152,7 @@ const NAME_LIMIT = 8;
 export interface BranchGroup {
   readonly label: string;
   readonly ontologyCount: number;
-  readonly hits: readonly BranchHit[];
+  readonly hits: readonly [BranchHit, ...BranchHit[]];
 }
 
 /** What the picker chooses: one constraint, a table of them, or one term for a default value. */
@@ -186,10 +186,10 @@ export interface LabelGroup {
   /** What the row is titled: the term's label, or the name that matched when the label is a code. */
   readonly label: string;
   /** The label the ontology gave, when it is a code and the title came from a matched name. */
-  readonly code?: string;
+  readonly code?: string | undefined;
   /** The language of the title, when it came from a matched name that carries one. */
-  readonly language?: string | null;
-  readonly hits: readonly ClassHit[];
+  readonly language?: string | null | undefined;
+  readonly hits: readonly [ClassHit, ...ClassHit[]];
 }
 
 /** Stands in for a parameter while a phrase is split around it, and is never shown. */
@@ -381,9 +381,11 @@ export class CedarEmbeddableTermPicker {
   protected readonly constraintAcronym = constraintAcronym;
 
   protected editConstraint(index: number): void {
+    const constraint = this.draft().constraints[index];
+    if (constraint === undefined) return;
     this.editing.set(index);
     this.actionMode.set(null);
-    this.text.set(this.constraintLabel(this.draft().constraints[index]));
+    this.text.set(this.constraintLabel(constraint));
   }
 
   /**
@@ -416,8 +418,10 @@ export class CedarEmbeddableTermPicker {
 
   protected adjacentConstraint(index: number, offset: number): number {
     const constraints = this.draft().constraints;
+    const kind = constraints[index]?.sourceType;
+    if (kind === undefined) return -1;
     for (let target = index + offset; target >= 0 && target < constraints.length; target += offset) {
-      if (constraints[target].sourceType === constraints[index].sourceType) return target;
+      if (constraints[target]?.sourceType === kind) return target;
     }
     return -1;
   }
@@ -427,7 +431,10 @@ export class CedarEmbeddableTermPicker {
     if (target < 0) return;
     this.editDraft((d) => {
       const constraints = [...d.constraints];
-      [constraints[index], constraints[target]] = [constraints[target], constraints[index]];
+      const [moving, displaced] = [constraints[index], constraints[target]];
+      if (moving === undefined || displaced === undefined) return d;
+      constraints[index] = displaced;
+      constraints[target] = moving;
       return { ...d, constraints };
     });
     this.editing.set(null);
@@ -498,7 +505,7 @@ export class CedarEmbeddableTermPicker {
         ? [
             {
               sourceAcronym: servedAcronym(source),
-              sourceSystem: c.sourceSystem,
+              ...(c.sourceSystem === undefined ? {} : { sourceSystem: c.sourceSystem }),
               ...(c.version ? { version: { id: c.version.id } } : {}),
             },
           ]
@@ -528,7 +535,8 @@ export class CedarEmbeddableTermPicker {
     const sources = this.safeSources();
     // The search response groups by acronym, so two releases of one source must
     // be browsed separately to keep the hierarchy and selected term unambiguous.
-    return sources.length > 1 ? [sources[this.scopeIndex()] ?? sources[0]] : sources;
+    const scoped = sources[this.scopeIndex()] ?? sources[0];
+    return sources.length > 1 && scoped !== undefined ? [scoped] : sources;
   });
 
   /**
@@ -1220,7 +1228,8 @@ export class CedarEmbeddableTermPicker {
   /** Terms, collapsed by label, in the order the server ranked them. */
   protected readonly labelGroups = computed<readonly LabelGroup[]>(() => {
     const hits = this.hitsOf('class').filter(isClassHit);
-    const groups = new Map<string, ClassHit[]>();
+    // Each group is made with its first member, so none is empty.
+    const groups = new Map<string, [ClassHit, ...ClassHit[]]>();
     for (const hit of hits) {
       const key = DisplayText.searchKey(hit.termLabel);
       const group = groups.get(key);
@@ -1256,7 +1265,7 @@ export class CedarEmbeddableTermPicker {
    * positions each gives it.
    */
   protected readonly branchGroups = computed<readonly BranchGroup[]>(() => {
-    const groups = new Map<string, BranchHit[]>();
+    const groups = new Map<string, [BranchHit, ...BranchHit[]]>();
     for (const hit of this.hitsOf('branch').filter(isBranchHit)) {
       const key = DisplayText.searchKey(hit.termBaseLabel);
       const group = groups.get(key);
@@ -1277,7 +1286,7 @@ export class CedarEmbeddableTermPicker {
     this.hitsOf('property').filter((hit): hit is PropertyHit => hit.type === 'property'),
   );
   protected readonly propertyGroups = computed(() => {
-    const groups = new Map<string, PropertyHit[]>();
+    const groups = new Map<string, [PropertyHit, ...PropertyHit[]]>();
     for (const hit of this.properties()) {
       const key = DisplayText.searchKey(hit.termLabel);
       const group = groups.get(key);
@@ -1389,7 +1398,11 @@ export class CedarEmbeddableTermPicker {
     const chosen = this.narrowingDraft();
     this.closeNarrowing();
     const current = this.narrowedTo();
-    if (chosen.length !== current.length || chosen.some((source, i) => sourceKey(source) !== sourceKey(current[i]))) {
+    const differs = (source: SourceRef, i: number) => {
+      const held = current[i];
+      return held === undefined || sourceKey(source) !== sourceKey(held);
+    };
+    if (chosen.length !== current.length || chosen.some(differs)) {
       this.narrowedTo.set(chosen);
     }
   }
@@ -1693,9 +1706,10 @@ export class CedarEmbeddableTermPicker {
       Home: 0,
       End: tabs.length - 1,
     };
-    if (!(event.key in targets)) return;
+    const target = targets[event.key];
+    if (target === undefined) return;
     event.preventDefault();
-    tabs[targets[event.key]].focus();
+    tabs[target]?.focus();
   }
 
   /**
@@ -2241,8 +2255,8 @@ export class CedarEmbeddableTermPicker {
   protected toggle(label: string, hits: readonly Hit[] = []): void {
     const opening = this.expanded() !== label;
     this.expanded.update((open) => (open === label ? null : label));
-    if (opening && hits.length > 0 && !hits.some((hit) => this.isSelected(hit))) {
-      const first = hits[0];
+    const first = hits[0];
+    if (opening && first !== undefined && !hits.some((hit) => this.isSelected(hit))) {
       this.setPick(first);
       // Except where its release is fixed. A pick there is recorded only once that release is
       // known to hold it, and nothing else read it for a row shown without its tree, so the bar
@@ -2951,13 +2965,13 @@ export class CedarEmbeddableTermPicker {
       sourceSystem: hit.sourceSystem,
       sourceAcronym: row.acronym,
       termIri: row.iri,
-      links: row.links,
+      ...(row.links === undefined ? {} : { links: row.links }),
       termType: 'class',
       termLabel: row.label,
       obsolete: false,
       hasChildren: row.hasChildren,
       descendantCount: row.descendantCount,
-      definition: row.definition,
+      ...(row.definition === undefined ? {} : { definition: row.definition }),
     };
   }
 

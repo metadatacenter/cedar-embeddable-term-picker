@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { displayConstraints, validateConstraints, validIri } from './constraint-validation';
+import { at } from '../../testing/at';
 
 describe('shared model validation at the picker boundary', () => {
   it.each([
@@ -35,7 +36,7 @@ describe('shared model validation at the picker boundary', () => {
   it.each(['\u00a0', '\u2007', '\u202f', '\ufeff'])('preserves a nonblank version id %j', (id) => {
     const draft = { constraints: [{ sourceType: 'ontology', ontologyId: 'DOID', version: { id } }], actions: [] };
     expect(validateConstraints(draft)).toEqual([]);
-    expect(draft.constraints[0].version.id).toBe(id);
+    expect(at(draft.constraints, 0).version.id).toBe(id);
   });
   it.each(['urn:x\u0085', 'urn:x\ud800', 'urn:x\ufffe', 'urn:x\ue000', 'urn:x#a#b', 'urn:', 'http://'])(
     'refuses malformed identifiers %j',

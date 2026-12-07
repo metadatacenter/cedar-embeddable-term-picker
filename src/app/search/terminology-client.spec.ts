@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { messageOf, phrase } from '../i18n/localization';
 import { TerminologyClient } from './terminology-client';
+import { at } from '../../testing/at';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -126,7 +127,7 @@ it('asks for a page by limit and offset, never by page number', async () => {
 it('searches each source at the system and release it names', async () => {
   // The server reads `sourceSystem`, `sourceAcronym` and `version` from each entry. A pin that does
   // not reach it is a search at latest, whose rows belong to another release than the field's.
-  const sent: { url: string; init?: RequestInit }[] = [];
+  const sent: { url: string; init: RequestInit | undefined }[] = [];
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string, init?: RequestInit) => {
@@ -145,9 +146,9 @@ it('searches each source at the system and release it names', async () => {
   await client.search({ query: 'melanoma', types: ['class', 'branch'], sources, lang: 'hu', pageSize: 25 });
 
   expect(sent).toHaveLength(1);
-  expect(sent[0].url).toBe('https://local.example/search');
-  expect(sent[0].init?.method).toBe('POST');
-  expect(JSON.parse(String(sent[0].init?.body))).toEqual({
+  expect(at(sent, 0).url).toBe('https://local.example/search');
+  expect(at(sent, 0).init?.method).toBe('POST');
+  expect(JSON.parse(String(at(sent, 0).init?.body))).toEqual({
     query: 'melanoma',
     types: ['class', 'branch'],
     sources: [
@@ -294,7 +295,7 @@ it("works out each kind's page from the limit and offset it was served at", asyn
 
 /** Records every request and answers each with `answer`, so a test can read what was asked. */
 function recorder(answer: (url: string) => unknown = () => ({ query: 'q', sources: [], results: {} })) {
-  const sent: { url: string; init?: RequestInit }[] = [];
+  const sent: { url: string; init: RequestInit | undefined }[] = [];
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string, init?: RequestInit) => {
@@ -323,7 +324,7 @@ it('hangs its routes off the base a host names, with or without its trailing sla
     'https://terms.example/api/bioportal/integrated-search',
     '/search',
   ]);
-  expect(sent[0].init).toMatchObject({ method: 'POST', headers: { 'Content-Type': 'application/json' } });
+  expect(at(sent, 0).init).toMatchObject({ method: 'POST', headers: { 'Content-Type': 'application/json' } });
 });
 
 it('searches every kind but properties when it is not told which, and asks nothing for no kinds', async () => {
@@ -331,7 +332,7 @@ it('searches every kind but properties when it is not told which, and asks nothi
   const client = new TerminologyClient();
   await client.search({ query: 'q' });
   expect(sent.map((request) => request.url)).toEqual(['/search']);
-  expect(JSON.parse(String(sent[0].init?.body))).not.toHaveProperty('types');
+  expect(JSON.parse(String(at(sent, 0).init?.body))).not.toHaveProperty('types');
   expect(await client.search({ query: 'q', types: [] })).toEqual({ query: 'q', sources: [], results: {} });
   expect(sent).toHaveLength(1);
 });
@@ -345,7 +346,7 @@ it('sends the search options it is given, and the page size it asks for', async 
     ontologyOrder: 'matches',
     page: 1,
   });
-  expect(JSON.parse(String(sent[0].init?.body))).toEqual({
+  expect(JSON.parse(String(at(sent, 0).init?.body))).toEqual({
     query: 'melanoma',
     types: ['ontology'],
     includeVersions: true,
@@ -357,7 +358,7 @@ it('sends the search options it is given, and the page size it asks for', async 
 it('asks for the first page within a field at offset zero, twenty terms unless told otherwise', async () => {
   const sent = recorder(() => ({ totalCount: 0, collection: [] }));
   const answer = await new TerminologyClient().searchWithin({ query: 'q' }, { constraints: [], actions: [] });
-  expect(JSON.parse(String(sent[0].init?.body))).toMatchObject({ limit: 20, offset: 0 });
+  expect(JSON.parse(String(at(sent, 0).init?.body))).toMatchObject({ limit: 20, offset: 0 });
   expect(answer.results.class).toMatchObject({ page: 1, pageSize: 20 });
 });
 
@@ -380,7 +381,7 @@ it("states a property search's sources by acronym and the release each pins", as
     ],
   });
   expect(sent.map((request) => request.url)).toEqual(['/properties/search']);
-  expect(JSON.parse(String(sent[0].init?.body))).toEqual({
+  expect(JSON.parse(String(at(sent, 0).init?.body))).toEqual({
     query: 'part',
     limit: 20,
     sources: [{ sourceAcronym: 'RO', versionId: 'pin' }, { sourceAcronym: 'BFO' }],
@@ -520,7 +521,11 @@ it('asks the class part of a combined search for the other kinds, and a property
   expect(combined.sources).toEqual([{ sourceSystem: 'bioportal', sourceAcronym: 'DOID' }]);
   const alone = await client.search({ query: 'part', types: ['property'] });
   expect(alone.sources).toEqual([]);
-  expect(sent.filter((request) => request.url === '/properties/search')[0].init).toMatchObject({
+  const propertyPart = at(
+    sent.filter((request) => request.url === '/properties/search'),
+    0,
+  );
+  expect(propertyPart.init).toMatchObject({
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
   });
@@ -536,7 +541,7 @@ it('replaces only the final search segment of a base that has the word in it', a
     'https://research.example/search/bioportal/integrated-search',
     'https://research.example/search/properties/versions?source_acronym=RO',
   ]);
-  expect(sent[0].init).toMatchObject({ method: 'POST', headers: { 'Content-Type': 'application/json' } });
+  expect(at(sent, 0).init).toMatchObject({ method: 'POST', headers: { 'Content-Type': 'application/json' } });
 });
 
 it("reports a refused field search in the server's words, or by its status", async () => {

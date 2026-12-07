@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { hierarchyRows, nodeToExtend } from './hierarchy-rows';
 import type { Hierarchy, HierarchyChild, TreeRow } from './search-types';
+import { at } from '../../testing/at';
 
 /** Where melanoma sits in a small ontology: disease, then cancer, then melanoma and its two children. */
 const child = (iri: string, extra: Partial<HierarchyChild> = {}): HierarchyChild => ({
@@ -48,7 +49,7 @@ describe('the rows of a term tree', () => {
   });
 
   it('draws a root term with no path at depth zero', () => {
-    const root: Hierarchy = { ...tree, path: undefined };
+    const { path: _path, ...root } = tree;
     expect(summary(rows(new Map(), ['urn:melanoma'], root))).toEqual(['melanoma', '  amelanotic', '  uveal']);
   });
 
@@ -64,7 +65,7 @@ describe('the rows of a term tree', () => {
     const drawn = rows(new Map([[key('urn:disease'), disease]]), ['urn:disease']);
     expect(summary(drawn)).toEqual(['disease', '  anemia', '  cancer', '    melanoma']);
     expect(drawn[2]).toMatchObject({ onSpine: true, descendantCount: 40, label: 'cancer' });
-    expect(drawn[1].onSpine).toBe(false);
+    expect(at(drawn, 1).onSpine).toBe(false);
   });
 
   it("keeps the path's next step under an open ancestor whose children are still being read", () => {
@@ -89,8 +90,9 @@ describe('the rows of a term tree', () => {
   it('says a node has children when its parent says so, when it counts some, or when the path runs on', () => {
     const drawn = rows();
     expect(drawn.map((row) => row.hasChildren)).toEqual([true, true, true, true, false]);
-    const leaf: Hierarchy = { ...tree, path: undefined, children: [], childCount: 0 };
-    expect(rows(new Map(), [], leaf)[0].hasChildren).toBe(false);
+    const { path: _path, ...root } = tree;
+    const leaf: Hierarchy = { ...root, children: [], childCount: 0 };
+    expect(at(rows(new Map(), [], leaf), 0).hasChildren).toBe(false);
   });
 
   it("takes a child's counts, links and definition from its parent", () => {
@@ -205,7 +207,8 @@ describe('the rows of a term tree', () => {
   );
 
   it('draws a child the source gives no label by its IRI', () => {
-    const unlabelled: Hierarchy = { ...tree, children: [{ ...child('urn:uveal'), termLabel: undefined }] };
+    const { termLabel: _label, ...uveal } = child('urn:uveal');
+    const unlabelled: Hierarchy = { ...tree, children: [uveal] };
     expect(summary(rows(new Map(), ['urn:melanoma'], unlabelled))).toContain('      urn:uveal');
   });
 

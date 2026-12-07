@@ -29,7 +29,7 @@ export interface SourceSelector {
 export interface SearchQuery {
   readonly query: string;
   readonly types?: readonly SearchKind[];
-  readonly sources?: readonly SourceSelector[];
+  readonly sources?: readonly SourceSelector[] | undefined;
   readonly lang?: string;
   readonly page?: number;
   readonly pageSize?: number;
@@ -269,7 +269,7 @@ export interface HierarchyChild {
 
 /** One line of the tree drawn under a marked term. */
 export interface TreeRow {
-  readonly links?: ConstraintLinks;
+  readonly links?: ConstraintLinks | undefined;
   readonly key: string;
   readonly acronym: string;
   readonly iri: string;
@@ -284,7 +284,7 @@ export interface TreeRow {
   readonly hasChildren: boolean;
   readonly descendantCount: number;
   /** What the source says this term means, so the panel can state the one selected. */
-  readonly definition?: string;
+  readonly definition?: string | undefined;
   /**
    * How many of this node's children are on screen, and how many it has.
    *
@@ -318,7 +318,7 @@ export interface Selection {
   readonly noun: 'term' | 'branch' | 'ontology' | 'valueSet' | 'property';
   readonly what: string;
   /** How much a branch or a value set brings with it. Absent for a term and for an ontology. */
-  readonly descendants?: number;
+  readonly descendants?: number | undefined;
   readonly acronym: string;
   /** The source the chosen thing comes from, by the system and acronym that address it. */
   readonly source: { readonly sourceSystem: string; readonly sourceAcronym: string };
@@ -326,12 +326,12 @@ export interface Selection {
   /** Whether the author chose that release, rather than it being whatever is current. */
   readonly pinned: boolean;
   /** The rest of what a pinned constraint records: the release's date and its content hash. */
-  readonly effectiveDate?: string;
-  readonly id?: string;
+  readonly effectiveDate?: string | undefined;
+  readonly id?: string | undefined;
   /** Whether a later extraction of the pinned release's bytes has since corrected it. */
-  readonly superseded?: boolean;
+  readonly superseded?: boolean | undefined;
   /** What the source says the chosen term means, where it says anything. */
-  readonly definition?: string;
+  readonly definition?: string | undefined;
   /** What addresses it: the term's own IRI, a branch's root, or the ontology's. */
-  readonly iri?: string;
+  readonly iri?: string | undefined;
 }

@@ -4,6 +4,7 @@ import { CedarEmbeddableTermPicker } from './cedar-embeddable-term-picker';
 import { TerminologyClient } from './search/terminology-client';
 import type { ControlledTermSet } from './search/constraint-set';
 import { isClassHit, type SearchResponse } from './search/search-types';
+import { at } from '../testing/at';
 
 const DOID = 'http://purl.obolibrary.org/obo/';
 
@@ -81,7 +82,7 @@ describe('choosing a term within a field', () => {
     await picker['run']('asthma');
     expect(client.search).not.toHaveBeenCalled();
     expect(client.searchWithin).toHaveBeenCalledOnce();
-    const [query, scope] = client.searchWithin.mock.calls[0];
+    const [query, scope] = at(client.searchWithin.mock.calls, 0);
     expect(query.query).toBe('asthma');
     expect((scope as ControlledTermSet).constraints.map((c) => c.sourceType)).toEqual([
       'ontology-branch',
@@ -153,7 +154,7 @@ describe('choosing a term within a field', () => {
         },
       ],
     });
-    const [hit] = answer.results.class!.collection.filter(isClassHit);
+    const hit = at(answer.results.class!.collection.filter(isClassHit), 0);
     expect(picker['unrecordable']({ ...hit, sourceAcronym: 'LOINC', termIri: 'http://loinc.org/LA1234' })).toBeNull();
     expect(picker['unrecordable']({ ...hit, sourceAcronym: 'MESH' })).toEqual({ key: 'errors.outsideFieldVocabulary' });
   });
@@ -171,7 +172,7 @@ describe('choosing a term within a field', () => {
       ],
       actions: [],
     });
-    const [hit] = answer.results.class!.collection.filter(isClassHit);
+    const hit = at(answer.results.class!.collection.filter(isClassHit), 0);
     expect(picker['unrecordable']({ ...hit, sourceAcronym: 'CEDARVS', termIri: 'http://cedarvs/yes' })).toBeNull();
   });
 
@@ -213,7 +214,7 @@ describe('choosing a term within a field', () => {
         );
       const { picker } = setup('term', twice);
       await picker['run']('asthma');
-      const [hit] = answer.results.class!.collection.filter(isClassHit);
+      const hit = at(answer.results.class!.collection.filter(isClassHit), 0);
       picker['mark'](hit);
       await picker['readHierarchy'](hit);
       return { picker, hit };

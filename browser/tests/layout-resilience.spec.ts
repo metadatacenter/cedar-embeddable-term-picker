@@ -438,9 +438,7 @@ async function answeredLong(page: Page): Promise<void> {
  * Each kind of result row, with a group's rows unfolded under its heading, and what its release does
  * at 320 CSS px: give way to the row's other parts, show whole, or not appear.
  */
-const LONG_STATES: Readonly<
-  Record<string, { reach: (page: Page) => Promise<void>; release: 'whole' | 'whole' | 'absent' }>
-> = {
+const LONG_STATES: Readonly<Record<string, { reach: (page: Page) => Promise<void>; release: 'whole' | 'absent' }>> = {
   'the terms tab': { reach: (page) => picker(page).locator('.rowhead').first().click(), release: 'whole' },
   'the branches tab': {
     reach: async (page) => {
@@ -526,7 +524,7 @@ for (const [state, { reach, release }] of Object.entries(LONG_STATES)) {
     if (release === 'absent') {
       expect(narrow.release).toBeNull();
     } else {
-      expect(narrow.release?.cut, 'the release is cut short').toBe(release === 'cut');
+      expect(narrow.release?.cut, 'the release shows whole').toBe(false);
       expect(narrow.release?.title).toBe(`Version ${LONG_RELEASE}`);
     }
 

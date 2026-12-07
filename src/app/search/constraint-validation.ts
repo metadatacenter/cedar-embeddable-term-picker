@@ -68,7 +68,8 @@ export function validateConstraints(
     } catch {
       add('links');
     }
-    if (types && !types.includes(kinds[c['sourceType'] as string])) add('disabled');
+    const kind = kinds[String(c['sourceType'])];
+    if (types && (kind === undefined || !types.includes(kind))) add('disabled');
     const identifier =
       c['sourceType'] === 'ontology'
         ? text(c['ontologyId'])

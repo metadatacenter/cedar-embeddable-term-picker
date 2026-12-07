@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { plainCopy } from './plain-copy';
+import { at } from '../../testing/at';
 
 /** A Proxy as a framework's reactivity makes one: it reads through to the object it wraps. */
 const reactive = <T extends object>(target: T): T =>
@@ -27,7 +28,7 @@ describe('a copy of data a host passed', () => {
   it('shares nothing with what it was made from', () => {
     const original = set();
     const copied = plainCopy(original);
-    original.constraints[0].version.id = 'hash-2026';
+    at(original.constraints, 0).version.id = 'hash-2026';
     original.actions.push({ action: 'delete', termUri: 'urn:other' });
     expect(copied).toEqual(set());
   });

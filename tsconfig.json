@@ -22,6 +22,14 @@
     "noFallthroughCasesInSwitch": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
+    /*
+     * An index into an array or a record may find nothing, and an optional member left out is not
+     * the same object as one set to undefined: `in`, `Object.keys` and a host compiled with this
+     * flag read them differently, so what the picker emits leaves an absent member out.
+     */
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noUncheckedSideEffectImports": true,
     "isolatedModules": true,
     /* The translation maps are imported as modules, so both languages are in the bundle. */
     "resolveJsonModule": true,

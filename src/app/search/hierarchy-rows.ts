@@ -69,8 +69,8 @@ export function hierarchyRows(
     }
   };
 
-  const root = spine[0];
-  walk(root, spineLabel(tree, root), 0, true);
+  const [root] = spine;
+  if (root !== undefined) walk(root, spineLabel(tree, root), 0, true);
   return placed(rows);
 }
 
@@ -84,8 +84,7 @@ export function hierarchyRows(
  */
 export function nodeToExtend(rows: readonly TreeRow[], drained: (row: TreeRow) => boolean): TreeRow | undefined {
   let above = Number.POSITIVE_INFINITY;
-  for (let index = rows.length - 1; index >= 0; index--) {
-    const row = rows[index];
+  for (const row of [...rows].reverse()) {
     if (row.depth >= above) continue;
     above = row.depth;
     if (row.open && row.total > row.shown && !drained(row)) return row;
@@ -100,15 +99,15 @@ export function nodeToExtend(rows: readonly TreeRow[], drained: (row: TreeRow) =
 function placed(rows: readonly Omit<TreeRow, 'position' | 'setSize'>[]): readonly TreeRow[] {
   const latestAt: number[] = [];
   const drawn = new Map<number, number>();
+  // A row's parent is drawn before it, so a row below the top always finds one.
   const places = rows.map((row, index) => {
-    const parent = row.depth === 0 ? -1 : latestAt[row.depth - 1];
+    const parent = row.depth === 0 ? -1 : (latestAt[row.depth - 1] ?? -1);
     latestAt[row.depth] = index;
     const position = (drawn.get(parent) ?? 0) + 1;
     drawn.set(parent, position);
-    return { parent, position };
+    return { row, parent, position };
   });
-  return rows.map((row, index) => {
-    const { parent, position } = places[index];
+  return places.map(({ row, parent, position }) => {
     const above = parent < 0 ? undefined : rows[parent];
     const reported = above?.open ? above.total : 0;
     return { ...row, position, setSize: Math.max(drawn.get(parent) ?? position, reported) };
