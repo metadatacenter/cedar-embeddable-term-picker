@@ -714,6 +714,14 @@ export class CedarEmbeddableTermPicker {
 
   private debounce?: ReturnType<typeof setTimeout>;
   private inFlight?: AbortController;
+  /**
+   * The reads a question's rows make of where terms sit: a tree, a value set, a node opened on it.
+   *
+   * Their answers were already discarded once the question changed. They are also cancelled now,
+   * because each held one of the six connections a browser opens to a server, and a few quick
+   * clicks and a new query could leave the next search queued behind reads nobody would see.
+   */
+  private treeReads = new AbortController();
 
   private readonly observedHashes = signal(new Map<string, string>());
 
@@ -728,6 +736,7 @@ export class CedarEmbeddableTermPicker {
       document.removeEventListener('scroll', this.placeOnScroll, true);
       this.state.dispose();
       for (const request of this.nodeInFlight.values()) request.abort();
+      this.treeReads.abort();
     });
     // The panel belongs to the narrowing chip, which a field's constraints or the host's sources
     // replace with a fixed scope. The panel closes with the chip, so neither its state nor its
@@ -758,6 +767,8 @@ export class CedarEmbeddableTermPicker {
       this.state.reset();
       for (const request of this.nodeInFlight.values()) request.abort();
       this.nodeInFlight.clear();
+      this.treeReads.abort();
+      this.treeReads = new AbortController();
       this.inFlight?.abort();
       this.appendingTo.set(null);
     });
@@ -2361,7 +2372,7 @@ export class CedarEmbeddableTermPicker {
         hit.sourceAcronym,
         hit.termBaseIri,
         version,
-        undefined,
+        this.treeReads.signal,
         undefined,
         'valueSet',
       );
@@ -2407,7 +2418,7 @@ export class CedarEmbeddableTermPicker {
     const operation = this.state.begin(`hierarchy:${key}`, () => this.treeQuestion(hit.sourceAcronym));
     let outcome: HierarchyOutcome;
     try {
-      outcome = await this.client.hierarchy(hit.sourceAcronym, iri, release);
+      outcome = await this.client.hierarchy(hit.sourceAcronym, iri, release, this.treeReads.signal);
     } catch (error) {
       // A hierarchy is context, not the answer, so a failure leaves the panel without it rather
       // than replacing the results. What it must not do is claim the store holds nothing: nothing
@@ -2608,7 +2619,7 @@ export class CedarEmbeddableTermPicker {
     }
     const operation = this.state.begin(`node:${key}`, () => this.treeQuestion(acronym));
     try {
-      const outcome = await this.client.hierarchy(acronym, iri, this.hierarchyVersion(acronym));
+      const outcome = await this.client.hierarchy(acronym, iri, this.hierarchyVersion(acronym), this.treeReads.signal);
       if (!operation.current()) return;
       operation.finish();
       this.error.set(outcome.kind === 'found' ? null : outcome.reason);

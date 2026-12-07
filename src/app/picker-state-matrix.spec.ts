@@ -251,7 +251,7 @@ describe('picker state transition matrix', () => {
     picker['pinned'].set(new Map([['TEST', { id: 'older' }]]));
     TestBed.tick();
     await vi.waitFor(() => expect(picker['descendantsOf'](branch)).toBe(12000));
-    expect(client.hierarchy).toHaveBeenCalledWith('TEST', 'urn:term', 'older');
+    expect(client.hierarchy).toHaveBeenCalledWith('TEST', 'urn:term', 'older', expect.any(AbortSignal));
     expect(picker['selection']()?.descendants, 'the selected branch says the same').toBe(12000);
     fixture.destroy();
   });
@@ -321,14 +321,14 @@ describe('picker state transition matrix', () => {
     expect(picker['picked']()).toEqual(single);
     await vi.waitFor(() => expect(picker['unrecordable'](single)).toBeNull());
     expect(client.hierarchy).toHaveBeenCalledTimes(1);
-    expect(client.hierarchy).toHaveBeenCalledWith('TEST', 'urn:single', 'older');
+    expect(client.hierarchy).toHaveBeenCalledWith('TEST', 'urn:single', 'older', expect.any(AbortSignal));
 
     picker['toggle']('Twin', twins);
     TestBed.tick();
     // The first twin is both the pick and a twin, and is read once for the two.
     await vi.waitFor(() => expect(client.hierarchy).toHaveBeenCalledTimes(3));
-    expect(client.hierarchy).toHaveBeenCalledWith('TEST', 'urn:x1', 'older');
-    expect(client.hierarchy).toHaveBeenCalledWith('TEST', 'urn:x2', 'older');
+    expect(client.hierarchy).toHaveBeenCalledWith('TEST', 'urn:x1', 'older', expect.any(AbortSignal));
+    expect(client.hierarchy).toHaveBeenCalledWith('TEST', 'urn:x2', 'older', expect.any(AbortSignal));
     expect(client.hierarchy.mock.calls.filter(([, iri]) => iri === 'urn:x1')).toHaveLength(1);
     fixture.destroy();
   });
@@ -380,7 +380,14 @@ describe('picker state transition matrix', () => {
     const absent = deferred<HierarchyOutcome>();
     client.hierarchy.mockReturnValueOnce(absent.promise);
     picker['mark'](valueSet);
-    expect(client.hierarchy).toHaveBeenCalledWith('TEST', 'urn:values', 'old', undefined, undefined, 'valueSet');
+    expect(client.hierarchy).toHaveBeenCalledWith(
+      'TEST',
+      'urn:values',
+      'old',
+      expect.any(AbortSignal),
+      undefined,
+      'valueSet',
+    );
     // The class and branch sentences, said of the value set while its release is read and after.
     expect(picker['unrecordable'](valueSet)).toEqual(phrase('errors.checkingRelease'));
     picker['choose'](valueSet);
@@ -395,7 +402,14 @@ describe('picker state transition matrix', () => {
     // Stepping to a release that holds it asks again, and the pick then carries that release.
     client.hierarchy.mockResolvedValueOnce({ kind: 'found', hierarchy: { ...tree, termIri: 'urn:values' } });
     picker['pinTo'](valueSet, { id: 'new' }, 1);
-    expect(client.hierarchy).toHaveBeenLastCalledWith('TEST', 'urn:values', 'new', undefined, undefined, 'valueSet');
+    expect(client.hierarchy).toHaveBeenLastCalledWith(
+      'TEST',
+      'urn:values',
+      'new',
+      expect.any(AbortSignal),
+      undefined,
+      'valueSet',
+    );
     await vi.waitFor(() => expect(picker['unrecordable'](valueSet)).toBeNull());
     picker['choose'](valueSet);
     expect(emitted).toHaveBeenCalledWith({ ...valueSet, version: { id: 'new' } });

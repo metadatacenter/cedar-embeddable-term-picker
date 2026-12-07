@@ -179,7 +179,7 @@ describe('picker selection and browsing', () => {
       expect(picker['isMarked'](melanoma)).toBe(true);
       expect(picker['isSelected'](melanoma)).toBe(true);
       expect(picker['isSelected']({ ...melanoma, termIri: `${DOID}0` })).toBe(false);
-      expect(client.hierarchy).toHaveBeenCalledWith('DOID', `${DOID}1909`, undefined);
+      expect(client.hierarchy).toHaveBeenCalledWith('DOID', `${DOID}1909`, undefined, expect.any(AbortSignal));
       picker['mark'](melanoma);
       expect(picker['isMarked'](melanoma)).toBe(false);
       expect(picker['isSelected'](melanoma)).toBe(true);
@@ -243,6 +243,21 @@ describe('picker selection and browsing', () => {
         ['uveal melanoma', 2, false],
       ]);
       expect(picker['treeRows'](disease)).toEqual([]);
+    });
+
+    it('cancels the tree reads the last question made when a new one is asked', async () => {
+      const { fixture, picker } = setup();
+      await vi.advanceTimersByTimeAsync(1000);
+      client.hierarchy.mockReturnValue(new Promise(() => undefined));
+      picker['mark'](melanoma);
+      await vi.advanceTimersByTimeAsync(0);
+      const [read] = client.hierarchy.mock.calls;
+      const signal = read[3] as AbortSignal;
+      expect(signal.aborted).toBe(false);
+      fixture.componentRef.setInput('query', 'carcinoma');
+      fixture.detectChanges();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(signal.aborted).toBe(true);
     });
 
     it('opens a node by reading its children once, and closes it without reading again', async () => {
@@ -317,7 +332,7 @@ describe('picker selection and browsing', () => {
         descendantCount: 2,
         definition: 'Of the eye.',
       });
-      expect(client.hierarchy).toHaveBeenLastCalledWith('DOID', 'urn:uveal', undefined);
+      expect(client.hierarchy).toHaveBeenLastCalledWith('DOID', 'urn:uveal', undefined, expect.any(AbortSignal));
       expect(picker['isPicked'](uveal)).toBe(true);
       expect(picker['isPicked']({ ...uveal, acronym: 'NCIT' })).toBe(false);
       expect(picker['isPicked']({ ...uveal, iri: 'urn:other' })).toBe(false);
@@ -388,7 +403,7 @@ describe('picker selection and browsing', () => {
       const { picker } = setup();
       picker['mark'](melanoma);
       picker['pinTo'](melanoma, { id: 'older' }, 1);
-      expect(client.hierarchy).toHaveBeenLastCalledWith('DOID', `${DOID}1909`, 'older');
+      expect(client.hierarchy).toHaveBeenLastCalledWith('DOID', `${DOID}1909`, 'older', expect.any(AbortSignal));
     });
 
     it('offers to step a pinnable source that holds more than one release, and only while constraints are authored', () => {
@@ -880,7 +895,7 @@ describe('picker selection and browsing', () => {
     it('reads the tree of a marked branch, and closing a fold leaves its pick alone', () => {
       const { picker } = setup();
       picker['mark'](disease);
-      expect(client.hierarchy).toHaveBeenCalledWith('DOID', `${DOID}4`, undefined);
+      expect(client.hierarchy).toHaveBeenCalledWith('DOID', `${DOID}4`, undefined, expect.any(AbortSignal));
       picker['toggle']('melanoma', [melanoma]);
       picker['setPick'](disease);
       picker['toggle']('melanoma', [melanoma]);
@@ -932,7 +947,7 @@ describe('picker selection and browsing', () => {
       const { picker } = setup();
       picker['mark'](disease);
       picker['pinTo'](disease, { id: 'older' }, 1);
-      expect(client.hierarchy).toHaveBeenLastCalledWith('DOID', `${DOID}4`, 'older');
+      expect(client.hierarchy).toHaveBeenLastCalledWith('DOID', `${DOID}4`, 'older', expect.any(AbortSignal));
     });
 
     it('takes over the panel of a branch when a term from its own source is picked inside it', () => {
