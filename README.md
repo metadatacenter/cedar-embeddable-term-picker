@@ -123,6 +123,41 @@ autocomplete is insufficient. Without `terminologyBaseUrl`, requests go to
 the host page's own origin. A separate origin needs CORS support; keep upstream
 credentials on the server.
 
+### Hosts with a Content Security Policy
+
+A page whose Content Security Policy refuses inline styles has to give the
+picker a nonce. The picker's styles are `<style>` elements in its shadow root,
+and the default bundle registers its fonts with one more `<style>` element in
+the document's head. Angular adds the nonce to each of them when an element in
+the page's `<body>` carries it in an `ngCspNonce` attribute. The picker element
+itself can carry it:
+
+```html
+<cedar-embeddable-term-picker ngCspNonce="NONCE"></cedar-embeddable-term-picker>
+```
+
+`NONCE` stands for the value the page's policy names. Angular reads the
+attribute once, when the first picker on the page starts, so it must be in the
+page by then. Angular looks only inside the body, and an `ngCspNonce` on
+`<body>` itself is not found.
+
+Beside the nonce in `style-src`, the policy has to admit four things:
+
+- the bundle in `script-src`, with the host's own scripts, such as the inline
+  setup script above;
+- `data:` in `font-src`, because the default bundle embeds its fonts as `data:`
+  URLs (the host-fonts bundle registers no fonts);
+- `data:` in `img-src`, because the search field's clear button is a `data:`
+  image;
+- the terminology server in `connect-src`.
+
+The browser tests run the picker under this policy, which admits it with
+nothing refused:
+
+```text
+default-src 'none'; script-src 'self'; style-src 'nonce-NONCE'; font-src data:; img-src data:; connect-src 'self'
+```
+
 ## Constraints and Selections
 
 One query updates result counts across all enabled categories. The author adds
