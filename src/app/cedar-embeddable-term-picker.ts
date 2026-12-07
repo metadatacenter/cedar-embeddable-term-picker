@@ -150,6 +150,15 @@ export interface BranchGroup {
   readonly hits: readonly BranchHit[];
 }
 
+/** A release as a constraint records it: the hash, with the two labels where they are known. */
+function labelled(id: string, known: VersionInfo | undefined): VersionInfo {
+  return {
+    id,
+    ...(known?.effectiveDate ? { effectiveDate: known.effectiveDate } : {}),
+    ...(known?.declaredVersion ? { declaredVersion: known.declaredVersion } : {}),
+  };
+}
+
 /** Later pages and side queries name sources the first response did not, so blocks accumulate. */
 function mergeSources(current: readonly SourceBlock[], incoming: readonly SourceBlock[]): readonly SourceBlock[] {
   const merged = new Map(current.map((source) => [sourceKey(source), source]));
@@ -724,6 +733,12 @@ export class CedarEmbeddableTermPicker {
    * between accepting the default and choosing today's version.
    */
   private readonly pinned = signal<ReadonlyMap<string, VersionInfo>>(new Map());
+
+  /**
+   * The releases each source's property panel read, so that a property chosen at one records that
+   * release's date and declared version beside its hash, as a stepped ontology release does.
+   */
+  private readonly propertyReleases = signal<ReadonlyMap<string, readonly VersionInfo[]>>(new Map());
 
   /** Version histories, fetched once per ontology when a row first steps. */
   private readonly histories = signal<ReadonlyMap<string, readonly VersionInfo[]>>(new Map());
@@ -2352,15 +2367,7 @@ export class CedarEmbeddableTermPicker {
       return null;
     }
     const acronym = hit.sourceAcronym;
-    const fixed = this.effectiveSources().find(
-      (source) => source.sourceAcronym === acronym && sameSystem(source.sourceSystem, hit.sourceSystem),
-    )?.version;
-    const pinned =
-      hit.type === 'property'
-        ? { id: hit.versionId }
-        : fixed && fixed !== 'latest'
-          ? { ...this.sourceOf(hit)?.version, id: fixed.id }
-          : this.pinned().get(acronym);
+    const pinned = this.pinOf(hit);
     const version = this.nameOf(pinned ?? this.sourceOf(hit)?.version);
     // The date and the hash only where one was chosen: they are what a pinned constraint records
     // beside the declared version, and an unpinned one records none of the three.
@@ -2921,6 +2928,36 @@ export class CedarEmbeddableTermPicker {
     return source?.pinnable === true && count > 1 ? count : undefined;
   }
 
+  /**
+   * The release a pick of this row records, or undefined for the latest.
+   *
+   * A property names the release it was read at. A source the host or the field pins is read at that
+   * pin. Otherwise the release is the one the author stepped to, if any. The date and declared
+   * version go with the hash wherever the picker knows them, so the same pick records the same
+   * release whether it is applied from the table or chosen directly.
+   */
+  private pinOf(hit: Hit): VersionInfo | undefined {
+    if (hit.type === 'property') {
+      const read = this.propertyReleases().get(sourceKey(hit));
+      return labelled(
+        hit.versionId,
+        read?.find((release) => release.id === hit.versionId),
+      );
+    }
+    const fixed = this.effectiveSources().find(
+      (source) => source.sourceAcronym === hit.sourceAcronym && sameSystem(source.sourceSystem, hit.sourceSystem),
+    )?.version;
+    if (fixed && fixed !== 'latest') {
+      const served = this.sourceOf(hit)?.version;
+      return labelled(fixed.id, served?.id === fixed.id ? served : undefined);
+    }
+    return this.pinned().get(hit.sourceAcronym);
+  }
+
+  protected noteReleases(source: SourceRef, releases: readonly VersionInfo[]): void {
+    this.propertyReleases.update((held) => new Map(held).set(sourceKey(source), releases));
+  }
+
   protected choose(hit: Hit): void {
     // Refused rather than emitted: the bar already says why, so a double-click that does nothing is
     // explained on screen rather than being a control that silently misbehaves.
@@ -2931,15 +2968,8 @@ export class CedarEmbeddableTermPicker {
     ) {
       return;
     }
-    const fixedVersion = this.effectiveSources().find((source) => source.sourceAcronym === hit.sourceAcronym)?.version;
-    const version =
-      hit.type === 'property'
-        ? { id: hit.versionId }
-        : this.selectionMode() === 'term'
-          ? undefined
-          : fixedVersion && fixedVersion !== 'latest'
-            ? { id: fixedVersion.id }
-            : this.pinned().get(hit.sourceAcronym);
+    // A default value names a term, not a release, so a term chosen for one carries none.
+    const version = hit.type !== 'property' && this.selectionMode() === 'term' ? undefined : this.pinOf(hit);
     if (!this.tableMode()) {
       this.selected.emit(version === undefined ? hit : { ...hit, version });
       return;

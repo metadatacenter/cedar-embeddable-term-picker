@@ -128,6 +128,7 @@ export function toControlledTermConfig(picked: PickedConstraint): ControlledTerm
         propertyKind: picked.propertyKind,
         sourceSystem: picked.sourceSystem,
         links: readConstraintLinks(picked.links) ?? undefined,
+        iri: picked.sourceIri,
         version,
       };
     case 'class':

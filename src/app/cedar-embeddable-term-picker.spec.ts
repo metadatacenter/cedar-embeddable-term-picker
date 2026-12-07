@@ -1183,6 +1183,70 @@ describe('CedarEmbeddableTermPicker', () => {
     expect(applied).toHaveBeenCalledOnce();
   });
 
+  it('records the date and declared version of the release a property was chosen at', async () => {
+    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    fixture.componentRef.setInput('termTypes', ['property']);
+    await fixture.whenStable();
+    const picker = fixture.componentInstance;
+    const property = {
+      type: 'property' as const,
+      sourceAcronym: 'RO',
+      sourceSystem: 'bioportal',
+      termIri: 'urn:part',
+      termLabel: 'part of',
+      propertyKind: 'object' as const,
+      versionId: 'release-one',
+      obsolete: false,
+      hasChildren: false,
+    };
+    picker['noteReleases'](property, [
+      { id: 'release-two', effectiveDate: '2026-11-01' },
+      { id: 'release-one', effectiveDate: '2026-01-02', declaredVersion: '2026-01' },
+    ]);
+    picker['choose'](property);
+    expect(picker['draft']().constraints[0]?.version).toEqual({
+      id: 'release-one',
+      effectiveDate: '2026-01-02',
+      declaredVersion: '2026-01',
+    });
+    // A release the panel did not read is recorded by its hash alone.
+    picker['choose']({ ...property, termIri: 'urn:has-part', versionId: 'release-three' });
+    expect(picker['draft']().constraints[1]?.version).toEqual({ id: 'release-three' });
+  });
+
+  it('emits the labels of a pinned source with the pin, as the selection shows them', async () => {
+    client.response = {
+      ...client.response,
+      sources: [
+        {
+          sourceSystem: 'bioportal',
+          sourceAcronym: 'NCIT',
+          served: 'local',
+          pinnable: true,
+          version: { id: 'pin', effectiveDate: '2025-03-04T00:00:00Z', declaredVersion: '25.03d' },
+        },
+      ],
+    };
+    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    fixture.componentRef.setInput('selectionMode', 'constraint');
+    fixture.componentRef.setInput('sources', [{ sourceAcronym: 'NCIT', version: { id: 'pin' } }]);
+    fixture.componentRef.setInput('query', 'melanoma');
+    await fixture.whenStable();
+    await settle();
+    await fixture.whenStable();
+    const picker = fixture.componentInstance;
+    const selected = vi.fn();
+    picker.selected.subscribe(selected);
+    const ontology = { type: 'ontology' as const, sourceAcronym: 'NCIT', sourceSystem: 'bioportal' };
+    picker['setPick'](ontology);
+    expect(picker['selection']()?.version).toBe('25.03d');
+    picker['choose'](ontology);
+    expect(selected).toHaveBeenCalledWith({
+      ...ontology,
+      version: { id: 'pin', effectiveDate: '2025-03-04T00:00:00Z', declaredVersion: '25.03d' },
+    });
+  });
+
   it('defaults to an unlimited table and retains over-limit initial entries for the author to remove', async () => {
     const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
     await fixture.whenStable();

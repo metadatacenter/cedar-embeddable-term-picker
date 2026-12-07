@@ -162,6 +162,8 @@ export class PropertyDetailComponent {
   readonly allowVersions = input(true);
   readonly focused = output<PropertyHit | null>();
   readonly chosen = output<PropertyHit>();
+  /** The releases the panel read, so the picker can record a chosen release's labels with its hash. */
+  readonly releases = output<readonly VersionInfo[]>();
   protected readonly current = signal<PropertyHit>(null!);
   protected readonly hierarchy = signal<PropertyHierarchy | null>(null);
   protected readonly versions = signal<readonly VersionInfo[]>([]);
@@ -184,7 +186,9 @@ export class PropertyDetailComponent {
         void this.client
           .propertyVersions(hit.sourceAcronym, controller.signal)
           .then((versions) => {
-            if (!controller.signal.aborted) this.versions.set(versions.filter((v) => v.propertiesAvailable));
+            if (controller.signal.aborted) return;
+            this.versions.set(versions.filter((v) => v.propertiesAvailable));
+            this.releases.emit(this.versions());
           })
           .catch(() => {
             /* Current release remains usable if the release list is unavailable. */

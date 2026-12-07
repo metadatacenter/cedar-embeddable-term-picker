@@ -950,6 +950,7 @@
               [allowVersions]="!effectiveSources().length"
               (focused)="setPick($event)"
               (chosen)="choose($event)"
+              (releases)="noteReleases(hit, $event)"
             />
             }
           </li>

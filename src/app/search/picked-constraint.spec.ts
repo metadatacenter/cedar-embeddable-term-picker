@@ -142,6 +142,7 @@ describe('the constraint each kind of pick becomes', () => {
       toControlledTermConfig({
         ...base,
         sourceAcronym: 'RO',
+        sourceIri: 'http://purl.obolibrary.org/obo/ro.owl',
         type: 'property',
         termIri: 'http://purl.obolibrary.org/obo/BFO_0000050',
         termLabel: 'part of',
@@ -157,6 +158,7 @@ describe('the constraint each kind of pick becomes', () => {
       propertyKind: 'object',
       sourceSystem: 'bioportal',
       links: undefined,
+      iri: 'http://purl.obolibrary.org/obo/ro.owl',
       version: { id: 'ro-hash', effectiveDate: undefined, declaredVersion: undefined },
     });
   });
