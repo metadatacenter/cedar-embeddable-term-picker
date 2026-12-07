@@ -222,7 +222,9 @@ English is the default, and the language for any other value. Language can chang
 languages and service URLs. Server-provided vocabulary labels are not translated.
 
 The component uses Shadow DOM. Its supported CSS custom properties let a host
-adjust colors, fonts, and text size without styling private component selectors:
+adjust colors, fonts, and text size without styling private component selectors.
+Set them on the element or on any ancestor, such as a theme container. A value
+on the element wins over an inherited one:
 
 ```css
 cedar-embeddable-term-picker {
