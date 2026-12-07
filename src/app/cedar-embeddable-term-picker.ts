@@ -224,7 +224,8 @@ const SELECTION_NOUNS: Readonly<Record<Hit['type'], Selection['noun']>> = {
   // Lets the table mode fill a host that gives it a fixed height; see the stylesheet. The shadow
   // tree takes its language from the host element, so `lang` there is the language of every string
   // the picker shows, whatever language the page around it is in.
-  host: { '[class.cetp-table-mode]': 'tableMode()', '[attr.lang]': 'language()' },
+  // An attribute rather than a class, which a host assigning `className` would remove.
+  host: { '[attr.cetp-table-mode]': 'tableMode() ? "" : null', '[attr.lang]': 'language()' },
 })
 export class CedarEmbeddableTermPicker {
   private readonly client = inject(TerminologyClient);
@@ -832,7 +833,7 @@ export class CedarEmbeddableTermPicker {
     inject(DestroyRef).onDestroy(() => {
       clearTimeout(this.debounce);
       this.inFlight?.abort();
-      document.removeEventListener('scroll', this.placeOnScroll, true);
+      this.stopFollowingScrolls();
       this.state.dispose();
       for (const request of this.nodeInFlight.values()) request.abort();
       this.treeReads.abort();
@@ -1390,7 +1391,7 @@ export class CedarEmbeddableTermPicker {
   protected closeNarrowing(restoreFocus = true): void {
     if (!this.choosingNarrowing()) return;
     this.choosingNarrowing.set(false);
-    document.removeEventListener('scroll', this.placeOnScroll, true);
+    this.stopFollowingScrolls();
     if (restoreFocus) this.narrowingChip()?.nativeElement.querySelector('button')?.focus();
   }
 
@@ -1405,11 +1406,40 @@ export class CedarEmbeddableTermPicker {
     if (!popover) return;
     if (typeof popover.showPopover === 'function' && !popover.matches(':popover-open')) popover.showPopover();
     this.placeNarrowing();
-    document.addEventListener('scroll', this.placeOnScroll, { capture: true, passive: true });
+    this.followScrolls(popover);
     popover.querySelector<HTMLElement>('input')?.focus();
   }
 
   private readonly placeOnScroll = (): void => this.placeNarrowing();
+
+  /** The document and every shadow root around the panel, each of which is listened to for scrolls. */
+  private scrollRoots: readonly (Document | ShadowRoot)[] = [];
+
+  /**
+   * Places the panel again whenever anything that holds its chip scrolls.
+   *
+   * A scroll event does not leave the shadow root it happens in, so a listener on the document alone
+   * missed the picker's own scrolling and any in a host's shadow root, such as the designer's dialog,
+   * and the panel stayed where the chip had been. Each enclosing root is listened to in its own right.
+   */
+  private followScrolls(from: Node): void {
+    this.stopFollowingScrolls();
+    const roots: (Document | ShadowRoot)[] = [];
+    let root = from.getRootNode();
+    while (root instanceof ShadowRoot) {
+      roots.push(root);
+      root = root.host.getRootNode();
+    }
+    // A detached tree ends in no document, and the page's own is the one that scrolls.
+    roots.push(root instanceof Document ? root : document);
+    for (const root of roots) root.addEventListener('scroll', this.placeOnScroll, { capture: true, passive: true });
+    this.scrollRoots = roots;
+  }
+
+  private stopFollowingScrolls(): void {
+    for (const root of this.scrollRoots) root.removeEventListener('scroll', this.placeOnScroll, true);
+    this.scrollRoots = [];
+  }
 
   /**
    * Hangs the panel under its chip, or stands it on the chip where more room is above than below,
@@ -1419,8 +1449,8 @@ export class CedarEmbeddableTermPicker {
    * buttons need, with most of the window above it. The panel opened above keeps its foot at the
    * chip, so a list that arrives later grows upwards.
    *
-   * Again on a resize and on any scroll outside the picker, since the chip moves with the host page
-   * and the panel, in the top layer, does not.
+   * Again on a resize and on any scroll around the chip, within the picker or outside it, since the
+   * chip moves with what scrolls and the panel, in the top layer, does not.
    */
   @HostListener('window:resize')
   protected placeNarrowing(): void {
@@ -1434,14 +1464,14 @@ export class CedarEmbeddableTermPicker {
     const below = window.innerHeight - anchor.bottom - 2 * gap;
     const above = anchor.top - 2 * gap;
     if (above > below) {
-      popover.style.removeProperty('--cetp-popover-top');
-      popover.style.setProperty('--cetp-popover-bottom', `${window.innerHeight - anchor.top + gap}px`);
+      popover.style.removeProperty('--_cetp-popover-top');
+      popover.style.setProperty('--_cetp-popover-bottom', `${window.innerHeight - anchor.top + gap}px`);
     } else {
-      popover.style.removeProperty('--cetp-popover-bottom');
-      popover.style.setProperty('--cetp-popover-top', `${anchor.bottom + gap}px`);
+      popover.style.removeProperty('--_cetp-popover-bottom');
+      popover.style.setProperty('--_cetp-popover-top', `${anchor.bottom + gap}px`);
     }
-    popover.style.setProperty('--cetp-popover-left', `${left}px`);
-    popover.style.setProperty('--cetp-popover-available', `${Math.max(0, above > below ? above : below)}px`);
+    popover.style.setProperty('--_cetp-popover-left', `${left}px`);
+    popover.style.setProperty('--_cetp-popover-available', `${Math.max(0, above > below ? above : below)}px`);
   }
 
   /** Escape closes the panel and nothing else, and Tab stays inside it, as Workspace's filters do. */

@@ -15,7 +15,7 @@
   // 0px of layout to 11px once these moved out of its way.
   @supports not selector(::-webkit-scrollbar) {
     scrollbar-width: thin;
-    scrollbar-color: var(--cetp-color-border) transparent;
+    scrollbar-color: var(--_cetp-color-border) transparent;
   }
 
   &::-webkit-scrollbar {
@@ -29,14 +29,14 @@
   &::-webkit-scrollbar-thumb {
     // Inset by a transparent border rather than by width, so the thumb is thin while the hit area
     // stays the full track.
-    background: var(--cetp-color-border);
+    background: var(--_cetp-color-border);
     background-clip: content-box;
     border: 3px solid transparent;
     border-radius: var(--cedar-radius);
   }
 
   &:hover::-webkit-scrollbar-thumb {
-    background: var(--cetp-color-muted);
+    background: var(--_cetp-color-muted);
     background-clip: content-box;
   }
 }

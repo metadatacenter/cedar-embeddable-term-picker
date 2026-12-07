@@ -18,14 +18,14 @@ p {
   justify-content: flex-start;
   align-items: center;
   gap: var(--cedar-space-2);
-  font-size: var(--cetp-font-size-small);
-  color: var(--cetp-color-muted);
+  font-size: var(--_cetp-font-size-small);
+  color: var(--_cetp-color-muted);
   margin-bottom: var(--cedar-space-1);
 }
 .release-toggle {
   border: 0;
   background: transparent;
-  color: var(--cetp-color-primary);
+  color: var(--_cetp-color-primary);
   padding: 0 var(--cedar-space-1);
 }
 .releases {
@@ -43,7 +43,7 @@ p {
   text-align: left;
 }
 .release.active {
-  background: var(--cetp-color-surface);
+  background: var(--_cetp-color-surface);
 }
 code {
   overflow-wrap: anywhere;
@@ -61,7 +61,7 @@ code {
   max-height: 14rem;
   overflow: auto;
   background: var(--cedar-surface-raised);
-  border: 1px solid var(--cetp-color-border);
+  border: 1px solid var(--_cetp-color-border);
   border-radius: var(--cedar-radius);
 }
 .node {
@@ -72,7 +72,7 @@ code {
 }
 .twist {
   flex: 0 0 tokens.$icon-size-small;
-  color: var(--cetp-color-primary);
+  color: var(--_cetp-color-primary);
   font-size: var(--cedar-font-size-small);
 }
 .term {
@@ -101,12 +101,12 @@ span.term {
 }
 .self .term {
   background: var(--_cetp-selection-surface);
-  color: var(--cetp-color-heading);
+  color: var(--_cetp-color-heading);
   font-weight: var(--cedar-font-weight-medium);
 }
 .use {
-  background: var(--cetp-color-primary);
-  color: var(--cetp-color-on-primary);
+  background: var(--_cetp-color-primary);
+  color: var(--_cetp-color-on-primary);
   padding: var(--cedar-space-1) var(--cedar-space-2);
   border: 0;
   border-radius: var(--cedar-radius);
@@ -116,8 +116,8 @@ button:disabled {
   cursor: default;
 }
 .description {
-  font-size: var(--cetp-font-size-small);
-  color: var(--cetp-color-muted);
+  font-size: var(--_cetp-font-size-small);
+  color: var(--_cetp-color-muted);
   overflow-wrap: anywhere;
 }
 [role='alert'] {

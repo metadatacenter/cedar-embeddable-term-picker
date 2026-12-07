@@ -340,7 +340,7 @@ test('a host can re-point the contract, and nothing else', async ({ page }) => {
   });
   await search(page, 'melanoma');
 
-  // Rules in the outer tree beat :host, so the component's values are defaults rather than a floor.
+  // A value set on the element is the one used, so the component's values are defaults rather than a floor.
   const picker = page.locator('cedar-embeddable-term-picker');
   await expect(picker).toHaveCSS('color', 'rgb(17, 17, 17)');
   await expect(picker).toHaveCSS('font-size', '16px');
@@ -367,6 +367,20 @@ test('a host can re-point the contract, and nothing else', async ({ page }) => {
   await page.addStyleTag({ content: 'cedar-embeddable-term-picker { --cetp-row-padding: 40px; }' });
   const rowHeight = (await page.locator('cedar-embeddable-term-picker .rowhead').first().boundingBox())!.height;
   expect(rowHeight).toBeLessThan(40);
+});
+
+test("a theme an ancestor declares reaches the picker, and the element's own value wins over it", async ({ page }) => {
+  await stubSearch(page, () => MELANOMA);
+  await openPicker(page);
+  await page.addStyleTag({
+    content: `body { --cetp-color-primary: rgb(128, 0, 128); --cetp-color-text: rgb(17, 17, 17); }`,
+  });
+  await search(page, 'melanoma');
+  const picker = page.locator('cedar-embeddable-term-picker');
+  await expect(picker).toHaveCSS('color', 'rgb(17, 17, 17)');
+  await expect(picker.locator('.tab.active')).toHaveCSS('border-bottom-color', 'rgb(128, 0, 128)');
+  await page.addStyleTag({ content: 'cedar-embeddable-term-picker { --cetp-color-text: rgb(34, 34, 34); }' });
+  await expect(picker).toHaveCSS('color', 'rgb(34, 34, 34)');
 });
 
 test('escape leaves the picker', async ({ page }) => {
@@ -2161,6 +2175,51 @@ test("a narrowing candidate's name carries its whole text as a title", async ({ 
   );
 });
 
+test('the narrowing panel follows its chip when the picker scrolls within its own shadow root', async ({ page }) => {
+  await stubSearch(page, (body) =>
+    body.ontologyOrder === 'matches'
+      ? {
+          sources: [source('NCIT', { name: 'National Cancer Institute Thesaurus' })],
+          results: { ontology: results([ontologyHit('NCIT', 950, false)]) },
+        }
+      : MELANOMA,
+  );
+  await page.goto('/?mode=constraints');
+  const picker = page.locator('cedar-embeddable-term-picker');
+  await picker.locator('.picker').waitFor();
+  // A host of fixed height, as the designer's dialog is, leaves the picker to scroll within itself.
+  await picker.evaluate((host) => ((host as HTMLElement).style.height = '260px'));
+  await search(page, 'melanoma');
+  await picker.locator('.filter-chip button').first().click();
+  await expect(picker.locator('.filter-popover .candidate')).toHaveCount(1);
+  const offset = () =>
+    picker.evaluate((host) => {
+      const chip = host.shadowRoot!.querySelector('.filter-chip')!.getBoundingClientRect();
+      const panel = host.shadowRoot!.querySelector('.filter-popover')!.getBoundingClientRect();
+      return { chip: chip.bottom, gap: panel.top - chip.bottom };
+    });
+  const before = await offset();
+  const scrolled = await picker.evaluate((host) => {
+    const scroller = host.shadowRoot!.querySelector<HTMLElement>('.picker')!;
+    scroller.scrollTop = 40;
+    return scroller.scrollTop;
+  });
+  expect(scrolled).toBeGreaterThan(0);
+  // Where the scroll leaves the chip differs between engines, so this asks only that the chip moved
+  // and that the panel stayed beside it.
+  await expect.poll(async () => (await offset()).chip).not.toBe(before.chip);
+  await expect.poll(async () => (await offset()).gap).toBeCloseTo(before.gap, 1);
+});
+
+test("the table keeps its layout when a host replaces the element's classes", async ({ page }) => {
+  await page.goto('/?mode=constraints');
+  const picker = page.locator('cedar-embeddable-term-picker');
+  await picker.locator('.picker').waitFor();
+  await picker.evaluate((host) => (host.className = 'host-styled'));
+  await expect(picker).toHaveCSS('display', 'flex');
+  await expect(picker).toHaveCSS('flex-direction', 'column');
+});
+
 test('the narrowing panel opens on the side of its chip that has more room, and is given that room', async ({
   page,
 }) => {
@@ -2191,7 +2250,7 @@ test('the narrowing panel opens on the side of its chip that has more room, and 
       return {
         chip: { top: chip.top, bottom: chip.bottom },
         panel: { top: box.top, bottom: box.bottom },
-        given: parseFloat(panel.style.getPropertyValue('--cetp-popover-available')),
+        given: parseFloat(panel.style.getPropertyValue('--_cetp-popover-available')),
         above: chip.top - 2 * gap,
         below: innerHeight - chip.bottom - 2 * gap,
         gap,

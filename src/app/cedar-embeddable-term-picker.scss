@@ -13,9 +13,10 @@
 
 // The host contract.
 //
-// These ten custom properties are what an embedder may set, and the list is short on purpose. A
-// host page setting one of them wins: rules in the outer tree take precedence over `:host`, so the
-// values below are defaults rather than a floor.
+// These ten custom properties are what an embedder may set, and the list is short on purpose. The
+// picker reads each through a private property of its own, with CEDAR's value as the fallback, so a
+// value set on the element or inherited from any ancestor is the one used. Declaring the public
+// names on `:host` set them on the element itself, which overrode a theme an ancestor declared.
 //
 // What is deliberately not here is everything that would let a host break the component while
 // appearing to theme it — row padding, chip radius, the geometry of a control, the meaning of a
@@ -27,64 +28,64 @@
   // The shared roles, so the shared recipes resolve inside this shadow root, then re-pointed at
   // the host contract below: a recipe follows what an embedder sets, exactly as this file does.
   @include custom-properties.declare;
-  --cedar-color-primary: var(--cetp-color-primary);
-  --cedar-color-on-primary: var(--cetp-color-on-primary);
-  --cedar-text-title: var(--cetp-color-heading);
-  --cedar-text-primary: var(--cetp-color-text);
-  --cedar-text-muted: var(--cetp-color-muted);
-  --cedar-surface-subtle: var(--cetp-color-surface);
-  --cedar-border-rule: var(--cetp-color-border);
-  --cedar-status-warning-text: var(--cetp-color-warning);
-  --cedar-font-family: var(--cetp-font-family);
-  --cedar-font-size: var(--cetp-font-size);
-  --cedar-font-size-small: var(--cetp-font-size-small);
-  --cedar-font-size-large: var(--cetp-font-size-large);
+  --cedar-color-primary: var(--_cetp-color-primary);
+  --cedar-color-on-primary: var(--_cetp-color-on-primary);
+  --cedar-text-title: var(--_cetp-color-heading);
+  --cedar-text-primary: var(--_cetp-color-text);
+  --cedar-text-muted: var(--_cetp-color-muted);
+  --cedar-surface-subtle: var(--_cetp-color-surface);
+  --cedar-border-rule: var(--_cetp-color-border);
+  --cedar-status-warning-text: var(--_cetp-color-warning);
+  --cedar-font-family: var(--_cetp-font-family);
+  --cedar-font-size: var(--_cetp-font-size);
+  --cedar-font-size-small: var(--_cetp-font-size-small);
+  --cedar-font-size-large: var(--_cetp-font-size-large);
 
-  --cetp-color-primary: #{tokens.$color-primary};
-  --cetp-color-on-primary: #{tokens.$color-on-primary};
-  --cetp-color-heading: #{tokens.$text-title};
-  --cetp-color-text: #{tokens.$text-primary};
-  --cetp-color-muted: #{tokens.$text-muted};
-  --cetp-color-surface: #{tokens.$surface-subtle};
-  --cetp-color-border: #{tokens.$border-rule};
-  --cetp-color-warning: #{tokens.$status-warning-text};
-  --cetp-font-family: #{tokens.$font-family};
-  --cetp-font-size: #{tokens.$font-size};
+  --_cetp-color-primary: var(--cetp-color-primary, #{tokens.$color-primary});
+  --_cetp-color-on-primary: var(--cetp-color-on-primary, #{tokens.$color-on-primary});
+  --_cetp-color-heading: var(--cetp-color-heading, #{tokens.$text-title});
+  --_cetp-color-text: var(--cetp-color-text, #{tokens.$text-primary});
+  --_cetp-color-muted: var(--cetp-color-muted, #{tokens.$text-muted});
+  --_cetp-color-surface: var(--cetp-color-surface, #{tokens.$surface-subtle});
+  --_cetp-color-border: var(--cetp-color-border, #{tokens.$border-rule});
+  --_cetp-color-warning: var(--cetp-color-warning, #{tokens.$status-warning-text});
+  --_cetp-font-family: var(--cetp-font-family, #{tokens.$font-family});
+  --_cetp-font-size: var(--cetp-font-size, #{tokens.$font-size});
 
   // Derived, not settable. The type scale is CEDAR's — 14 for the body, 12 for what supports it,
   // 18 for a section heading — and it moves with the base a host sets rather than being pinned
   // beside it, so `--cetp-font-size: 16px` reads as a larger component and not a broken one.
-  --cetp-font-size-small: calc(var(--cetp-font-size) + #{tokens.$font-size-small - tokens.$font-size});
-  --cetp-font-size-large: calc(var(--cetp-font-size) + #{tokens.$font-size-large - tokens.$font-size});
+  --_cetp-font-size-small: calc(var(--_cetp-font-size) + #{tokens.$font-size-small - tokens.$font-size});
+  --_cetp-font-size-large: calc(var(--_cetp-font-size) + #{tokens.$font-size-large - tokens.$font-size});
 
   // Each surface follows the host brand, while preserving its own semantic role.
   // These equal blends are independently owned; none is an alias for selection.
-  --_cetp-selection-surface: #{patterns.selection-tint(var(--cetp-color-primary))};
-  --_cetp-search-match-surface: #{patterns.search-match-tint(var(--cetp-color-primary))};
-  --_cetp-action-hover-surface: #{patterns.action-hover-tint(var(--cetp-color-primary))};
-  --_cetp-release-panel-surface: #{patterns.term-picker-release-panel-tint(var(--cetp-color-primary))};
+  --_cetp-selection-surface: #{patterns.selection-tint(var(--_cetp-color-primary))};
+  --_cetp-search-match-surface: #{patterns.search-match-tint(var(--_cetp-color-primary))};
+  --_cetp-action-hover-surface: #{patterns.action-hover-tint(var(--_cetp-color-primary))};
+  --_cetp-release-panel-surface: #{patterns.term-picker-release-panel-tint(var(--_cetp-color-primary))};
 
   display: block;
   container-type: inline-size;
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  font-family: var(--cetp-font-family);
-  font-size: var(--cetp-font-size);
+  font-family: var(--_cetp-font-family);
+  font-size: var(--_cetp-font-size);
   line-height: normal;
-  color: var(--cetp-color-text);
+  color: var(--_cetp-color-text);
 }
 
 // The table mode as a column, so a host that gives it a fixed height, as the designer's dialog does,
 // gets a picker whose results take the room the table, the search and the footer leave. The dialog
 // then stays one size whatever an answer holds. In a host of no fixed height the column is as tall
 // as its content, as before.
-:host(.cetp-table-mode) {
+:host([cetp-table-mode]) {
   display: flex;
   flex-direction: column;
 }
 
-:host(.cetp-table-mode) .picker {
+:host([cetp-table-mode]) .picker {
   display: flex;
   flex-direction: column;
   flex: 1 1 auto;
@@ -95,7 +96,7 @@
 }
 
 // At least five rows however tall the table above grows. It holds up to 38vh of its own.
-:host(.cetp-table-mode) .results {
+:host([cetp-table-mode]) .results {
   flex: 1 1 auto;
   min-height: calc(5 * var(--cedar-control-height-default));
   // Nested grid overflow belongs to this scrollport. Without containment it can
@@ -117,7 +118,7 @@ code {
 .picker {
   position: relative;
   border: 0;
-  border-bottom: 1px solid var(--cetp-color-border);
+  border-bottom: 1px solid var(--_cetp-color-border);
   padding: tokens.$space-3;
   background: tokens.$surface-raised;
 }
@@ -145,7 +146,7 @@ input[type='search'] {
   min-width: 0;
 
   input::placeholder {
-    color: var(--cetp-color-muted);
+    color: var(--_cetp-color-muted);
     opacity: 1;
   }
 }
@@ -188,8 +189,8 @@ input[type='search'] {
   // A definition is prose: left to wrap it would set the bar's height from its longest sentence, and
   // left to appear only when present it would move everything below it as the selection changed.
   .meaning {
-    font-size: var(--cetp-font-size-small);
-    color: var(--cetp-color-muted);
+    font-size: var(--_cetp-font-size-small);
+    color: var(--_cetp-color-muted);
     @include patterns.relative-text-line($size: small, $single: true);
     padding-bottom: var(--cedar-space-1);
   }
@@ -199,11 +200,11 @@ input[type='search'] {
   .iri {
     display: flex;
     // Tall enough for what is in it, and the same box as the line below.
-    font-size: var(--cetp-font-size-small);
+    font-size: var(--_cetp-font-size-small);
     @include patterns.relative-text-line($size: small, $single: true);
 
     code {
-      color: var(--cetp-color-muted);
+      color: var(--_cetp-color-muted);
     }
 
     .ns {
@@ -234,12 +235,12 @@ input[type='search'] {
   // it carries comes from the store.
   .blocked {
     @include spacing.apply(padding, compact-break);
-    font-size: var(--cetp-font-size-small);
-    color: var(--cetp-color-muted);
+    font-size: var(--_cetp-font-size-small);
+    color: var(--_cetp-color-muted);
   }
 
   strong {
-    color: var(--cetp-color-heading);
+    color: var(--_cetp-color-heading);
     font-weight: var(--cedar-font-weight-medium);
   }
 }
@@ -260,25 +261,25 @@ input {
   min-width: 0;
 
   &:focus {
-    @include controls.focus-ring(var(--cetp-color-primary));
+    @include controls.focus-ring(var(--_cetp-color-primary));
   }
 }
 
 // One focus ring for everything focusable, in the picker's own primary colour.
-@include controls.focus-states(var(--cetp-color-primary));
+@include controls.focus-states(var(--_cetp-color-primary));
 
 button {
   font: inherit;
-  font-size: var(--cetp-font-size-small);
+  font-size: var(--_cetp-font-size-small);
   // Sized so a row carrying buttons is the same height as a row without: the ontology rows stood a
   // third taller than the folded term rows, which is the vertical creep this component keeps
   // attracting.
   padding: var(--cedar-space-1) var(--cedar-space-2);
-  border: 1px solid var(--cetp-color-primary);
+  border: 1px solid var(--_cetp-color-primary);
   border-radius: tokens.$radius;
-  background: var(--cetp-color-primary);
-  --cedar-icon-color: var(--cetp-color-on-primary);
-  color: var(--cetp-color-on-primary);
+  background: var(--_cetp-color-primary);
+  --cedar-icon-color: var(--_cetp-color-on-primary);
+  color: var(--_cetp-color-on-primary);
   cursor: pointer;
   white-space: nowrap;
 }
@@ -321,7 +322,7 @@ button {
 // The strip reads "Searching only NCIT" where a host fixed the sources, at the body size Workspace
 // gives the help under a heading.
 .narrowing > .meta.inline {
-  font-size: var(--cetp-font-size);
+  font-size: var(--_cetp-font-size);
 }
 
 // A constraint the search is held within: its kind, as the constraint table tags it, then what it
@@ -332,7 +333,7 @@ button {
   }
 
   .source {
-    color: var(--cetp-color-muted);
+    color: var(--_cetp-color-muted);
   }
 }
 
@@ -340,15 +341,15 @@ button {
 // stands it on the chip by its bottom, and gives it the room that side has. Its width is fixed rather
 // than fitted, so a finder that drops the longest name does not narrow it.
 .filter-popover {
-  @include patterns.filter-popover(var(--cetp-popover-available, 70vh));
+  @include patterns.filter-popover(var(--_cetp-popover-available, 70vh));
   position: fixed;
-  inset: var(--cetp-popover-top, auto) auto var(--cetp-popover-bottom, auto) var(--cetp-popover-left, auto);
+  inset: var(--_cetp-popover-top, auto) auto var(--_cetp-popover-bottom, auto) var(--_cetp-popover-left, auto);
   margin: 0;
   width: min(32rem, calc(100vw - 2 * var(--cedar-space-4)));
   height: fit-content;
   // The menu surface sets its labels in the theme colour. These rows are the picker's own, in its
   // text colour, as they were before the panel floated.
-  color: var(--cetp-color-text);
+  color: var(--_cetp-color-text);
 }
 
 // The finder above the list it filters, at the size of the search it narrows.
@@ -368,7 +369,7 @@ button {
 
     // The muted text role, at full strength. The browser's own grey is not a CEDAR colour.
     &::placeholder {
-      color: var(--cetp-color-muted);
+      color: var(--_cetp-color-muted);
       opacity: 1;
     }
   }
@@ -382,8 +383,8 @@ button {
   gap: var(--cedar-space-2);
   margin: var(--cedar-space-1) 0 0;
   padding: 0 var(--cedar-space-3);
-  font-size: var(--cetp-font-size-small);
-  color: var(--cetp-color-muted);
+  font-size: var(--_cetp-font-size-small);
+  color: var(--_cetp-color-muted);
 
   .grow {
     flex: 1 1 auto;
@@ -417,7 +418,7 @@ button {
 .reserved-row {
   @include patterns.menu-item;
   display: block;
-  font-size: var(--cetp-font-size-small);
+  font-size: var(--_cetp-font-size-small);
   visibility: hidden;
 }
 
@@ -428,7 +429,7 @@ button {
   gap: var(--cedar-space-2);
   color: inherit;
   // The rows keep the size they had as buttons, with the menu's height and insets.
-  font-size: var(--cetp-font-size-small);
+  font-size: var(--_cetp-font-size-small);
   white-space: nowrap;
   cursor: pointer;
 
@@ -480,15 +481,15 @@ button {
 
 .badge {
   margin-left: var(--cedar-space-1);
-  font-size: var(--cetp-font-size-small);
-  color: var(--cetp-color-muted);
+  font-size: var(--_cetp-font-size-small);
+  color: var(--_cetp-color-muted);
 }
 
 .working {
   margin: 0;
   padding: var(--cedar-space-1) var(--cedar-space-1) 0;
-  font-size: var(--cetp-font-size-small);
-  color: var(--cetp-color-muted);
+  font-size: var(--_cetp-font-size-small);
+  color: var(--_cetp-color-muted);
 
   // Holding the line, saying nothing, so the list below does not move when a search starts.
   &.idle {
@@ -526,8 +527,8 @@ button {
   margin: 0;
   padding: var(--cedar-space-1) var(--cedar-space-1) 0;
   min-height: 1.6rem;
-  color: var(--cetp-color-muted);
-  font-size: var(--cetp-font-size-small);
+  color: var(--_cetp-color-muted);
+  font-size: var(--_cetp-font-size-small);
   text-align: center;
 }
 
@@ -537,7 +538,7 @@ button {
   grid-template-columns: subgrid;
   align-items: center;
   padding: var(--cedar-space-1) var(--cedar-space-1);
-  border-bottom: 1px solid var(--cetp-color-border);
+  border-bottom: 1px solid var(--_cetp-color-border);
 
   &.group {
     display: block;
@@ -552,7 +553,7 @@ button {
   cursor: pointer;
 
   &:hover {
-    background: var(--cetp-color-surface);
+    background: var(--_cetp-color-surface);
   }
 
   // The tint, about 1.2:1 against the list, is too faint to mark the row alone, so a marked row is
@@ -567,7 +568,7 @@ button {
   // The row draws the focus ring while its name has focus, since a click anywhere on the row does
   // what the name does.
   &:has(> .opens:focus-visible) {
-    @include controls.focus-ring(var(--cetp-color-primary));
+    @include controls.focus-ring(var(--_cetp-color-primary));
   }
 }
 
@@ -602,7 +603,7 @@ button {
   background: transparent;
   color: inherit;
   // The opener is a primary glyph on the row's ground, not one on a filled button.
-  --cedar-icon-color: var(--cetp-color-primary);
+  --cedar-icon-color: var(--_cetp-color-primary);
   font-size: inherit;
   text-align: left;
 
@@ -623,16 +624,16 @@ button {
   background: transparent;
   border: none;
   border-radius: tokens.$radius;
-  color: var(--cetp-color-muted);
+  color: var(--_cetp-color-muted);
   // As for the tree's twist: an unfilled button names its icon colour, or the icon stays white.
-  --cedar-icon-color: var(--cetp-color-muted);
-  font-size: var(--cetp-font-size);
+  --cedar-icon-color: var(--_cetp-color-muted);
+  font-size: var(--_cetp-font-size);
   line-height: var(--cedar-line-height-tight);
   padding: var(--cedar-space-1) var(--cedar-space-1);
 
   &:hover {
-    color: var(--cetp-color-heading);
-    background: var(--cetp-color-surface);
+    color: var(--_cetp-color-heading);
+    background: var(--_cetp-color-surface);
   }
 }
 
@@ -648,16 +649,16 @@ button {
   background: transparent;
   border: none;
   border-radius: tokens.$radius;
-  color: var(--cetp-color-primary);
+  color: var(--_cetp-color-primary);
   // As for the tree's twist: an unfilled button names its icon colour, or the caret stays white.
-  --cedar-icon-color: var(--cetp-color-primary);
-  font-size: var(--cetp-font-size-small);
+  --cedar-icon-color: var(--_cetp-color-primary);
+  font-size: var(--_cetp-font-size-small);
   white-space: nowrap;
   padding: 0 var(--cedar-space-1);
   text-align: left;
 
   &:hover {
-    background: var(--cetp-color-surface);
+    background: var(--_cetp-color-surface);
   }
 }
 
@@ -688,7 +689,7 @@ button.of {
   padding: var(--cedar-space-1) var(--cedar-space-1);
   max-height: 14rem;
   background: tokens.$surface-raised;
-  border: 1px solid var(--cetp-color-border);
+  border: 1px solid var(--_cetp-color-border);
   border-radius: tokens.$radius;
   @include scrolls.scrolls;
 }
@@ -698,15 +699,15 @@ button.of {
   display: flex;
   align-items: baseline;
   gap: var(--cedar-space-1);
-  color: var(--cetp-color-muted);
+  color: var(--_cetp-color-muted);
   white-space: nowrap;
 
   &.spine {
-    color: var(--cetp-color-text);
+    color: var(--_cetp-color-text);
   }
 
   &.self > .term {
-    color: var(--cetp-color-heading);
+    color: var(--_cetp-color-heading);
     font-weight: var(--cedar-font-weight-medium);
   }
 
@@ -716,7 +717,7 @@ button.of {
   &.picked > .term {
     background: var(--_cetp-selection-surface);
     @include patterns.selected-frame;
-    color: var(--cetp-color-heading);
+    color: var(--_cetp-color-heading);
   }
 
   > .twist {
@@ -725,11 +726,11 @@ button.of {
     border: none;
     border-radius: tokens.$radius;
     padding: 0;
-    color: var(--cetp-color-primary);
+    color: var(--_cetp-color-primary);
     // The base button sets its icons white for its primary fill, and the icon contract reads this
     // property rather than the colour, so an unfilled button names its icon colour here as well.
-    --cedar-icon-color: var(--cetp-color-primary);
-    font-size: var(--cetp-font-size-small);
+    --cedar-icon-color: var(--_cetp-color-primary);
+    font-size: var(--_cetp-font-size-small);
     text-align: center;
   }
 
@@ -780,12 +781,12 @@ button.of {
   // this one and this padding — into a finger's width of nothing above the tree.
   margin: 0 0 var(--cedar-space-1) 0;
   padding: 0 var(--cedar-space-2) var(--cedar-space-1);
-  background: var(--cetp-color-surface);
+  background: var(--_cetp-color-surface);
   border-radius: tokens.$radius;
-  font-size: var(--cetp-font-size-small);
+  font-size: var(--_cetp-font-size-small);
 
   dt {
-    color: var(--cetp-color-muted);
+    color: var(--_cetp-color-muted);
     text-align: right;
   }
 
@@ -804,7 +805,7 @@ button.of {
   // The IRI is the value a template records, so it is shown whole, in the heading colour that sets
   // it apart from the prose.
   .iri {
-    color: var(--cetp-color-heading);
+    color: var(--_cetp-color-heading);
   }
 }
 
@@ -812,7 +813,7 @@ button.of {
 // releases and nothing bounds the number an ontology can accumulate.
 .history {
   grid-column: 1 / -1;
-  background: var(--cetp-color-surface);
+  background: var(--_cetp-color-surface);
   border-radius: tokens.$radius;
   @include spacing.apply(margin, compact-status);
   max-height: 11rem;
@@ -836,10 +837,10 @@ button.of {
   gap: var(--cedar-space-3);
   margin: 0;
   padding: var(--cedar-space-1) var(--cedar-space-2);
-  background: var(--cetp-color-surface);
-  border-bottom: 1px solid var(--cetp-color-border);
-  color: var(--cetp-color-muted);
-  font-size: var(--cetp-font-size-small);
+  background: var(--_cetp-color-surface);
+  border-bottom: 1px solid var(--_cetp-color-border);
+  color: var(--_cetp-color-muted);
+  font-size: var(--_cetp-font-size-small);
 }
 
 .releases {
@@ -862,10 +863,10 @@ button.of {
   color: inherit;
   text-align: left;
   padding: var(--cedar-space-1) var(--cedar-space-2);
-  font-size: var(--cetp-font-size-small);
+  font-size: var(--_cetp-font-size-small);
 
   &:hover {
-    background: var(--cetp-color-surface);
+    background: var(--_cetp-color-surface);
   }
 
   // The release the row is reading: the pinned one, or the current one where nothing is pinned.
@@ -877,7 +878,7 @@ button.of {
   &.on:hover {
     background: var(--_cetp-selection-surface);
     @include patterns.selected-frame;
-    color: var(--cetp-color-heading);
+    color: var(--_cetp-color-heading);
   }
 
   .declared {
@@ -888,11 +889,11 @@ button.of {
 
   .date,
   .tag {
-    color: var(--cetp-color-muted);
+    color: var(--_cetp-color-muted);
   }
 
   .hash {
-    color: var(--cetp-color-muted);
+    color: var(--_cetp-color-muted);
   }
 }
 
@@ -914,11 +915,11 @@ button.of {
   text-align: left;
   // Room before the twist. At 0.2rem a group's label began three pixels from the panel edge.
   padding: var(--cedar-space-1) var(--cedar-space-2);
-  font-size: var(--cetp-font-size);
+  font-size: var(--_cetp-font-size);
 }
 
 .twist {
-  color: var(--cetp-color-muted);
+  color: var(--_cetp-color-muted);
   width: tokens.$icon-size-small;
 }
 
@@ -929,18 +930,18 @@ button.of {
 }
 
 .title {
-  font-size: var(--cetp-font-size);
+  font-size: var(--_cetp-font-size);
   font-weight: var(--cedar-font-weight-medium);
 
   &.obsolete {
-    color: var(--cetp-color-muted);
+    color: var(--_cetp-color-muted);
   }
 }
 
 .who {
   margin-left: var(--cedar-space-1);
-  font-size: var(--cetp-font-size-small);
-  color: var(--cetp-color-heading);
+  font-size: var(--_cetp-font-size-small);
+  color: var(--_cetp-color-heading);
 }
 
 // A "·"-prefixed note, standing after whatever it qualifies. Angular strips the whitespace between
@@ -951,7 +952,7 @@ button.of {
 }
 
 .dim {
-  color: var(--cetp-color-muted);
+  color: var(--_cetp-color-muted);
 }
 
 // The compact group heading. Shorter than a row, but starting where one does: at 0.2rem its twist
@@ -1040,8 +1041,8 @@ mark {
 
 .meta {
   display: block;
-  font-size: var(--cetp-font-size-small);
-  color: var(--cetp-color-muted);
+  font-size: var(--_cetp-font-size-small);
+  color: var(--_cetp-color-muted);
   @include spacing.apply(margin-top, compact);
 }
 
@@ -1052,9 +1053,9 @@ mark {
 // drew a thin grey line across every release that is not the latest, and across the header.
 .alias {
   display: inline-block;
-  border: 1px solid var(--cetp-color-border);
-  color: var(--cetp-color-muted);
-  font-size: var(--cetp-font-size-small);
+  border: 1px solid var(--_cetp-color-border);
+  color: var(--_cetp-color-muted);
+  font-size: var(--_cetp-font-size-small);
   @include spacing.apply(padding, compact-cell);
   border-radius: tokens.$radius;
   margin-right: var(--cedar-space-1);
@@ -1063,8 +1064,8 @@ mark {
 .chip {
   display: inline-block;
   background: var(--_cetp-selection-surface);
-  color: var(--cetp-color-heading);
-  font-size: var(--cetp-font-size-small);
+  color: var(--_cetp-color-heading);
+  font-size: var(--_cetp-font-size-small);
   @include spacing.apply(padding, compact-cell);
   border-radius: tokens.$radius;
   margin-right: var(--cedar-space-1);
@@ -1075,8 +1076,8 @@ mark {
 
   &.warn {
     background: tokens.$status-warning-surface;
-    --cedar-icon-color: var(--cetp-color-warning);
-    color: var(--cetp-color-warning);
+    --cedar-icon-color: var(--_cetp-color-warning);
+    color: var(--_cetp-color-warning);
   }
 
   // A chip that annotates the words immediately before it, rather than one of a strip of chips
@@ -1090,7 +1091,7 @@ mark {
 }
 
 .children {
-  background: var(--cetp-color-surface);
+  background: var(--_cetp-color-surface);
   @include spacing.apply(padding, nested-search-hit);
 }
 
@@ -1125,9 +1126,9 @@ $release-count-frame: 3 * tokens.$space-1 + tokens.$icon-size-small;
 // acronym within this width shows whole and leaves the row's layout unchanged, so the limit shortens
 // an acronym only where the row has no other room to give.
 .children {
-  --_cetp-row-least: calc(#{$child-row-frame} + 2.5 * var(--cetp-font-size));
-  --_cetp-column-least: calc(2.5 * var(--cetp-font-size-small));
-  --_cetp-release-count: calc(#{$release-count-frame} + 2.3 * var(--cetp-font-size-small));
+  --_cetp-row-least: calc(#{$child-row-frame} + 2.5 * var(--_cetp-font-size));
+  --_cetp-column-least: calc(2.5 * var(--_cetp-font-size-small));
+  --_cetp-release-count: calc(#{$release-count-frame} + 2.3 * var(--_cetp-font-size-small));
 }
 
 // A term row's later columns hold its release and its release count.
@@ -1152,14 +1153,14 @@ $release-count-frame: 3 * tokens.$space-1 + tokens.$icon-size-small;
 // nothing. Where it shows none, the room kept for one already holds it, and the
 // acronym keeps its width.
 .children:has(.child > button.of) .child .grow:has(.under) .who {
-  max-width: max(2.5em, var(--_cetp-acronym-room) - #{tokens.$space-1} - 2.5 * var(--cetp-font-size-small));
+  max-width: max(2.5em, var(--_cetp-acronym-room) - #{tokens.$space-1} - 2.5 * var(--_cetp-font-size-small));
 }
 
 // A pin naming an extraction a later one corrected. Marked rather than alarming: the pin resolves,
 // and an author may well have meant that exact reading.
 .stale {
-  --cedar-icon-color: var(--cetp-color-warning);
-  color: var(--cetp-color-warning);
+  --cedar-icon-color: var(--_cetp-color-warning);
+  color: var(--_cetp-color-warning);
   font-style: italic;
 }
 
@@ -1167,8 +1168,8 @@ $release-count-frame: 3 * tokens.$space-1 + tokens.$icon-size-small;
 // twist of the group heading it sits below, so the two read as the same sign at the same depth —
 // these rows had nothing at all.
 .opener {
-  color: var(--cetp-color-primary);
-  font-size: var(--cetp-font-size-small);
+  color: var(--_cetp-color-primary);
+  font-size: var(--_cetp-font-size-small);
   flex: 0 0 auto;
   padding-right: var(--cedar-space-1);
   // Rotate the same square shared icon without shifting the text column.
@@ -1213,7 +1214,7 @@ $release-count-frame: 3 * tokens.$space-1 + tokens.$icon-size-small;
   // Room before the first glyph, matching the group head above it. At zero a child's tint and its
   // opening mark began hard against the panel edge.
   padding: var(--cedar-space-1) var(--cedar-space-2);
-  border-bottom: 1px solid var(--cetp-color-border);
+  border-bottom: 1px solid var(--_cetp-color-border);
 
   // The fold's last row, unless a history or a detail it opened follows it.
   .hit:last-child > &:last-child {
@@ -1226,14 +1227,14 @@ $release-count-frame: 3 * tokens.$space-1 + tokens.$icon-size-small;
 // Free-text versionInfo can be prose; bound its column without shortening ordinary release labels.
 .version {
   max-width: 24ch;
-  font-size: var(--cetp-font-size-small);
-  color: var(--cetp-color-muted);
+  font-size: var(--_cetp-font-size-small);
+  color: var(--_cetp-color-muted);
   text-align: right;
   white-space: nowrap;
 
   &.pinned {
     background: var(--_cetp-selection-surface);
-    color: var(--cetp-color-heading);
+    color: var(--_cetp-color-heading);
     border-radius: tokens.$radius;
     padding: 0 var(--cedar-space-1);
     font-weight: var(--cedar-font-weight-medium);
@@ -1247,8 +1248,8 @@ $release-count-frame: 3 * tokens.$space-1 + tokens.$icon-size-small;
 }
 
 .empty {
-  color: var(--cetp-color-muted);
-  font-size: var(--cetp-font-size-small);
+  color: var(--_cetp-color-muted);
+  font-size: var(--_cetp-font-size-small);
   padding: var(--cedar-space-4) var(--cedar-space-1);
 }
 
@@ -1262,7 +1263,7 @@ $release-count-frame: 3 * tokens.$space-1 + tokens.$icon-size-small;
   width: fit-content;
   margin: var(--cedar-space-2) 0 var(--cedar-space-1);
   border-color: transparent;
-  font-size: var(--cetp-font-size);
+  font-size: var(--_cetp-font-size);
 }
 
 // Cancel and Done take the shared control height and type size. Done is the filled primary.
@@ -1272,7 +1273,7 @@ $release-count-frame: 3 * tokens.$space-1 + tokens.$icon-size-small;
   bottom: 0;
   z-index: var(--cedar-layer-sticky);
   padding: var(--cedar-space-3);
-  border-top: 1px solid var(--cetp-color-border);
+  border-top: 1px solid var(--_cetp-color-border);
   background: tokens.$surface-raised;
 
   button {
@@ -1287,7 +1288,7 @@ $release-count-frame: 3 * tokens.$space-1 + tokens.$icon-size-small;
 }
 
 .use:focus-visible {
-  @include controls.focus-ring(var(--cetp-color-primary));
+  @include controls.focus-ring(var(--_cetp-color-primary));
 }
 
 .sr-only {
@@ -1379,7 +1380,7 @@ $release-count-frame: 3 * tokens.$space-1 + tokens.$icon-size-small;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--cedar-space-2);
-  background: var(--cetp-color-surface);
+  background: var(--_cetp-color-surface);
   .detail {
     grid-column: 1;
     margin: 0;
@@ -1425,7 +1426,7 @@ $release-count-frame: 3 * tokens.$space-1 + tokens.$icon-size-small;
 .scope-selector {
   display: block;
   padding: var(--cedar-space-2) var(--cedar-space-3);
-  border-bottom: 1px solid var(--cetp-color-border);
+  border-bottom: 1px solid var(--_cetp-color-border);
 }
 
 .selection-release > .release-part + .release-part::before {
