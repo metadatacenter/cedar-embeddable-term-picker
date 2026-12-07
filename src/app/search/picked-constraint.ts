@@ -62,6 +62,18 @@ export interface PickedValueSet extends HitBase {
   readonly termBaseLabel?: string;
 }
 
+/**
+ * What a value set is called: its label, or the IRI that identifies it where it has none.
+ *
+ * The label is optional in the contract, and the server offers value sets whose label the store does
+ * not hold. A row, a selection or a constraint without a name gave an author nothing to go by.
+ */
+export function valueSetName(set: { readonly termBaseIri: string; readonly termBaseLabel?: string }): string {
+  return set.termBaseLabel !== undefined && !TextPolicy.isBlank(set.termBaseLabel)
+    ? set.termBaseLabel
+    : set.termBaseIri;
+}
+
 export interface PickedProperty extends HitBase {
   readonly type: 'property';
   readonly termIri: string;
@@ -163,13 +175,9 @@ export function toControlledTermConfig(picked: PickedConstraint): ControlledTerm
       return {
         sourceType: 'value-set',
         sourceId: picked.termBaseIri,
-        // A name, always, for the same reason as the source's: the server offers a value set whose
-        // label the store does not hold, and the model library refuses a value-set constraint with
-        // no name, so the designer could not add it. The selection bar names it by its IRI too.
-        sourceName:
-          picked.termBaseLabel !== undefined && !TextPolicy.isBlank(picked.termBaseLabel)
-            ? picked.termBaseLabel
-            : picked.termBaseIri,
+        // A name, always, for the same reason as the source's: the model library refuses a
+        // value-set constraint with no name, so the designer could not add it.
+        sourceName: valueSetName(picked),
         ontologyId: picked.sourceAcronym,
         ontologyName: sourceName,
         sourceSystem: picked.sourceSystem,

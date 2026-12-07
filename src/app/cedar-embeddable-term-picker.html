@@ -984,7 +984,7 @@
             [attr.aria-expanded]="isMarked(hit)"
             [attr.aria-description]="selectedWords(hit)"
           >
-            <span class="title" [title]="hit.termBaseLabel">{{ elide(hit.termBaseLabel) }}</span>
+            <span class="title" [title]="valueSetName(hit)">{{ elide(valueSetName(hit)) }}</span>
             <!-- As on an ontology row, an unseen space sets the acronym apart in the row's name. -->
             <span class="sr-only">&ngsp;</span>
             <span class="who">{{ hit.sourceAcronym }}</span>

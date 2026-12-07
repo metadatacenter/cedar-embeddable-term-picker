@@ -33,7 +33,7 @@ import {
   untracked,
 } from '@angular/core';
 import { ControlledTermSet, ControlledTermConfig, ControlledTermAction } from './search/constraint-set';
-import { toControlledTermConfig } from './search/picked-constraint';
+import { toControlledTermConfig, valueSetName } from './search/picked-constraint';
 import { PropertyDetailComponent } from './search/property-detail';
 import { NgTemplateOutlet } from '@angular/common';
 import { InterpolationParameters, TranslatePipe } from '@ngx-translate/core';
@@ -1573,7 +1573,7 @@ export class CedarEmbeddableTermPicker {
    */
   protected valueSetLine(hit: ValueSetHit): string {
     return CedarEmbeddableTermPicker.line(
-      [hit.termBaseLabel ?? '', hit.sourceAcronym],
+      [valueSetName(hit), hit.sourceAcronym],
       [this.authorityOf(hit.sourceAcronym), this.labelsOf(hit.matchedTerms)],
     );
   }
@@ -1856,11 +1856,11 @@ export class CedarEmbeddableTermPicker {
    * that say what kind of thing it is, and the two ends together identify it where either alone does
    * not. The full text stays in the row's title, so nothing is lost, only folded.
    */
-  protected elide(text: string | undefined, max = 96, tail = 28): string {
-    // A value set's name is optional in the contract, so this takes what the contract gives.
-    return DisplayText.elide(text ?? '', max, tail);
+  protected elide(text: string, max = 96, tail = 28): string {
+    return DisplayText.elide(text, max, tail);
   }
 
+  protected readonly valueSetName = valueSetName;
   protected readonly languageTag = languageTag;
   protected readonly messageLanguage = messageLanguage;
 
@@ -2192,10 +2192,9 @@ export class CedarEmbeddableTermPicker {
           ...of,
         };
       case 'valueSet':
-        // A value set's name is optional in the contract, so this falls back to what addresses it.
         return {
           noun: 'valueSet',
-          what: hit.termBaseLabel ?? hit.termBaseIri,
+          what: valueSetName(hit),
           descendants: hit.termCount,
           acronym,
           version,

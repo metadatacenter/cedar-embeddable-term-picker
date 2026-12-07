@@ -340,7 +340,7 @@ describe('CedarEmbeddableTermPicker', () => {
       sources: [{ ...client.response.sources[0], authorityLabel: 'BioPortal' }, client.response.sources[1]],
       results: {
         valueSet: {
-          totalCount: 2,
+          totalCount: 3,
           countCapped: false,
           page: 1,
           pageSize: 25,
@@ -357,8 +357,16 @@ describe('CedarEmbeddableTermPicker', () => {
                 { termIri: 'http://ncit/C-stage-2' },
               ],
             },
-            // No name, no authority and no matched term: the line is what is left.
+            // No name, no authority and no matched term: the IRI stands for the name, and the line is
+            // what is left. A blank name is no name.
             { type: 'valueSet', sourceSystem: 'bioportal', sourceAcronym: 'DOID', termBaseIri: 'http://doid/vs' },
+            {
+              type: 'valueSet',
+              sourceSystem: 'bioportal',
+              sourceAcronym: 'DOID',
+              termBaseIri: 'http://doid/vs-blank',
+              termBaseLabel: '  ',
+            },
           ],
         },
       },
@@ -378,10 +386,21 @@ describe('CedarEmbeddableTermPicker', () => {
     const lines = [...shadow(fixture).querySelectorAll<HTMLElement>('.row.pick > .grow.ellipsis')];
     expect(lines.map((line) => line.title)).toEqual([
       'Melanoma Clinical Stage Value Set NCIT · BioPortal · Stage I Cutaneous Melanoma, http://ncit/C-stage-2',
-      'DOID',
+      'http://doid/vs DOID',
+      'http://doid/vs-blank DOID',
     ]);
     // The name keeps its own title inside the line.
-    expect(lines[0].querySelector<HTMLElement>('.title')?.title).toBe('Melanoma Clinical Stage Value Set');
+    const names = lines.map((line) => line.querySelector<HTMLElement>('.title'));
+    expect(names.map((name) => name?.title)).toEqual([
+      'Melanoma Clinical Stage Value Set',
+      'http://doid/vs',
+      'http://doid/vs-blank',
+    ]);
+    expect(names.map((name) => name?.textContent?.trim())).toEqual([
+      'Melanoma Clinical Stage Value Set',
+      'http://doid/vs',
+      'http://doid/vs-blank',
+    ]);
 
     // The source line's title is its text: a name with its acronym, or the acronym alone.
     const about = () => shadow(fixture).querySelector<HTMLElement>('.chosen .about');
@@ -393,6 +412,10 @@ describe('CedarEmbeddableTermPicker', () => {
     await fixture.whenStable();
     expect(about()?.textContent?.trim()).toBe('DOID');
     expect(about()?.title).toBe('DOID');
+    // The selection bar names a nameless set as its row does.
+    shadow(fixture).querySelectorAll<HTMLElement>('.row.pick')[2].click();
+    await fixture.whenStable();
+    expect(shadow(fixture).querySelector<HTMLElement>('.chosen strong')?.title).toBe('http://doid/vs-blank');
   });
 
   it('lists the results, each with its name as the button that opens it', async () => {
