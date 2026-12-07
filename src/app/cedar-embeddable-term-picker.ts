@@ -617,16 +617,17 @@ export class CedarEmbeddableTermPicker {
    * Something open inside the picker closes first, one layer a press: a constraint's details, then
    * a source's release history. Focus returns to the control that opened it, since the control the
    * author was on may have closed with it.
+   *
+   * Leaving the picker keeps its query. Chromium and Firefox erase a search field's text on Escape
+   * by default and WebKit does not, so the picker prevents the key's default. An inline host keeps
+   * the picker on screen after a cancel, and its query then reads the same in every browser.
    */
   @HostListener('keydown', ['$event'])
   protected onKeydown(event: KeyboardEvent): void {
     if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented) return;
     event.stopPropagation();
-    if (this.closeInnermost(event.composedPath())) {
-      event.preventDefault();
-      return;
-    }
-    this.cancelled.emit();
+    event.preventDefault();
+    if (!this.closeInnermost(event.composedPath())) this.cancelled.emit();
   }
 
   /** Closes the open details or release history the key was pressed in, saying whether it did. */

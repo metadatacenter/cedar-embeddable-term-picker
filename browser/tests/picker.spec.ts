@@ -383,7 +383,7 @@ test("a theme an ancestor declares reaches the picker, and the element's own val
   await expect(picker).toHaveCSS('color', 'rgb(34, 34, 34)');
 });
 
-test('escape leaves the picker', async ({ page }) => {
+test('escape leaves the picker and keeps the query typed into it', async ({ page }) => {
   await stubSearch(page, () => MELANOMA);
   await openPicker(page);
   const cancelled: number[] = [];
@@ -393,8 +393,12 @@ test('escape leaves the picker', async ({ page }) => {
       .querySelector('cedar-embeddable-term-picker')!
       .addEventListener('cancelled', () => (window as unknown as { recordCancel: () => void }).recordCancel()),
   );
-  await page.locator('cedar-embeddable-term-picker input[type=search]').press('Escape');
+  // Chromium and Firefox erase a search field's text on Escape unless the picker prevents it.
+  const field = page.locator('cedar-embeddable-term-picker input[type=search]');
+  await field.fill('melanoma');
+  await field.press('Escape');
   expect(cancelled).toHaveLength(1);
+  await expect(field).toHaveValue('melanoma');
 });
 
 test('a source that could not be searched is announced, not silently absent', async ({ page }) => {

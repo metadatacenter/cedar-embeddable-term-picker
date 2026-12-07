@@ -918,6 +918,19 @@ describe('CedarEmbeddableTermPicker', () => {
     escape({});
     expect(cancelled).toBe(1);
   });
+
+  it('keeps the query when Escape leaves the picker, by preventing the search field from erasing it', async () => {
+    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    await fixture.whenStable();
+    let cancelled = 0;
+    fixture.componentInstance.cancelled.subscribe(() => (cancelled += 1));
+    const field = shadow(fixture).querySelector<HTMLInputElement>('input[type=search]')!;
+    const leaving = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true, cancelable: true });
+    field.dispatchEvent(leaving);
+    expect(cancelled).toBe(1);
+    expect(leaving.defaultPrevented).toBe(true);
+  });
+
   it('closes an open constraint before leaving the picker on Escape, and returns focus to its summary', async () => {
     const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
     fixture.componentRef.setInput('selectionMode', 'constraints');
