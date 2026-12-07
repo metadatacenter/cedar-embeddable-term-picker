@@ -2192,6 +2192,7 @@ test('the narrowing panel follows its chip when the picker scrolls within its ow
   await search(page, 'melanoma');
   await picker.locator('.filter-chip button').first().click();
   await expect(picker.locator('.filter-popover .candidate')).toHaveCount(1);
+  const scroller = picker.locator('.picker');
   const offset = () =>
     picker.evaluate((host) => {
       const chip = host.shadowRoot!.querySelector('.filter-chip')!.getBoundingClientRect();
@@ -2199,15 +2200,15 @@ test('the narrowing panel follows its chip when the picker scrolls within its ow
       return { chip: chip.bottom, gap: panel.top - chip.bottom };
     });
   const before = await offset();
-  const scrolled = await picker.evaluate((host) => {
-    const scroller = host.shadowRoot!.querySelector<HTMLElement>('.picker')!;
-    scroller.scrollTop = 40;
-    return scroller.scrollTop;
+  // The click scrolled the chip into view first, by an amount each engine decides, so the picker
+  // scrolls on by a known distance from wherever that left it.
+  const scrolled = await scroller.evaluate((element) => {
+    const from = element.scrollTop;
+    element.scrollTop = from + 40 <= element.scrollHeight - element.clientHeight ? from + 40 : from - 40;
+    return element.scrollTop - from;
   });
-  expect(scrolled).toBeGreaterThan(0);
-  // Where the scroll leaves the chip differs between engines, so this asks only that the chip moved
-  // and that the panel stayed beside it.
-  await expect.poll(async () => (await offset()).chip).not.toBe(before.chip);
+  expect(scrolled).not.toBe(0);
+  await expect.poll(async () => (await offset()).chip).toBeCloseTo(before.chip - scrolled, 0);
   await expect.poll(async () => (await offset()).gap).toBeCloseTo(before.gap, 1);
 });
 
