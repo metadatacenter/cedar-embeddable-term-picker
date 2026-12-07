@@ -2414,7 +2414,7 @@ export class CedarEmbeddableTermPicker {
   /**
    * Reads on when a tree is scrolled near its end, as the results list does.
    *
-   * A tree scrolls what has been fetched, which is at most fifty children — so its scrollbar ended
+   * A tree scrolls what has been fetched, which is at most a hundred children — so its scrollbar ended
    * long before the node did, and a button had to stand in for the rest of the scroll. Scrolling is
    * the natural way to ask for more of a list, so it is what asks.
    *

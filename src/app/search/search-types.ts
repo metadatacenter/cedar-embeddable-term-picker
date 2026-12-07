@@ -295,7 +295,7 @@ export interface TreeRow {
    *
    * Both, rather than only the number held back: a capped list that does not say it is capped reads
    * as the whole of what the node has, and a reader who scans it and does not find a term concludes
-   * the release lacks it. DOID's "disease" has 194 children and 50 arrive at a time.
+   * the release lacks it. DOID's "disease" has 194 children and 100 arrive at a time.
    */
   readonly shown: number;
   readonly total: number;
