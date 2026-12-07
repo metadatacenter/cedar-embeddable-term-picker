@@ -17,7 +17,7 @@
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { basename, relative } from 'node:path';
-import { ROOT } from './build-output.mjs';
+import { ROOT, isEntryPoint } from './build-output.mjs';
 import { verifyProvenance } from './build-provenance.mjs';
 import { BUNDLES, sha256 } from './make-bundle.mjs';
 
@@ -51,7 +51,7 @@ export function checkBundle({ dist, out, manifest: manifestPath }, root = ROOT) 
   return manifest;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isEntryPoint(import.meta.url)) {
   for (const target of BUNDLES) {
     try {
       const manifest = checkBundle(target);

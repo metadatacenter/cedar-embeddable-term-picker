@@ -11,8 +11,9 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const root = new URL('../dist/cedar-embeddable-term-picker/browser/', import.meta.url).pathname;
+const root = fileURLToPath(new URL('../dist/cedar-embeddable-term-picker/browser/', import.meta.url));
 const types = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -21,7 +22,15 @@ const types = {
 };
 
 createServer(async (request, response) => {
-  const path = normalize(decodeURIComponent(new URL(request.url, 'http://localhost').pathname));
+  let path;
+  try {
+    // An absolute path, so normalising it cannot climb above the root it is joined to.
+    path = normalize(decodeURIComponent(new URL(request.url, 'http://localhost').pathname));
+  } catch {
+    // A malformed escape rejected here, rather than failing the handler and with it the server.
+    response.writeHead(400).end('bad request');
+    return;
+  }
   const file = path === '/' ? 'index.html' : path.replace(/^\/+/, '');
   try {
     const body = await readFile(join(root, file));

@@ -16,7 +16,7 @@
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative } from 'node:path';
-import { DEFAULT_DIST, HOST_FONTS_DIST, ROOT, resolveBuildOutput } from './build-output.mjs';
+import { DEFAULT_DIST, HOST_FONTS_DIST, ROOT, isEntryPoint, resolveBuildOutput } from './build-output.mjs';
 import { readProvenance, verifyProvenance } from './build-provenance.mjs';
 
 export const OUT_DIR = join(ROOT, 'dist-bundle');
@@ -118,7 +118,7 @@ export async function writeBundle({ dist, out, manifest: manifestPath }, root = 
   return manifest;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isEntryPoint(import.meta.url)) {
   for (const target of BUNDLES) {
     const manifest = await writeBundle(target);
     console.log(
