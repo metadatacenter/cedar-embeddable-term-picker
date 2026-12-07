@@ -199,6 +199,13 @@ export class TerminologyClient {
     };
   }
 
+  /**
+   * Where a property sits, with a page of its children.
+   *
+   * The page size is stated rather than left to the server. The detail tells a full page from the
+   * last one by its size, and the server's default grew from 50 to 100 under it, so every page
+   * read as the last and a property's children past the first 100 could not be reached.
+   */
   propertyHierarchy(hit: PropertyHit, signal?: AbortSignal, offset = 0): Promise<PropertyHierarchy> {
     return this.propertyRequest(
       `/hierarchy?${new URLSearchParams({
@@ -207,6 +214,7 @@ export class TerminologyClient {
         property_iri: hit.termIri,
         kind: hit.propertyKind,
         offset: String(offset),
+        limit: String(PROPERTY_CHILD_PAGE),
       })}`,
       { signal },
     );
@@ -301,6 +309,9 @@ function refusalMessage(body: unknown): string | null {
  * counted in pages of this size, so a page fetched at the server's size would overlap the next one.
  */
 const SEARCH_DEFAULT_LIMIT = 20;
+
+/** How many of a property's children the detail reads at a time. */
+export const PROPERTY_CHILD_PAGE = 50;
 
 /**
  * A page asked for by number, stated as the server's paging states it: a limit, and an offset only

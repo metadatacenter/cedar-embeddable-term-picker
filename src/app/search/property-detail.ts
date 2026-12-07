@@ -13,7 +13,7 @@ import {
   output,
   signal,
 } from '@angular/core';
-import { TerminologyClient } from './terminology-client';
+import { PROPERTY_CHILD_PAGE, TerminologyClient } from './terminology-client';
 import { PropertyHit, PropertyHierarchy, PropertySummary, VersionInfo } from './search-types';
 
 @Component({
@@ -262,7 +262,7 @@ export class PropertyDetailComponent {
         ...result,
         children: [...(offset ? (previous?.children ?? []) : []), ...result.children],
       }));
-      this.more.set(result.children.length === 50);
+      this.more.set(result.children.length >= PROPERTY_CHILD_PAGE);
       this.focused.emit(selected);
     } catch (error) {
       if (!attempt.signal.aborted) this.error.set(messageOf(error, phrase('errors.propertyUnreadable')));

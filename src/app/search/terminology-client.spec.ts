@@ -435,7 +435,7 @@ it('fails a combined search when the property search fails after it was cancelle
   ).rejects.toThrow('gone');
 });
 
-it('reads property trees and releases from the property routes', async () => {
+it('reads property trees, a stated page of children at a time, and releases from the property routes', async () => {
   const sent = recorder((url) => (url.includes('/versions') ? [] : { children: [] }));
   const client = new TerminologyClient();
   client.setBaseUrl('https://terms.example/');
@@ -456,7 +456,7 @@ it('reads property trees and releases from the property routes', async () => {
   );
   await client.propertyVersions('RO');
   expect(sent.map((request) => request.url)).toEqual([
-    'https://terms.example/properties/hierarchy?source_acronym=RO&version_id=pin&property_iri=urn%3Apart&kind=object&offset=50',
+    'https://terms.example/properties/hierarchy?source_acronym=RO&version_id=pin&property_iri=urn%3Apart&kind=object&offset=50&limit=50',
     'https://terms.example/properties/versions?source_acronym=RO',
   ]);
 });

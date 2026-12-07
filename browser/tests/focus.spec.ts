@@ -259,15 +259,20 @@ test("choosing a property's release, or reading more of its children, keeps focu
       ],
     }),
   );
-  // Fifty children, the most one read returns, then three more and no further.
+  // Fifty-three children, paged as the server pages them: as many as a read asks for, and 100 to
+  // a read that does not say. Only the property itself has any.
   await page.route('**/properties/hierarchy?*', (route) => {
     const query = new URL(route.request().url()).searchParams;
     const offset = Number(query.get('offset') ?? 0);
+    const limit = Number(query.get('limit') ?? 100);
+    const iri = query.get('property_iri');
+    const selected =
+      iri === property.iri ? property : { ...children(Number(iri!.slice(7)), 1)[0], parents: [property.iri] };
     return route.fulfill({
       json: {
-        selected: { sourceAcronym: 'RO', versionId: query.get('version_id'), property: { ...property, literals: [] } },
-        ancestors: [parent],
-        children: children(offset, offset ? 3 : 50),
+        selected: { sourceAcronym: 'RO', versionId: query.get('version_id'), property: { ...selected, literals: [] } },
+        ancestors: iri === property.iri ? [parent] : [{ ...property, literals: [] }],
+        children: iri === property.iri ? children(offset, Math.max(0, Math.min(limit, 53 - offset))) : [],
         offset,
       },
     });
