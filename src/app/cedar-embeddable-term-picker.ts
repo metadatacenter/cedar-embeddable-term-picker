@@ -11,6 +11,7 @@ import {
   constraintUri,
   constraintAcronym,
   constraintIdentity,
+  servedAcronym,
 } from './search/constraint-presentation';
 import {
   ChangeDetectionStrategy,
@@ -395,7 +396,7 @@ export class CedarEmbeddableTermPicker {
       return source
         ? [
             {
-              sourceAcronym: source.split('/').filter(Boolean).at(-1)!,
+              sourceAcronym: servedAcronym(source),
               sourceSystem: c.sourceSystem,
               ...(c.version ? { version: { id: c.version.id } } : {}),
             },
@@ -405,9 +406,10 @@ export class CedarEmbeddableTermPicker {
     const scope = this.fieldScope();
     if (scope) {
       // Every source the constraints name, each at the release it pins: the tree a term opens is read
-      // there. One search covers them all, so none is browsed apart from the others.
+      // there. One search covers them all, so none is browsed apart from the others. Each is named by
+      // the acronym it is served under, which is how a hit names its own source.
       const named = scope.constraints.flatMap((c): SourceSelector[] => {
-        const acronym = constraintAcronym(c);
+        const acronym = servedAcronym(constraintAcronym(c));
         return acronym
           ? [
               {
@@ -424,6 +426,25 @@ export class CedarEmbeddableTermPicker {
     // The search response groups by acronym, so two releases of one source must
     // be browsed separately to keep the hierarchy and selected term unambiguous.
     return sources.length > 1 ? [sources[this.scopeIndex()] ?? sources[0]] : sources;
+  });
+
+  /**
+   * The sources a chosen term may come from, or null where any may.
+   *
+   * Those the search is held to, and for a field, those its arrangements move a term in from. A
+   * field can place a term from a vocabulary none of its constraints names, and the server offers
+   * that term among the field's values. The 2026-11-16 production snapshot holds 97 such
+   * arrangements, and refusing their terms refused values the field itself offers.
+   */
+  private readonly vocabulary = computed<ReadonlySet<string> | null>(() => {
+    const sources = this.effectiveSources();
+    if (!sources.length) return null;
+    const acronyms = new Set(sources.map((source) => source.sourceAcronym));
+    for (const action of this.fieldScope()?.actions ?? []) {
+      if (action?.action === 'move' && typeof action.source === 'string' && servedAcronym(action.source))
+        acronyms.add(servedAcronym(action.source));
+    }
+    return acronyms;
   });
 
   /**
@@ -2578,12 +2599,8 @@ export class CedarEmbeddableTermPicker {
     if (hit && this.actionMode() && hit.type !== 'class') return phrase('errors.actionNeedsTerm');
     if (hit && !this.tabs().includes(hit.type)) return phrase('errors.typeNotEnabled');
     if (this.configurationError()) return this.configurationError();
-    if (
-      hit &&
-      this.effectiveSources().length &&
-      !this.effectiveSources().some((source) => source.sourceAcronym === hit.sourceAcronym)
-    )
-      return phrase('errors.outsideFieldVocabulary');
+    const vocabulary = this.vocabulary();
+    if (hit && vocabulary && !vocabulary.has(hit.sourceAcronym)) return phrase('errors.outsideFieldVocabulary');
     if (hit === null || (hit.type !== 'class' && hit.type !== 'branch' && hit.type !== 'valueSet')) {
       return null;
     }

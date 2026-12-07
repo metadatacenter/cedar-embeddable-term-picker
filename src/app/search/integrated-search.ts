@@ -4,7 +4,7 @@ import type {
   ControlledTermSet,
   ControlledTermVersionRef,
 } from './constraint-set';
-import { constraintAcronym } from './constraint-presentation';
+import { constraintAcronym, servedAcronym } from './constraint-presentation';
 import { validIri } from './constraint-validation';
 import type { ClassHit, SearchResponse, SourceBlock } from './search-types';
 
@@ -226,12 +226,12 @@ function hitOf(item: Wire, set: ControlledTermSet): ClassHit | null {
 /** The server names a term's source by its ontology's address, which ends in the acronym. */
 function acronymOf(source: unknown): string | null {
   if (!text(source)) return null;
-  const acronym = source.split('/').filter(Boolean).at(-1);
-  return acronym === undefined ? null : acronym;
+  const acronym = servedAcronym(source);
+  return acronym === '' ? null : acronym;
 }
 
 function constraintFor(acronym: string, set: ControlledTermSet): ControlledTermConfig | undefined {
-  return set.constraints.find((c) => constraintAcronym(c) === acronym);
+  return set.constraints.find((c) => servedAcronym(constraintAcronym(c)) === acronym);
 }
 
 function sourceOf(hit: ClassHit, set: ControlledTermSet): SourceBlock {

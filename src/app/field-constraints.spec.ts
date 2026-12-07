@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { CedarEmbeddableTermPicker } from './cedar-embeddable-term-picker';
 import { TerminologyClient } from './search/terminology-client';
 import type { ControlledTermSet } from './search/constraint-set';
-import type { SearchResponse } from './search/search-types';
+import { isClassHit, type SearchResponse } from './search/search-types';
 
 const DOID = 'http://purl.obolibrary.org/obo/';
 
@@ -125,6 +125,42 @@ describe('choosing a term within a field', () => {
       actions: [],
     });
     expect(picker['versionOf']('DOID')).toBe('');
+  });
+
+  it('admits a term the field moves in from a source no constraint names, and no other', () => {
+    const { picker } = setup('term', {
+      ...field,
+      actions: [
+        {
+          action: 'move',
+          to: 0,
+          termUri: 'http://loinc.org/LA1234',
+          sourceUri: 'https://data.bioontology.org/ontologies/LOINC',
+          source: 'https://data.bioontology.org/ontologies/LOINC',
+          type: 'OntologyClass',
+        },
+      ],
+    });
+    const [hit] = answer.results.class!.collection.filter(isClassHit);
+    expect(picker['unrecordable']({ ...hit, sourceAcronym: 'LOINC', termIri: 'http://loinc.org/LA1234' })).toBeNull();
+    expect(picker['unrecordable']({ ...hit, sourceAcronym: 'MESH' })).toEqual({ key: 'errors.outsideFieldVocabulary' });
+  });
+
+  it('admits the values of a value set whose collection a stored constraint names by its address', () => {
+    const { picker } = setup('term', {
+      constraints: [
+        {
+          sourceType: 'value-set',
+          sourceId: 'https://cadsr.nci.nih.gov/metadata/CADSR-VS/a1b2',
+          sourceName: 'Yes or no',
+          ontologyId: 'http://data.bioontology.org/ontologies/CEDARVS',
+          ontologyName: 'CEDARVS',
+        },
+      ],
+      actions: [],
+    });
+    const [hit] = answer.results.class!.collection.filter(isClassHit);
+    expect(picker['unrecordable']({ ...hit, sourceAcronym: 'CEDARVS', termIri: 'http://cedarvs/yes' })).toBeNull();
   });
 
   it('reads the tree of a term at the release its constraint pins', () => {

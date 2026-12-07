@@ -53,6 +53,18 @@ export function constraintUri(c: ControlledTermConfig): string {
   }
 }
 
+/**
+ * The acronym a source is served under, from however a constraint or an arrangement names it.
+ *
+ * The server names a term's source by the address of its ontology, which ends in the acronym. A
+ * stored constraint may name its source the same way: 11 value sets in the 2026-11-16 production
+ * snapshot name their collection by its address. The last segment is what the two forms have in
+ * common.
+ */
+export function servedAcronym(source: string): string {
+  return source.split('/').filter(Boolean).at(-1) ?? '';
+}
+
 /** The acronym of the ontology a constraint belongs to, where it belongs to one. */
 export function constraintAcronym(c: ControlledTermConfig): string {
   switch (c.sourceType) {
