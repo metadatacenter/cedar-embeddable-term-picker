@@ -3,7 +3,7 @@ import { createCustomElement, type NgElement } from '@angular/elements';
 import { createApplication } from '@angular/platform-browser';
 import { CETP_TAG, CedarEmbeddableTermPicker } from './app/cedar-embeddable-term-picker';
 import type { CetpValidationReport } from './app/cetp-public-api';
-import pkg from '../package.json';
+import { version } from '../package.json';
 
 interface CedarTermPickerBootstrapState {
   cedarEmbeddableTermPickerBootstrap?: Promise<unknown>;
@@ -56,7 +56,7 @@ const bootstrapState =
     : (window as Window & CedarTermPickerBootstrapState);
 
 if (!servedElsewhere() && !bootstrapState.cedarEmbeddableTermPickerBootstrap) {
-  bootstrapState.cedarEmbeddableTermPickerVersion = pkg.version;
+  bootstrapState.cedarEmbeddableTermPickerVersion = version;
   const nonce = resolveCspNonce();
   const bootstrap = createApplication(nonce ? { providers: [{ provide: CSP_NONCE, useValue: nonce }] } : undefined)
     .then((application) => {
