@@ -306,6 +306,20 @@ for (const [index, label] of answerTabs.entries()) {
   });
 }
 
+test('a Branches group says whether it is open, and is accessible open', async ({ page }) => {
+  await stubSearch(page, () => ANSWER);
+  await openPicker(page);
+  await search(page, 'melanoma');
+  await picker(page)
+    .getByRole('tab', { name: /Branches/ })
+    .click();
+  const group = picker(page).locator('.rowhead').first();
+  await expect(group).toHaveAttribute('aria-expanded', 'false');
+  await group.click();
+  await expect(group).toHaveAttribute('aria-expanded', 'true');
+  await expectAccessible(page, 'Branches group open');
+});
+
 /**
  * Reach the row states in the order an author does: open a fold on the first tab, show the third
  * tab and mark its first row, then open that row. Each state is scanned in a test of its own, so
@@ -475,7 +489,7 @@ async function stubTree(page: Page): Promise<void> {
       { termIri: 'http://ncit/Acral', termLabel: 'Acral Melanoma', hasChildren: true, descendantCount: 3 },
       { termIri: 'http://ncit/Nodular', termLabel: 'Nodular Melanoma', hasChildren: false, descendantCount: 0 },
     ],
-    childCount: 2,
+    totalCount: 2,
     descendantCount: 321,
   }));
 }
@@ -536,6 +550,27 @@ for (const width of [1280, 375]) {
     await expectAccessible(page, 'pinned release in Hungarian');
   });
 }
+
+test("the tree's picked term and the release being read say so, and stay framed in a forced palette", async ({
+  page,
+  browserName,
+}) => {
+  await openWithTree(page);
+  const picked = picker(page).locator('.tree button.term[aria-current="true"]');
+  await expect(picked).toHaveCount(1);
+  await expect(picked).toHaveText('Melanoma');
+  await expect(picker(page).locator('.tree button.twist').first()).toHaveAttribute('aria-label', /^(Expand|Collapse) /);
+  await picker(page).locator('.child').first().locator('button.of').click();
+  const current = picker(page).locator('.history button.release[aria-current="true"]');
+  await expect(picker(page).locator('.history button.release')).toHaveCount(3);
+  await expect(current).toHaveCount(1);
+  await expect(current).toHaveClass(/\bon\b/);
+  // Playwright emulates a forced palette in Chromium alone.
+  if (browserName !== 'chromium') return;
+  await page.emulateMedia({ forcedColors: 'active' });
+  for (const selected of [picked, current])
+    expect(await selected.evaluate((element) => getComputedStyle(element).outlineStyle)).toBe('solid');
+});
 
 /**
  * Hovers a control and checks the page, then focuses it from the keyboard and checks again, so a
@@ -682,7 +717,7 @@ async function propertyDetail(page: Page, releases = false): Promise<void> {
             hasChildren: true,
           },
         ],
-        offset: 0,
+        currentOffset: 0,
       },
     }),
   );
@@ -709,6 +744,13 @@ async function propertyDetail(page: Page, releases = false): Promise<void> {
 test('property detail: the hierarchy', async ({ page }) => {
   await propertyDetail(page);
   await expectAccessible(page, 'property detail');
+});
+
+test("property detail: each of the hierarchy's targets is as tall as the smallest target may be", async ({ page }) => {
+  await propertyDetail(page);
+  const terms = picker(page).locator('cetp-property-detail .tree button.term');
+  await expect(terms).toHaveCount(2);
+  for (const term of await terms.all()) expect((await term.boundingBox())!.height).toBeGreaterThanOrEqual(24);
 });
 
 test('property detail: ontology releases', async ({ page }) => {

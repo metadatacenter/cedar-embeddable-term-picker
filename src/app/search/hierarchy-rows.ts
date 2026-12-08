@@ -9,6 +9,7 @@ export function hierarchyRows(
   nodeKey: (iri: string) => string,
 ): readonly TreeRow[] {
   const spine = [...(tree.path ?? []).map((step) => step.termIri), tree.termIri];
+  const onPath = new Set(spine);
   const rows: Omit<TreeRow, 'position' | 'setSize'>[] = [];
   const visited = new Set<string>();
 
@@ -17,7 +18,10 @@ export function hierarchyRows(
   // a closed tree fetch every branch of itself.
   const walk = (iri: string, label: string, depth: number, onSpine: boolean, known?: HierarchyChild): void => {
     const key = nodeKey(iri);
-    if (visited.has(key)) return;
+    // A term is drawn once, and a term on the path is drawn on the path. A term with two parents
+    // is reached under both, and drawing it under an opened parent beside the path claimed it
+    // there: the path stopped short of it, and the term the tree is about was not drawn at all.
+    if (visited.has(key) || (!onSpine && onPath.has(iri))) return;
     visited.add(key);
     // The node's own entry first, and the tree only as the term's opening state: narrowing or
     // extending a node writes to `nodes`, and reading the marked term from `tree` instead left
@@ -56,7 +60,8 @@ export function hierarchyRows(
     const seen = new Set<string>();
     for (const child of children ?? []) {
       seen.add(child.termIri);
-      walk(child.termIri, child.termLabel, depth + 1, child.termIri === next, child);
+      // A term without a label is drawn by its IRI, as a step of the path without one is.
+      walk(child.termIri, child.termLabel ?? child.termIri, depth + 1, child.termIri === next, child);
     }
     // Also while an opened ancestor's children are still being read.
     if (next !== null && !seen.has(next)) {
@@ -64,9 +69,27 @@ export function hierarchyRows(
     }
   };
 
-  const root = spine[0];
-  walk(root, spineLabel(tree, root), 0, true);
+  const [root] = spine;
+  if (root !== undefined) walk(root, spineLabel(tree, root), 0, true);
   return placed(rows);
+}
+
+/**
+ * The node whose list of children an author has scrolled to the end of, where it has more to read.
+ *
+ * The lists that end at the foot of the tree are those of the last row and of each row above it
+ * that contains it. The deepest of them ends first, so it is the one reached. `drained` excludes a
+ * node whose next page brought nothing new, which a server that miscounts a node's children can
+ * leave short of its count indefinitely.
+ */
+export function nodeToExtend(rows: readonly TreeRow[], drained: (row: TreeRow) => boolean): TreeRow | undefined {
+  let above = Number.POSITIVE_INFINITY;
+  for (const row of [...rows].reverse()) {
+    if (row.depth >= above) continue;
+    above = row.depth;
+    if (row.open && row.total > row.shown && !drained(row)) return row;
+  }
+  return undefined;
 }
 
 /**
@@ -76,15 +99,15 @@ export function hierarchyRows(
 function placed(rows: readonly Omit<TreeRow, 'position' | 'setSize'>[]): readonly TreeRow[] {
   const latestAt: number[] = [];
   const drawn = new Map<number, number>();
+  // A row's parent is drawn before it, so a row below the top always finds one.
   const places = rows.map((row, index) => {
-    const parent = row.depth === 0 ? -1 : latestAt[row.depth - 1];
+    const parent = row.depth === 0 ? -1 : (latestAt[row.depth - 1] ?? -1);
     latestAt[row.depth] = index;
     const position = (drawn.get(parent) ?? 0) + 1;
     drawn.set(parent, position);
-    return { parent, position };
+    return { row, parent, position };
   });
-  return rows.map((row, index) => {
-    const { parent, position } = places[index];
+  return places.map(({ row, parent, position }) => {
     const above = parent < 0 ? undefined : rows[parent];
     const reported = above?.open ? above.total : 0;
     return { ...row, position, setSize: Math.max(drawn.get(parent) ?? position, reported) };

@@ -25,9 +25,19 @@
  *    reason. A finding it does not list fails, and so does an entry that matches nothing, so the
  *    list cannot outlive what it excuses.
  *
- * One rule goes beyond that shared set, and is its own test so it can be told apart: a string
- * literal with a letter inside a text interpolation, such as `{{ open ? 'done' : 'narrow to…' }}`,
- * is as English as the text around it, and rule 2 alone does not see it.
+ * Two rules go beyond that shared set, and each is its own test, so a failure says which rule it
+ * broke. A string literal with a letter inside a text interpolation, such as
+ * `{{ open ? 'done' : 'narrow to…' }}`, is as English as the text around it, and rule 2 alone does
+ * not see it. A template also shows what a component's members return, as in `{{ label(hit) }}`,
+ * either directly or through a name that `@if (…; as name)` or `@let` declares. A string literal
+ * with a letter that such a member returns is a finding, and so is one that a member of the same
+ * class returns when the first returns its value through `this`. The picker once built its
+ * "under …" text that way, and every other rule passed it.
+ *
+ * A literal a template passes to a call whose value it shows, as in `{{ label('none') }}`, is a
+ * finding too, unless it is shaped like a translation key. And the catalogue and the sources must
+ * agree: a translation nothing names is a finding, and so is a key the sources name that has no
+ * translation.
  *
  * `CETP_I18N_ROOT` points the scan at another checkout, which is how a count is taken of a tree
  * the translation work has not reached.
@@ -62,6 +72,9 @@ const ATTRIBUTES = new Set(
     'matTooltip',
   ].map((name) => name.toLowerCase()),
 );
+
+/** What a translation key looks like: a namespace, then a dot before each further segment. */
+const KEY = /^[a-z][A-Za-z0-9]*(?:\.[A-Za-z0-9]+)+$/;
 
 /** The pipe whose input is a translation key rather than text. */
 const TRANSLATION_PIPE = 'translate';
@@ -139,30 +152,59 @@ function lineAt(text, offset) {
  * shown inside the translation.
  */
 function shownLiterals(ast) {
-  if (ast === null || ast === undefined) return [];
-  if (ast instanceof ng.ASTWithSource) return shownLiterals(ast.ast);
-  if (ast instanceof ng.Interpolation) return ast.expressions.flatMap(shownLiterals);
-  if (ast instanceof ng.LiteralPrimitive) return typeof ast.value === 'string' ? [ast.value] : [];
-  if (ast instanceof ng.TemplateLiteral) return ast.elements.map((element) => element.text);
-  if (ast instanceof ng.ParenthesizedExpression) return shownLiterals(ast.expression);
-  if (ast instanceof ng.Conditional) return [...shownLiterals(ast.trueExp), ...shownLiterals(ast.falseExp)];
-  if (ast instanceof ng.Binary) {
-    return ['+', '||', '??', '&&'].includes(ast.operation)
-      ? [...shownLiterals(ast.left), ...shownLiterals(ast.right)]
+  return shownLeaves(ast).flatMap((leaf) => {
+    if (leaf instanceof ng.LiteralPrimitive) return typeof leaf.value === 'string' ? [leaf.value] : [];
+    if (leaf instanceof ng.TemplateLiteral) return leaf.elements.map((element) => element.text);
+    // A call whose value is shown can show what it is given, as `{{ label('none') }}` would. A key
+    // is the one literal such a call is expected to take, and it is shaped like one.
+    if (leaf instanceof ng.Call || leaf instanceof ng.SafeCall) {
+      return leaf.args.flatMap(shownLiterals).filter((text) => !KEY.test(text));
+    }
+    return [];
+  });
+}
+
+/**
+ * The members of the component an expression shows the value of: a method or signal it calls, or a
+ * property it reads, on the component itself. A read of a template variable names no member, and
+ * the class has none of that name to look up.
+ */
+function shownMembers(ast) {
+  return shownLeaves(ast).flatMap((leaf) => {
+    if (leaf instanceof ng.TemplateLiteral) return leaf.expressions.flatMap(shownMembers);
+    const read = leaf instanceof ng.Call || leaf instanceof ng.SafeCall ? leaf.receiver : leaf;
+    return (read instanceof ng.PropertyRead || read instanceof ng.SafePropertyRead) &&
+      read.receiver instanceof ng.ImplicitReceiver
+      ? [read.name]
       : [];
+  });
+}
+
+/** The expressions whose value becomes an expression's value where it is shown. */
+function shownLeaves(ast) {
+  if (ast === null || ast === undefined) return [];
+  if (ast instanceof ng.ASTWithSource) return shownLeaves(ast.ast);
+  if (ast instanceof ng.Interpolation) return ast.expressions.flatMap(shownLeaves);
+  if (ast instanceof ng.ParenthesizedExpression) return shownLeaves(ast.expression);
+  if (ast instanceof ng.Conditional) return [...shownLeaves(ast.trueExp), ...shownLeaves(ast.falseExp)];
+  if (ast instanceof ng.Binary) {
+    return ['+', '||', '??', '&&'].includes(ast.operation) ? [...shownLeaves(ast.left), ...shownLeaves(ast.right)] : [];
   }
-  if (ast instanceof ng.LiteralMap) return ast.values.flatMap(shownLiterals);
+  if (ast instanceof ng.LiteralMap) return ast.values.flatMap(shownLeaves);
   if (ast instanceof ng.BindingPipe) {
-    const parameters = ast.args.flatMap(shownLiterals);
-    return ast.name === TRANSLATION_PIPE ? parameters : [...shownLiterals(ast.exp), ...parameters];
+    const parameters = ast.args.flatMap(shownLeaves);
+    return ast.name === TRANSLATION_PIPE ? parameters : [...shownLeaves(ast.exp), ...parameters];
   }
-  return [];
+  return [ast];
 }
 
 /** What one template holds that bypasses translation, by rule. */
 function scanTemplate(template, file, offsetOf) {
-  const findings = { text: [], attributes: [], interpolations: [] };
+  const findings = { text: [], attributes: [], interpolations: [], members: [] };
   const where = (span) => `${display(file)}:${offsetOf(span?.start?.offset ?? 0)}`;
+  const shows = (ast) => findings.members.push(...shownMembers(ast));
+  // A name `@if (…; as name)` or `@let name = …` declares shows the members its expression shows.
+  const aliases = new Map();
   const parsed = ng.parseTemplate(template, file, { preserveWhitespaces: false });
   if (parsed.errors?.length) {
     throw new Error(`${display(file)} does not parse: ${parsed.errors.map((error) => error.msg).join('; ')}`);
@@ -177,6 +219,7 @@ function scanTemplate(template, file, offsetOf) {
     for (const input of node.inputs ?? []) {
       if (!ATTRIBUTES.has(input.name.toLowerCase())) continue;
       const value = input.value instanceof ng.ASTWithSource ? input.value.ast : input.value;
+      shows(value);
       const texts =
         value instanceof ng.Interpolation
           ? [...value.strings, ...value.expressions.flatMap(shownLiterals)]
@@ -195,6 +238,7 @@ function scanTemplate(template, file, offsetOf) {
     visitBoundText(node) {
       const interpolation = node.value instanceof ng.ASTWithSource ? node.value.ast : node.value;
       if (!(interpolation instanceof ng.Interpolation)) return;
+      shows(interpolation);
       for (const piece of interpolation.strings.map((part) => part.trim()).filter((part) => LETTER.test(part))) {
         findings.text.push({ file: display(file), text: piece, at: where(node.sourceSpan) });
       }
@@ -205,6 +249,14 @@ function scanTemplate(template, file, offsetOf) {
     visitElement(node) {
       attributesOf(node);
       super.visitElement(node);
+    }
+    visitIfBlockBranch(node) {
+      if (node.expressionAlias) aliases.set(node.expressionAlias.name, shownMembers(node.expression));
+      super.visitIfBlockBranch(node);
+    }
+    visitLetDeclaration(node) {
+      aliases.set(node.name, shownMembers(node.value));
+      super.visitLetDeclaration(node);
     }
     visitTemplate(node) {
       attributesOf(node);
@@ -221,6 +273,14 @@ function scanTemplate(template, file, offsetOf) {
 
   const visitor = new Visitor();
   for (const node of parsed.nodes) node.visit(visitor);
+  const named = new Set();
+  const expand = (name) => {
+    if (named.has(name)) return;
+    named.add(name);
+    (aliases.get(name) ?? []).forEach(expand);
+  };
+  findings.members.forEach(expand);
+  findings.members = [...named];
   return findings;
 }
 
@@ -264,7 +324,7 @@ function scanTypeScript(file, program) {
   const checker = program.getTypeChecker();
   const source = program.getSourceFile(file);
   const text = source.text;
-  const findings = { text: [], attributes: [], interpolations: [], code: [] };
+  const findings = { text: [], attributes: [], interpolations: [], code: [], components: [] };
   const report = (node, texts) => {
     for (const literal of texts.filter((candidate) => LETTER.test(candidate))) {
       findings.code.push({
@@ -289,12 +349,30 @@ function scanTypeScript(file, program) {
             )
           : undefined;
       const initializer = template?.initializer;
+      const templateUrl =
+        metadata && ts.isObjectLiteralExpression(metadata)
+          ? metadata.properties.find(
+              (property) =>
+                ts.isPropertyAssignment(property) &&
+                property.name.getText(source) === 'templateUrl' &&
+                ts.isStringLiteral(property.initializer),
+            )
+          : undefined;
+      const component = {
+        file,
+        source,
+        declaration: node.parent,
+        templateFile: templateUrl ? join(dirname(file), templateUrl.initializer.text) : null,
+        members: [],
+      };
+      findings.components.push(component);
       if (initializer && (ts.isStringLiteral(initializer) || ts.isNoSubstitutionTemplateLiteral(initializer))) {
         const start = initializer.getStart() + 1;
         const inline = scanTemplate(initializer.text, file, (offset) => lineAt(text, start + offset));
         findings.text.push(...inline.text);
         findings.attributes.push(...inline.attributes);
         findings.interpolations.push(...inline.interpolations);
+        component.members.push(...inline.members);
       }
       return;
     }
@@ -329,6 +407,68 @@ function scanTypeScript(file, program) {
   return findings;
 }
 
+/** The body a class member computes its value in: a method's, a getter's, or a property's function. */
+function bodyOf(member) {
+  if (ts.isMethodDeclaration(member) || ts.isGetAccessorDeclaration(member)) return member.body;
+  if (!ts.isPropertyDeclaration(member) || !member.initializer) return undefined;
+  const value = member.initializer;
+  if (ts.isArrowFunction(value) || ts.isFunctionExpression(value)) return value.body;
+  // A signal derived from a function, such as `computed(() => …)`, shows what the function returns.
+  const [first] = ts.isCallExpression(value) ? value.arguments : [];
+  if (first && (ts.isArrowFunction(first) || ts.isFunctionExpression(first))) return first.body;
+  return value;
+}
+
+/** The expressions a body returns, leaving out those of the functions nested in it. */
+function returnedExpressions(body) {
+  if (body === undefined) return [];
+  if (!ts.isBlock(body)) return [body];
+  const found = [];
+  const visit = (node) => {
+    if (ts.isFunctionLike(node) || ts.isClassLike(node)) return;
+    if (ts.isReturnStatement(node) && node.expression) found.push(node.expression);
+    ts.forEachChild(node, visit);
+  };
+  ts.forEachChild(body, visit);
+  return found;
+}
+
+/** The members of the same class whose value an expression returns, through `this.member(…)`. */
+function returnedMembers(node) {
+  if (ts.isParenthesizedExpression(node)) return returnedMembers(node.expression);
+  if (ts.isConditionalExpression(node)) return [...returnedMembers(node.whenTrue), ...returnedMembers(node.whenFalse)];
+  if (ts.isBinaryExpression(node)) return [...returnedMembers(node.left), ...returnedMembers(node.right)];
+  if (ts.isTemplateExpression(node)) return node.templateSpans.flatMap((span) => returnedMembers(span.expression));
+  const read = ts.isCallExpression(node) ? node.expression : node;
+  return ts.isPropertyAccessExpression(read) && read.expression.kind === ts.SyntaxKind.ThisKeyword
+    ? [read.name.text]
+    : [];
+}
+
+/** The literals with a letter that the members a template shows return, as findings. */
+function memberFindings(component, names) {
+  const found = [];
+  const members = new Map();
+  for (const member of component.declaration.members ?? []) {
+    if (member.name && !ts.isComputedPropertyName(member.name))
+      members.set(member.name.getText(component.source), member);
+  }
+  const visited = new Set();
+  const follow = (name) => {
+    if (visited.has(name) || !members.has(name)) return;
+    visited.add(name);
+    for (const expression of returnedExpressions(bodyOf(members.get(name)))) {
+      for (const literal of literalTexts(expression).filter((candidate) => LETTER.test(candidate))) {
+        const at = `${display(component.file)}:${lineAt(component.source.text, expression.getStart())}`;
+        found.push({ file: display(component.file), text: literal, at });
+      }
+      returnedMembers(expression).forEach(follow);
+    }
+  };
+  names.forEach(follow);
+  return found;
+}
+
 /** One program over every scanned TypeScript file, so the checker can say what a position expects. */
 function programOf(files) {
   const config = ts.getParsedCommandLineOfConfigFile(
@@ -345,14 +485,22 @@ function programOf(files) {
 }
 
 function scan() {
-  const all = { text: [], attributes: [], interpolations: [], code: [] };
+  const all = { text: [], attributes: [], interpolations: [], code: [], members: [] };
   const files = sourceFiles(SOURCE);
   const program = programOf(files.filter((file) => file.endsWith('.ts')));
+  const components = [];
+  const templateMembers = new Map();
   for (const file of files) {
     const found = file.endsWith('.html')
       ? scanTemplate(readFileSync(file, 'utf8'), file, (offset) => lineAt(readFileSync(file, 'utf8'), offset))
       : scanTypeScript(file, program);
-    for (const rule of Object.keys(all)) all[rule].push(...(found[rule] ?? []));
+    for (const rule of ['text', 'attributes', 'interpolations', 'code']) all[rule].push(...(found[rule] ?? []));
+    components.push(...(found.components ?? []));
+    if (file.endsWith('.html')) templateMembers.set(file, found.members);
+  }
+  for (const component of components) {
+    const names = [...component.members, ...(templateMembers.get(component.templateFile) ?? [])];
+    all.members.push(...memberFindings(component, names));
   }
   return all;
 }
@@ -385,6 +533,90 @@ test('no string passed to a user-facing sink bypasses translation', () => {
 
 test('no literal text inside a text interpolation bypasses translation', () => {
   assert.deepEqual(unlisted('interpolations'), []);
+});
+
+test('no literal a template shows through a component member bypasses translation', () => {
+  assert.deepEqual(unlisted('members'), []);
+});
+
+test('the member rule follows an alias to the member and that member to the next', () => {
+  const text = [
+    'class Row {',
+    '  protected apart(hit) { return this.byParent(hit) ? `under ${hit.parent}` : this.id(hit); }',
+    '  private id(hit) { return hit.id || "none"; }',
+    '  protected quiet() { return this.localizer.t("results.quiet"); }',
+    '}',
+  ].join('\n');
+  const source = ts.createSourceFile('row.ts', text, ts.ScriptTarget.Latest, true);
+  const declaration = source.statements.find(ts.isClassDeclaration);
+  const template = '@if (apart(hit); as shown) { <span [title]="shown">{{ quiet() }}</span> }';
+  const { members } = scanTemplate(template, join(SOURCE, 'row.html'), () => 1);
+  const found = memberFindings({ file: join(SOURCE, 'row.ts'), source, declaration }, members);
+  assert.deepEqual(
+    found.map((finding) => finding.text),
+    ['under ', 'none'],
+  );
+});
+
+test('a literal given to a call whose value is shown is a finding, and a key given to one is not', () => {
+  const template = `<span [title]="label('none')">{{ say('tree.expand') }} {{ say('Expand') }}</span>`;
+  const found = scanTemplate(template, join(SOURCE, 'row.html'), () => 1);
+  assert.deepEqual(
+    found.attributes.map((finding) => finding.text),
+    ['none'],
+  );
+  assert.deepEqual(
+    found.interpolations.map((finding) => finding.text),
+    ['Expand'],
+  );
+});
+
+/**
+ * The keys the sources name, whole or as the start of one they build, as in
+ * `` `selection.heading.${noun}` `` or `'selection.details.' + noun`. Keys are written in single quotes or backticks; a double quote
+ * in a template opens an expression, not a string.
+ */
+function keysNamed() {
+  const whole = new Set();
+  const starts = new Set();
+  for (const file of sourceFiles(SOURCE)) {
+    const text = readFileSync(file, 'utf8');
+    for (const [, key] of text.matchAll(/['`]([a-z][A-Za-z0-9]*(?:\.[A-Za-z0-9]+)+)['`]/g)) whole.add(key);
+    for (const [, start] of text.matchAll(/`([a-z][A-Za-z0-9]*(?:\.[A-Za-z0-9]+)*\.)\$\{/g)) starts.add(start);
+    for (const [, start] of text.matchAll(/'([a-z][A-Za-z0-9]*(?:\.[A-Za-z0-9]+)*\.)'\s*\+/g)) starts.add(start);
+  }
+  return { whole, starts };
+}
+
+/** Every key of a catalogue, with a counted phrase's forms as keys beneath its own. */
+function catalogueKeys(node, prefix = '') {
+  return Object.entries(node).flatMap(([name, value]) => {
+    const key = prefix ? `${prefix}.${name}` : name;
+    return value && typeof value === 'object' ? catalogueKeys(value, key) : [key];
+  });
+}
+
+test('every translation is named by the sources, and every key they name is translated', () => {
+  const catalogue = JSON.parse(readFileSync(join(ROOT, 'src', 'assets', 'i18n', 'en.json'), 'utf8'));
+  const keys = catalogueKeys(catalogue);
+  const { whole, starts } = keysNamed();
+  // A key the sources name covers the forms beneath it, which `countKey` and `plural` choose from.
+  const named = (key) =>
+    whole.has(key) ||
+    [...whole].some((name) => key.startsWith(`${name}.`)) ||
+    [...starts].some((start) => key.startsWith(start));
+  assert.deepEqual(
+    keys.filter((key) => !named(key)),
+    [],
+    'translations nothing names',
+  );
+  const namespaces = new Set(Object.keys(catalogue));
+  const translated = (name) => keys.some((key) => key === name || key.startsWith(`${name}.`));
+  assert.deepEqual(
+    [...whole].filter((name) => namespaces.has(name.split('.')[0]) && !translated(name)),
+    [],
+    'keys with no translation',
+  );
 });
 
 test('every allow-list entry still matches a finding', () => {

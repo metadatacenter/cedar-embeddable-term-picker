@@ -1,15 +1,56 @@
+import { readConstraintLinks } from 'cedar-model-typescript-library/policy';
 import { validIri } from './constraint-validation';
-import { Hierarchy, SearchKind, SearchResponse, TAB_ORDER } from './search-types';
+import {
+  Hierarchy,
+  PropertyDetail,
+  PropertyHierarchy,
+  PropertyHit,
+  PropertySummary,
+  SearchKind,
+  SearchResponse,
+  TAB_ORDER,
+  VersionInfo,
+} from './search-types';
 
 type RecordValue = Record<string, unknown>;
 const object = (value: unknown): value is RecordValue => !!value && typeof value === 'object' && !Array.isArray(value);
 const text = (value: unknown): value is string => typeof value === 'string';
 const count = (value: unknown) => Number.isSafeInteger(value) && (value as number) >= 0;
+const absentOr = (value: unknown, kind: 'string' | 'boolean') => value === undefined || typeof value === kind;
+/**
+ * A release as a source block names one. The server leaves out what it does not have rather than
+ * sending null, so a label is text wherever it is present; the picker shows each of them.
+ */
+const release = (value: unknown): boolean =>
+  object(value) &&
+  absentOr(value['id'], 'string') &&
+  absentOr(value['effectiveDate'], 'string') &&
+  absentOr(value['declaredVersion'], 'string') &&
+  absentOr(value['superseded'], 'boolean');
+/** Each entry of a release history names the snapshot it pins to. */
+const versionEntry = (value: unknown): boolean => release(value) && text((value as RecordValue)['id']);
+/**
+ * Links as the model library reads them: an optional landing page and icon, each an HTTP(S) URL. The
+ * server writes them only for providers it knows, so anything else is a misbehaving server's, and
+ * the library would throw on it when the author picks the term.
+ */
+const links = (value: unknown): boolean => {
+  try {
+    readConstraintLinks(value);
+    return true;
+  } catch {
+    return false;
+  }
+};
 const refs = (value: unknown): boolean =>
   value === undefined ||
   (Array.isArray(value) &&
     value.every(
-      (ref) => object(ref) && validIri(ref['termIri']) && (ref['termLabel'] === undefined || text(ref['termLabel'])),
+      (ref) =>
+        object(ref) &&
+        validIri(ref['termIri']) &&
+        (ref['termLabel'] === undefined || text(ref['termLabel'])) &&
+        links(ref['links']),
     ));
 
 /**
@@ -56,7 +97,10 @@ export function validSearchResponse(value: unknown): value is SearchResponse {
         object(source) &&
         text(source['sourceAcronym']) &&
         text(source['sourceSystem']) &&
-        (source['versions'] === undefined || Array.isArray(source['versions'])),
+        links(source['links']) &&
+        (source['version'] === undefined || release(source['version'])) &&
+        (source['versions'] === undefined ||
+          (Array.isArray(source['versions']) && source['versions'].every(versionEntry))),
     )
   )
     return false;
@@ -68,7 +112,13 @@ export function validSearchResponse(value: unknown): value is SearchResponse {
         count(result['totalCount']) &&
         Array.isArray(result['collection']) &&
         result['collection'].every((hit) => {
-          if (!object(hit) || hit['type'] !== kind || !text(hit['sourceAcronym']) || !text(hit['sourceSystem']))
+          if (
+            !object(hit) ||
+            hit['type'] !== kind ||
+            !text(hit['sourceAcronym']) ||
+            !text(hit['sourceSystem']) ||
+            !links(hit['links'])
+          )
             return false;
           if (!refs(hit['path']) || !refs(hit['examples']) || !refs(hit['matchedTerms'])) return false;
           for (const key of ['matchedLabels', 'names'])
@@ -102,8 +152,118 @@ export function validHierarchy(value: unknown, acronym: string, iri: string): va
     value['sourceAcronym'] === acronym &&
     value['termIri'] === iri &&
     text(value['termLabel']) &&
-    count(value['childCount']) &&
+    count(value['totalCount']) &&
+    links(value['links']) &&
     refs(value['path']) &&
     refs(value['children'])
   );
+}
+
+/** Reads a validated hierarchy response into the picker's internal model. */
+export function readHierarchy(value: unknown, acronym: string, iri: string): Hierarchy | null {
+  if (!validHierarchy(value, acronym, iri)) return null;
+  const raw = value as unknown as RecordValue;
+  return {
+    ...(raw as unknown as Hierarchy),
+    childCount: raw['totalCount'] as number,
+    ...(typeof raw['currentOffset'] === 'number' ? { offset: raw['currentOffset'] } : {}),
+  };
+}
+
+/**
+ * The property answers, as the property routes serve them. The server writes a missing release
+ * label or literal language as null, so those are text or null; everything the detail shows or
+ * follows is held to its type.
+ */
+const propertyKind = (value: unknown) => value === 'object' || value === 'datatype' || value === 'annotation';
+const textOrNull = (value: unknown) => value === undefined || value === null || text(value);
+const property = (value: unknown): value is RecordValue =>
+  object(value) &&
+  validIri(value['iri']) &&
+  propertyKind(value['kind']) &&
+  text(value['label']) &&
+  typeof value['obsolete'] === 'boolean';
+const summary = (value: unknown): value is PropertySummary =>
+  property(value) && typeof value['hasChildren'] === 'boolean';
+const detail = (value: unknown): value is PropertyDetail =>
+  property(value) &&
+  Array.isArray(value['parents']) &&
+  value['parents'].every(text) &&
+  Array.isArray(value['literals']) &&
+  value['literals'].every(
+    (literal) => object(literal) && text(literal['predicate']) && textOrNull(literal['lang']) && text(literal['value']),
+  );
+
+/** A page of a property search, with each property and the release it was found in. */
+export interface PropertySearchAnswer {
+  readonly totalCount: number;
+  readonly currentOffset?: number;
+  readonly request?: { readonly limit?: number; readonly offset?: number };
+  readonly items: readonly { sourceAcronym: string; versionId: string; property: PropertySummary }[];
+}
+export function validPropertySearch(value: unknown): value is PropertySearchAnswer {
+  if (!object(value) || !count(value['totalCount']) || !Array.isArray(value['items'])) return false;
+  const request = value['request'];
+  return (
+    (value['currentOffset'] === undefined || count(value['currentOffset'])) &&
+    (request === undefined ||
+      (object(request) &&
+        (request['limit'] === undefined || count(request['limit'])) &&
+        (request['offset'] === undefined || count(request['offset'])))) &&
+    value['items'].every(
+      (item) => object(item) && text(item['sourceAcronym']) && text(item['versionId']) && summary(item['property']),
+    )
+  );
+}
+
+/** Where a property sits: about the property it was asked for, in the source it was asked of. */
+export function validPropertyHierarchy(value: unknown, hit: PropertyHit): value is PropertyHierarchy {
+  if (!object(value) || !object(value['selected'])) return false;
+  const selected = value['selected'];
+  return (
+    selected['sourceAcronym'] === hit.sourceAcronym &&
+    text(selected['versionId']) &&
+    detail(selected['property']) &&
+    selected['property'].iri === hit.termIri &&
+    Array.isArray(value['ancestors']) &&
+    value['ancestors'].every(detail) &&
+    Array.isArray(value['children']) &&
+    value['children'].every(summary) &&
+    count(value['currentOffset'])
+  );
+}
+
+/** Reads a validated property hierarchy response into the picker's internal model. */
+export function readPropertyHierarchy(value: unknown, hit: PropertyHit): PropertyHierarchy | null {
+  if (!validPropertyHierarchy(value, hit)) return null;
+  const raw = value as unknown as RecordValue;
+  return {
+    ...(raw as unknown as PropertyHierarchy),
+    offset: raw['currentOffset'] as number,
+  };
+}
+
+/**
+ * A source's releases with whether each holds properties, or null when the answer cannot be used. A
+ * label the server wrote as null is left out, as a search answer leaves it out.
+ */
+export function readPropertyVersions(value: unknown): (VersionInfo & { propertiesAvailable: boolean })[] | null {
+  if (
+    !Array.isArray(value) ||
+    !value.every(
+      (version) =>
+        object(version) &&
+        text(version['id']) &&
+        textOrNull(version['declaredVersion']) &&
+        textOrNull(version['effectiveDate']) &&
+        typeof version['propertiesAvailable'] === 'boolean',
+    )
+  )
+    return null;
+  return (value as RecordValue[]).map((version) => ({
+    id: version['id'] as string,
+    ...(text(version['declaredVersion']) ? { declaredVersion: version['declaredVersion'] } : {}),
+    ...(text(version['effectiveDate']) ? { effectiveDate: version['effectiveDate'] } : {}),
+    propertiesAvailable: version['propertiesAvailable'] as boolean,
+  }));
 }

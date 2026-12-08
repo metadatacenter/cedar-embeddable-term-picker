@@ -1,13 +1,25 @@
-export type { ControlledTermSet, ControlledTermConfig, ControlledTermAction } from './search/constraint-set';
+export type {
+  BranchConstraint,
+  ClassConstraint,
+  ControlledTermAction,
+  ControlledTermConfig,
+  ControlledTermSet,
+  ControlledTermVersionRef,
+  OntologyConstraint,
+  PropertyConstraint,
+  ValueSetConstraint,
+} from './search/constraint-set';
+export type { ConstraintLinks } from './search/constraint-links';
 import type { ControlledTermSet } from './search/constraint-set';
 /**
  * The contract an embedding page programs against.
  *
- * Re-exported from `search/search-types`, which carries no imports of its own, so
- * the declarations this emits stand alone: every path a host's compiler follows
- * from here is inside the published package. Adding an import of anything else to
- * either file breaks the declaration build rather than shipping a `.d.ts` naming
- * paths that exist only in this repository.
+ * Re-exported from `search/search-types` and `search/constraint-set`, which import
+ * only from beside them, so every path a host's compiler follows from here is inside
+ * the published package. The package carries every declaration this reaches and
+ * refuses one that imports a package, and its check compiles a host against the
+ * staged package alone, so an import of anything outside fails the build rather than
+ * shipping a `.d.ts` that names it.
  *
  * Types only, with no runtime values. The shipped bundle is a script that
  * registers a custom element and exports nothing at all, so a `const` declared
@@ -31,30 +43,58 @@ export type {
   VersionSelector,
 } from './search/search-types';
 
-import type { SelectedConstraint, SourceSelector } from './search/search-types';
+import type { SearchKind, SelectedConstraint, SourceSelector } from './search/search-types';
 
 /** The languages the picker speaks. */
 export type CetpLanguage = 'en' | 'hu';
 
+/** One validation issue in the picker's editable constraint set. */
+export interface CetpValidationIssue {
+  path: string;
+  code: string;
+  row?: number;
+}
+
+/** Validation report for the picker's editable constraint set. */
+export interface CetpValidationReport {
+  valid: boolean;
+  issues: CetpValidationIssue[];
+}
+
+/** Configuration or network diagnostic emitted on the picker's `diagnostic` event. */
+export interface CetpDiagnostic {
+  severity: 'error' | 'warning';
+  code: string;
+  message: string;
+}
+
 /**
  * The picker, as a host sees it.
  *
- * `terminologyBaseUrl` is what makes it embeddable off the terminology server's
- * own origin. Unset, the picker asks its own origin for `/search`, which is what
- * the development server's proxy answers and what no host page has.
+ * `terminologyBaseUrl` is required for terminology search: unset or blank, the picker fails closed
+ * without sending requests to the host page's origin (pass `"/"` to target a same-origin proxy).
  */
 export interface CedarEmbeddableTermPickerElement extends HTMLElement {
   query: string;
   /**
    * The language of every string the picker shows, `en` unless set. Also settable as the
-   * `language` attribute, and changeable at any time. Any other value falls back to `en`.
+   * `language` attribute, and changeable at any time. A tag with a region, such as `hu-HU`, is read
+   * by its language, and any other value falls back to `en`.
    */
-  language: CetpLanguage;
-  /** Enabled types. Omitted means all five; an empty array enables none. */
-  termTypes?: readonly import('./search/search-types').SearchKind[];
+  get language(): CetpLanguage;
+  set language(value: CetpLanguage | string | null);
+  /**
+   * The enabled types. When they are omitted, `constraints` mode enables all five, `constraint` mode
+   * every kind but `property`, and `term` mode `class` alone. An empty array enables none.
+   */
+  termTypes?: readonly SearchKind[];
   /** Maximum table entries; omitted means unlimited. */
   maximumTerms?: number;
-  /** Term mode only emits individual terms, for a field's default value. */
+  /**
+   * Term mode only emits individual terms, for a field's default value, and never shows the table.
+   * Also settable as the `selection-mode` attribute. A value other than these three is read as
+   * `constraints`, the default.
+   */
   selectionMode: 'constraint' | 'constraints' | 'term';
   constraintSet: ControlledTermSet;
   /** Fixed vocabulary scope; empty means search all sources. */
@@ -65,6 +105,8 @@ export interface CedarEmbeddableTermPickerElement extends HTMLElement {
    */
   fieldConstraints?: ControlledTermSet;
   terminologyBaseUrl: string | null;
+  /** Read-only validation report for the editable constraint set. */
+  readonly validationReport: CetpValidationReport;
 
   /*
    * The DOM overload first, and it is load-bearing rather than a courtesy.
@@ -102,13 +144,62 @@ export interface CedarEmbeddableTermPickerElement extends HTMLElement {
     options?: boolean | AddEventListenerOptions,
   ): void;
   addEventListener(
+    type: 'diagnostic',
+    listener: (event: CustomEvent<CetpDiagnostic>) => void,
+    options?: boolean | AddEventListenerOptions,
+  ): void;
+  addEventListener(
     type: string,
     listener: EventListenerOrEventListenerObject,
     options?: boolean | AddEventListenerOptions,
   ): void;
+
+  /* The same overloads, so a listener typed for one of the picker's events can also be removed. */
+  removeEventListener<K extends keyof HTMLElementEventMap>(
+    type: K,
+    listener: (this: HTMLElement, event: HTMLElementEventMap[K]) => unknown,
+    options?: boolean | EventListenerOptions,
+  ): void;
+  removeEventListener(
+    type: 'constraintsChanged',
+    listener: (event: CustomEvent<void>) => void,
+    options?: boolean | EventListenerOptions,
+  ): void;
+  removeEventListener(
+    type: 'constraintsSelected',
+    listener: (event: CustomEvent<ControlledTermSet>) => void,
+    options?: boolean | EventListenerOptions,
+  ): void;
+  removeEventListener(
+    type: 'selected',
+    listener: (event: CustomEvent<SelectedConstraint>) => void,
+    options?: boolean | EventListenerOptions,
+  ): void;
+  removeEventListener(
+    type: 'cancelled',
+    listener: (event: CustomEvent<void>) => void,
+    options?: boolean | EventListenerOptions,
+  ): void;
+  removeEventListener(
+    type: 'diagnostic',
+    listener: (event: CustomEvent<CetpDiagnostic>) => void,
+    options?: boolean | EventListenerOptions,
+  ): void;
+  removeEventListener(
+    type: string,
+    listener: EventListenerOrEventListenerObject,
+    options?: boolean | EventListenerOptions,
+  ): void;
 }
 
 declare global {
+  interface Window {
+    /** Promise for the page-wide CETP Angular bootstrap that claimed registration. */
+    cedarEmbeddableTermPickerBootstrap?: Promise<unknown>;
+    /** Version of the CETP bundle that won the page-wide bootstrap slot. */
+    cedarEmbeddableTermPickerVersion?: string;
+  }
+
   interface HTMLElementTagNameMap {
     'cedar-embeddable-term-picker': CedarEmbeddableTermPickerElement;
   }

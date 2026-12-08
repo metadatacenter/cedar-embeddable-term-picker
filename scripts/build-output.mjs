@@ -11,11 +11,29 @@
  * and then fails inside Angular, because two modules that never shared a scope
  * are suddenly sharing one. Each is flattened to its own IIFE instead.
  */
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const ROOT = fileURLToPath(new URL('..', import.meta.url));
+
+/**
+ * Whether the module at `url` is the script Node was asked to run, rather than one imported.
+ *
+ * Comparing `import.meta.url` with `file://` and the argument fails whenever the path holds a
+ * character a URL escapes, such as a space, or reaches the script through a symlink, because Node
+ * reports the real path in the URL. The script then did nothing and exited 0, which a gate reads
+ * as a pass.
+ */
+export function isEntryPoint(url) {
+  const invoked = process.argv[1];
+  if (!invoked) return false;
+  try {
+    return realpathSync(invoked) === fileURLToPath(url);
+  } catch {
+    return false;
+  }
+}
 export const DEFAULT_DIST = join(ROOT, 'dist/cedar-embeddable-term-picker');
 /**
  * The `host-fonts` configuration's output, built by `npm run build:production` beside the default.

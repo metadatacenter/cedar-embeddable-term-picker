@@ -6,12 +6,13 @@ import {
   ElementRef,
   Injector,
   afterNextRender,
+  computed,
   inject,
   input,
   output,
 } from '@angular/core';
 import { Localizer } from '../i18n/localization';
-import type { ControlledTermSet } from './constraint-set';
+import type { ControlledTermConfig, ControlledTermSet } from './constraint-set';
 import { constraintKind, constraintLabel, constraintUri, constraintAcronym } from './constraint-presentation';
 
 /** Whatever a keyboard can reach, in the order it reaches it. */
@@ -31,6 +32,11 @@ export class ConstraintTableComponent {
   private readonly injector = inject(Injector);
   readonly set = input.required<ControlledTermSet>();
   readonly hashes = input<readonly (string | undefined)[]>([]);
+  /** The rows whose depth the picker refuses, so the depth field can say it is invalid. */
+  readonly invalidDepths = input<ReadonlySet<number>>(new Set());
+  /** The row the picker's message about the draft is about, and the message's id, to describe it. */
+  readonly errorRow = input<number | null>(null);
+  readonly errorId = input<string | null>(null);
   readonly removed = output<number>();
   readonly actionRemoved = output<number>();
   readonly depthChanged = output<{ index: number; depth: number }>();
@@ -38,6 +44,48 @@ export class ConstraintTableComponent {
   protected readonly constraintLabel = constraintLabel;
   protected readonly constraintUri = constraintUri;
   protected readonly constraintAcronym = constraintAcronym;
+
+  /**
+   * What keeps each row's own state with it, such as a branch's open details, when a row above it
+   * is removed or moved, or its depth is edited.
+   *
+   * Tracked by position, removing a row opened the details of the one that took its place. Tracked
+   * by what a row names, two rows naming one branch at two depths, or one property of two kinds,
+   * shared a key. So each row has an id of its own, held by its constraint. Editing a depth puts a
+   * new constraint in the row's place, and a constraint that takes the place of a departed row
+   * naming the same thing takes over that row's id, so the row and its state stay. A host that
+   * sets the whole set again keeps its rows the same way.
+   *
+   * The key is read from the constraint alone, because Angular keys the rows it already shows by
+   * their old positions, and a key looked up by position in the new list gave an old row the key of
+   * a new one.
+   */
+  protected rowKey(c: ControlledTermConfig): number {
+    this.keyedRows();
+    return this.rowIds.get(c) ?? -1;
+  }
+
+  private readonly rowIds = new WeakMap<ControlledTermConfig, number>();
+  private nextRowId = 0;
+  private shownRows: readonly ControlledTermConfig[] = [];
+
+  /** Gives each constraint of the set its row's id, before any row's key is read. */
+  private readonly keyedRows = computed(() => {
+    const rows = this.set().constraints;
+    const departed = this.shownRows.filter((row) => !rows.includes(row));
+    rows.forEach((row, index) => {
+      if (this.rowIds.has(row)) return;
+      const named = rowNames(row);
+      const same = departed.filter((gone) => rowNames(gone) === named);
+      const continued = same.find((gone) => this.shownRows.indexOf(gone) === index) ?? same[0];
+      if (continued !== undefined) departed.splice(departed.indexOf(continued), 1);
+      const id = continued === undefined ? undefined : this.rowIds.get(continued);
+      this.rowIds.set(row, id ?? this.nextRowId++);
+    });
+    this.shownRows = rows;
+    return rows;
+  });
+
   protected shortHash(id: string): string {
     return id.slice(0, 12);
   }
@@ -83,7 +131,7 @@ export class ConstraintTableComponent {
   /** The control at a position in a list, or the last one when the list has grown shorter than that. */
   private nearest(selector: string, index: number): HTMLElement | null {
     const controls = this.host.nativeElement.querySelectorAll<HTMLElement>(selector);
-    return controls.length ? controls[Math.min(index, controls.length - 1)] : null;
+    return controls[Math.min(index, controls.length - 1)] ?? null;
   }
 
   /** The first control a keyboard reaches after an element, anywhere in the picker. */
@@ -98,4 +146,17 @@ export class ConstraintTableComponent {
       ) ?? null
     );
   }
+}
+
+/** What a row names, less the depth it edits in place. */
+function rowNames(c: ControlledTermConfig): string {
+  return JSON.stringify([
+    c.sourceType,
+    c.sourceSystem,
+    constraintAcronym(c),
+    constraintUri(c),
+    c.version?.id,
+    c.sourceType === 'ontology-term' ? c.termType : null,
+    c.sourceType === 'ontology-property' ? c.propertyKind : null,
+  ]);
 }

@@ -1,5 +1,15 @@
 import { Locator, Page, expect, test } from '@playwright/test';
-import { classHit, ontologyHit, results, search, source, stubHierarchy, stubSearch, tabKey } from './support';
+import {
+  classHit,
+  ontologyHit,
+  openPicker,
+  results,
+  search,
+  source,
+  stubHierarchy,
+  stubSearch,
+  tabKey,
+} from './support';
 
 /**
  * Where focus goes when the control that had it goes away, and what a key does inside a row.
@@ -148,6 +158,48 @@ test('Enter on a row’s release count opens the history, as a click does, and l
   await expect(picker(page).locator('.selection-detail')).toHaveCount(1);
 });
 
+test('Escape inside a release history closes it and returns to its count, leaving the picker open', async ({
+  page,
+}) => {
+  // The history reads a source's releases with a search of their own.
+  await stubSearch(page, (body) =>
+    body.includeVersions
+      ? {
+          sources: [
+            source('MELO', {
+              versionCount: 2,
+              declaredVersion: '1.0',
+              versions: [
+                { id: 'hash-b', declaredVersion: '1.0', effectiveDate: '2026-06-01T00:00:00.000Z' },
+                { id: 'hash-a', declaredVersion: '0.9', effectiveDate: '2026-01-01T00:00:00.000Z' },
+              ],
+            }),
+          ],
+          results: { ontology: results([]) },
+        }
+      : ANSWER,
+  );
+  await page.goto('/?mode=constraints');
+  await picker(page).locator('.picker').waitFor();
+  await picker(page).evaluate((element) => {
+    (window as unknown as { cancels: number }).cancels = 0;
+    element.addEventListener('cancelled', () => (window as unknown as { cancels: number }).cancels++);
+  });
+  await search(page, 'melanoma');
+  await picker(page).locator('.tab').nth(2).click();
+  const count = picker(page).locator('.row.pick').first().locator('button.of');
+  await count.press('Enter');
+  await expect(picker(page).locator('.history button.release')).toHaveCount(2);
+  await picker(page).locator('.history button.release').first().focus();
+  await page.keyboard.press('Escape');
+  await expect(picker(page).locator('.history')).toHaveCount(0);
+  await expect(count).toHaveAttribute('aria-expanded', 'false');
+  expect(await focused(count)).toBe(true);
+  expect(await page.evaluate(() => (window as unknown as { cancels: number }).cancels)).toBe(0);
+  await page.keyboard.press('Escape');
+  expect(await page.evaluate(() => (window as unknown as { cancels: number }).cancels)).toBe(1);
+});
+
 test('each result is a list item whose name is a button, reached by Tab and ringed on its row', async ({ page }) => {
   await stubSearch(page, () => ANSWER);
   await page.goto('/?mode=constraint');
@@ -259,16 +311,21 @@ test("choosing a property's release, or reading more of its children, keeps focu
       ],
     }),
   );
-  // Fifty children, the most one read returns, then three more and no further.
+  // Fifty-three children, paged as the server pages them: as many as a read asks for, and 100 to
+  // a read that does not say. Only the property itself has any.
   await page.route('**/properties/hierarchy?*', (route) => {
     const query = new URL(route.request().url()).searchParams;
     const offset = Number(query.get('offset') ?? 0);
+    const limit = Number(query.get('limit') ?? 100);
+    const iri = query.get('property_iri');
+    const selected =
+      iri === property.iri ? property : { ...children(Number(iri!.slice(7)), 1)[0], parents: [property.iri] };
     return route.fulfill({
       json: {
-        selected: { sourceAcronym: 'RO', versionId: query.get('version_id'), property: { ...property, literals: [] } },
-        ancestors: [parent],
-        children: children(offset, offset ? 3 : 50),
-        offset,
+        selected: { sourceAcronym: 'RO', versionId: query.get('version_id'), property: { ...selected, literals: [] } },
+        ancestors: iri === property.iri ? [parent] : [{ ...property, literals: [] }],
+        children: iri === property.iri ? children(offset, Math.max(0, Math.min(limit, 53 - offset))) : [],
+        currentOffset: offset,
       },
     });
   });
@@ -296,6 +353,49 @@ test("choosing a property's release, or reading more of its children, keeps focu
   await expect(detail.getByRole('button', { name: 'More children', exact: true })).toHaveCount(0);
   await expect(detail.getByRole('button', { name: 'kid 52', exact: true })).toBeVisible();
   expect(await focused(detail.getByRole('button', { name: 'kid 50', exact: true }))).toBe(true);
+
+  // Moving to a child replaces the tree and takes the pressed button with it; focus goes to the
+  // property the detail is now about.
+  await detail.getByRole('button', { name: 'kid 3', exact: true }).press('Enter');
+  const self = detail.locator('.node.self > .term');
+  await expect(self).toHaveText('kid 3');
+  await expect.poll(() => focused(self)).toBe(true);
+});
+
+test('picking a term in the tree puts focus on it once the tree is about it', async ({ page }) => {
+  const amelanotic = 'http://ncit/Amelanotic';
+  await stubSearch(page, () => ({
+    sources: [source('NCIT')],
+    results: { class: results([classHit('NCIT', 'Melanoma', { descendantCount: 321 })]) },
+  }));
+  await stubHierarchy(page, (query) =>
+    query.get('term_iri') === amelanotic
+      ? {
+          sourceAcronym: 'NCIT',
+          termIri: amelanotic,
+          termLabel: 'Amelanotic Melanoma',
+          path: [{ termIri: 'http://ncit/Melanoma', termLabel: 'Melanoma' }],
+          children: [],
+          totalCount: 0,
+          descendantCount: 0,
+        }
+      : {
+          sourceAcronym: 'NCIT',
+          termIri: query.get('term_iri'),
+          termLabel: 'Melanoma',
+          children: [{ termIri: amelanotic, termLabel: 'Amelanotic Melanoma', hasChildren: false, descendantCount: 0 }],
+          totalCount: 1,
+          descendantCount: 321,
+        },
+  );
+  await openPicker(page);
+  await search(page, 'melanoma');
+  await picker(page).locator('.rowhead').first().click();
+  await picker(page).locator('.child').first().click();
+  const tree = picker(page).locator('.tree');
+  await tree.locator('.node', { hasText: 'Amelanotic Melanoma' }).locator('.term').press('Enter');
+  await expect(tree.locator('.node.self')).toContainText('Amelanotic Melanoma');
+  await expect.poll(() => focused(tree.locator('.node.self > .term'))).toBe(true);
 });
 
 test('the result tabs take one Tab stop, the arrow keys move focus along them, and Enter or Space shows one', async ({

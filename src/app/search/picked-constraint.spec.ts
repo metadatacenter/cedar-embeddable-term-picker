@@ -61,7 +61,7 @@ describe('the constraint each kind of pick becomes', () => {
   it('records a value as a value, and any other term type as a class', () => {
     const term = { ...base, type: 'class' as const, termIri: 'urn:term', termLabel: 'term' };
     const typeOf = (termType?: string) => {
-      const config = toControlledTermConfig({ ...term, termType });
+      const config = toControlledTermConfig(termType === undefined ? term : { ...term, termType });
       return config.sourceType === 'ontology-term' ? config.termType : undefined;
     };
     expect(typeOf('value')).toBe('Value');
@@ -137,11 +137,32 @@ describe('the constraint each kind of pick becomes', () => {
     });
   });
 
+  it('records how many terms an ontology or a value set holds, where the search said', () => {
+    const ontology = toControlledTermConfig({ type: 'ontology', sourceAcronym: 'NCIT', termCount: 190000 });
+    const set = toControlledTermConfig({ type: 'valueSet', sourceAcronym: 'VS', termBaseIri: 'urn:vs', termCount: 3 });
+    expect([ontology, set].map((config) => ('numTerms' in config ? config.numTerms : 'absent'))).toEqual([190000, 3]);
+    expect(toControlledTermConfig({ type: 'ontology', sourceAcronym: 'NCIT' })).not.toHaveProperty('numTerms');
+  });
+
+  it('leaves out what the pick has no value for, rather than recording it as undefined', () => {
+    const config = toControlledTermConfig({ type: 'class', sourceAcronym: 'NCIT', termIri: 'urn:t', termLabel: 'T' });
+    expect(Object.entries(config).filter(([, value]) => value === undefined)).toEqual([]);
+    expect(Object.keys(config)).not.toContain('version');
+  });
+
+  it("escapes an acronym in the BioPortal address an ontology's uri is derived from", () => {
+    const config = toControlledTermConfig({ type: 'ontology', sourceAcronym: 'A/B?C' });
+    expect(config.sourceType === 'ontology' ? config.uri : undefined).toBe(
+      'https://data.bioontology.org/ontologies/A%2FB%3FC',
+    );
+  });
+
   it('records a property with its kind and the ontology it belongs to', () => {
     expect(
       toControlledTermConfig({
         ...base,
         sourceAcronym: 'RO',
+        sourceIri: 'http://purl.obolibrary.org/obo/ro.owl',
         type: 'property',
         termIri: 'http://purl.obolibrary.org/obo/BFO_0000050',
         termLabel: 'part of',
@@ -157,6 +178,7 @@ describe('the constraint each kind of pick becomes', () => {
       propertyKind: 'object',
       sourceSystem: 'bioportal',
       links: undefined,
+      iri: 'http://purl.obolibrary.org/obo/ro.owl',
       version: { id: 'ro-hash', effectiveDate: undefined, declaredVersion: undefined },
     });
   });
@@ -177,6 +199,22 @@ describe('the constraint each kind of pick becomes', () => {
   ];
   it.each(unnamed)('names the ontology of a $type pick by its acronym when the source gives no name', (picked) => {
     expect(toControlledTermConfig(picked).ontologyName).toBe('OCHV');
+  });
+
+  it.each([undefined, '', '  '])('names a value set the store holds no label for (%j) by its IRI', (label) => {
+    const picked: PickedConstraint = { type: 'valueSet', sourceAcronym: 'CEDARVS', termBaseIri: 'urn:set' };
+    expect(toControlledTermConfig(label === undefined ? picked : { ...picked, termBaseLabel: label })).toMatchObject({
+      sourceName: 'urn:set',
+    });
+    expect(toControlledTermConfig({ ...picked, termBaseLabel: 'Yes or no' })).toMatchObject({
+      sourceName: 'Yes or no',
+    });
+  });
+
+  it.each(['', '   '])('ignores a blank sourceIri (%j) and falls back for an ontology URI', (sourceIri) => {
+    const config = toControlledTermConfig({ type: 'ontology', sourceAcronym: 'DOID', sourceIri });
+    expect(config).toMatchObject({ uri: 'https://data.bioontology.org/ontologies/DOID' });
+    expect(config).not.toHaveProperty('iri');
   });
 });
 

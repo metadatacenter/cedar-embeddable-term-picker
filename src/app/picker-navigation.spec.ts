@@ -13,6 +13,7 @@ import type {
   TreeRow,
   ValueSetHit,
 } from './search/search-types';
+import { at } from '../testing/at';
 
 /**
  * Selection, browsing and table editing, driven through the picker's own methods.
@@ -42,6 +43,8 @@ const disease: BranchHit = {
   obsolete: false,
 };
 const ontology: OntologyHit = { type: 'ontology', sourceSystem: 'bioportal', sourceAcronym: 'DOID' };
+/** A BioPortal source as the narrowing panel holds one. */
+const bp = (sourceAcronym: string) => ({ sourceSystem: 'bioportal', sourceAcronym });
 const part: PropertyHit = {
   type: 'property',
   sourceSystem: 'bioportal',
@@ -97,6 +100,7 @@ describe('picker selection and browsing', () => {
   });
   function setup(inputs: Record<string, unknown> = {}) {
     const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    fixture.componentRef.setInput('terminologyBaseUrl', 'https://terms.example/');
     fixture.componentRef.setInput('query', 'melanoma');
     for (const [name, value] of Object.entries(inputs)) fixture.componentRef.setInput(name, value);
     fixture.detectChanges();
@@ -124,9 +128,12 @@ describe('picker selection and browsing', () => {
   describe('what identifies a row', () => {
     it('keys each kind by what addresses it, so two kinds sharing an IRI stay apart', () => {
       const { picker } = setup();
-      expect(picker['keyOf'](melanoma)).toBe(`class:DOID:${DOID}1909`);
-      expect(picker['keyOf'](disease)).toBe(`branch:DOID:${DOID}4`);
-      expect(picker['keyOf'](ontology)).toBe('ontology:DOID');
+      const bpKey = 'bioportal\u0000';
+      expect(picker['keyOf'](melanoma)).toBe(`class:${bpKey}DOID:${DOID}1909`);
+      expect(picker['keyOf'](disease)).toBe(`branch:${bpKey}DOID:${DOID}4`);
+      expect(picker['keyOf'](ontology)).toBe(`ontology:${bpKey}DOID`);
+      // An acronym is its system's own, so the same acronym in another system is another row.
+      expect(picker['keyOf']({ ...melanoma, sourceSystem: 'agroportal' })).not.toBe(picker['keyOf'](melanoma));
       expect(
         picker['keyOf']({
           type: 'valueSet',
@@ -135,7 +142,7 @@ describe('picker selection and browsing', () => {
           termBaseIri: 'urn:sex',
           termBaseLabel: 'Sex',
         }),
-      ).toBe('valueSet:CEDARVS:urn:sex');
+      ).toBe(`valueSet:${bpKey}CEDARVS:urn:sex`);
       expect(
         picker['keyOf']({
           type: 'property',
@@ -148,7 +155,7 @@ describe('picker selection and browsing', () => {
           obsolete: false,
           hasChildren: false,
         }),
-      ).toBe('property:RO:object:urn:part:pin');
+      ).toBe(`property:${bpKey}RO:object:urn:part:pin`);
     });
 
     it('records a term by its IRI, a branch by its root and an ontology by its acronym', () => {
@@ -179,7 +186,7 @@ describe('picker selection and browsing', () => {
       expect(picker['isMarked'](melanoma)).toBe(true);
       expect(picker['isSelected'](melanoma)).toBe(true);
       expect(picker['isSelected']({ ...melanoma, termIri: `${DOID}0` })).toBe(false);
-      expect(client.hierarchy).toHaveBeenCalledWith('DOID', `${DOID}1909`, undefined);
+      expect(client.hierarchy).toHaveBeenCalledWith('DOID', `${DOID}1909`, undefined, expect.any(AbortSignal));
       picker['mark'](melanoma);
       expect(picker['isMarked'](melanoma)).toBe(false);
       expect(picker['isSelected'](melanoma)).toBe(true);
@@ -245,6 +252,21 @@ describe('picker selection and browsing', () => {
       expect(picker['treeRows'](disease)).toEqual([]);
     });
 
+    it('cancels the tree reads the last question made when a new one is asked', async () => {
+      const { fixture, picker } = setup();
+      await vi.advanceTimersByTimeAsync(1000);
+      client.hierarchy.mockReturnValue(new Promise(() => undefined));
+      picker['mark'](melanoma);
+      await vi.advanceTimersByTimeAsync(0);
+      const read = at(client.hierarchy.mock.calls, 0);
+      const signal = read[3] as AbortSignal;
+      expect(signal.aborted).toBe(false);
+      fixture.componentRef.setInput('query', 'carcinoma');
+      fixture.detectChanges();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(signal.aborted).toBe(true);
+    });
+
     it('opens a node by reading its children once, and closes it without reading again', async () => {
       const { picker } = setup();
       client.hierarchy.mockResolvedValue({ kind: 'found', hierarchy: tree('urn:child', 'child', { childCount: 2 }) });
@@ -286,6 +308,25 @@ describe('picker selection and browsing', () => {
       expect(client.hierarchy).toHaveBeenCalledTimes(1);
     });
 
+    it('draws a child a page repeats once, and stops reading a node whose page adds nothing', async () => {
+      const { picker } = setup();
+      const key = picker['nodeKey']('DOID', 'urn:node');
+      const first = { termIri: 'urn:a', termLabel: 'a', hasChildren: false, descendantCount: 0 };
+      const second = { termIri: 'urn:b', termLabel: 'b', hasChildren: false, descendantCount: 0 };
+      picker['nodes'].set(new Map([[key, tree('urn:node', 'node', { children: [first], childCount: 5 })]]));
+      // A server that miscounts the node, and serves an overlapping page.
+      client.hierarchy.mockResolvedValue({
+        kind: 'found',
+        hierarchy: tree('urn:node', 'node', { children: [first, second], childCount: 5 }),
+      });
+      await picker['showMore']('DOID', 'urn:node');
+      expect(picker['nodes']().get(key)?.children).toEqual([first, second]);
+      await picker['showMore']('DOID', 'urn:node');
+      expect(picker['nodes']().get(key)?.children).toEqual([first, second]);
+      await picker['showMore']('DOID', 'urn:node');
+      expect(client.hierarchy).toHaveBeenCalledTimes(2);
+    });
+
     it('says why a page of children could not be read, and keeps the ones it has', async () => {
       const { picker } = setup();
       const key = picker['nodeKey']('DOID', 'urn:node');
@@ -302,7 +343,7 @@ describe('picker selection and browsing', () => {
       const links = { landingPage: 'https://example.org/uveal' };
       const uveal = row('urn:uveal', 'uveal melanoma', { hasChildren: true, links, definition: 'Of the eye.' });
       picker['mark'](melanoma);
-      picker['pickNode'](melanoma, uveal);
+      void picker['pickNode'](melanoma, uveal);
       const picked = picker['picked']();
       expect(picked).toEqual({
         type: 'class',
@@ -317,7 +358,7 @@ describe('picker selection and browsing', () => {
         descendantCount: 2,
         definition: 'Of the eye.',
       });
-      expect(client.hierarchy).toHaveBeenLastCalledWith('DOID', 'urn:uveal', undefined);
+      expect(client.hierarchy).toHaveBeenLastCalledWith('DOID', 'urn:uveal', undefined, expect.any(AbortSignal));
       expect(picker['isPicked'](uveal)).toBe(true);
       expect(picker['isPicked']({ ...uveal, acronym: 'NCIT' })).toBe(false);
       expect(picker['isPicked']({ ...uveal, iri: 'urn:other' })).toBe(false);
@@ -343,7 +384,7 @@ describe('picker selection and browsing', () => {
       await vi.advanceTimersByTimeAsync(1000);
       picker['mark'](melanoma);
       await vi.waitFor(() => expect(picker['hierarchyOf'](melanoma)).toBeDefined());
-      picker['pickNode'](melanoma, row('urn:uveal', 'uveal melanoma'));
+      void picker['pickNode'](melanoma, row('urn:uveal', 'uveal melanoma'));
       client.hierarchy.mockImplementation(async (_acronym: string, iri: string) => ({
         kind: 'found',
         hierarchy: tree(iri, iri === 'urn:uveal' ? 'uveal melanoma, renamed' : 'melanoma'),
@@ -359,6 +400,22 @@ describe('picker selection and browsing', () => {
       );
       picker['pinTo'](melanoma, { id: 'oldest' }, 2);
       await vi.waitFor(() => expect(picker['picked']()).toBe(melanoma));
+    });
+
+    it("takes a carried term's links and definition from the release it is carried into", async () => {
+      const { picker } = setup();
+      await vi.advanceTimersByTimeAsync(1000);
+      picker['mark'](melanoma);
+      await vi.waitFor(() => expect(picker['hierarchyOf'](melanoma)).toBeDefined());
+      const links = { landingPage: 'https://example.org/old' };
+      void picker['pickNode'](melanoma, row('urn:uveal', 'uveal melanoma', { links, definition: 'Old.' }));
+      client.hierarchy.mockImplementation(async (_acronym: string, iri: string) => ({
+        kind: 'found',
+        hierarchy: tree(iri, 'uveal melanoma', iri === 'urn:uveal' ? { definition: 'New.' } : {}),
+      }));
+      picker['pinTo'](melanoma, { id: 'older' }, 1);
+      await vi.waitFor(() => expect(picker['picked']()).toMatchObject({ definition: 'New.' }));
+      expect(picker['picked']()).not.toHaveProperty('links');
     });
   });
 
@@ -388,7 +445,7 @@ describe('picker selection and browsing', () => {
       const { picker } = setup();
       picker['mark'](melanoma);
       picker['pinTo'](melanoma, { id: 'older' }, 1);
-      expect(client.hierarchy).toHaveBeenLastCalledWith('DOID', `${DOID}1909`, 'older');
+      expect(client.hierarchy).toHaveBeenLastCalledWith('DOID', `${DOID}1909`, 'older', expect.any(AbortSignal));
     });
 
     it('offers to step a pinnable source that holds more than one release, and only while constraints are authored', () => {
@@ -396,9 +453,9 @@ describe('picker selection and browsing', () => {
       picker['response'].set(answer);
       expect(picker['versionCount']('DOID')).toBe(3);
       expect(picker['versionCount']('NCIT')).toBeUndefined();
-      picker['response'].set({ ...answer, sources: [{ ...answer.sources[0], versionCount: 1 }] });
+      picker['response'].set({ ...answer, sources: [{ ...at(answer.sources, 0), versionCount: 1 }] });
       expect(picker['versionCount']('DOID')).toBeUndefined();
-      picker['response'].set({ ...answer, sources: [{ ...answer.sources[0], pinnable: false }] });
+      picker['response'].set({ ...answer, sources: [{ ...at(answer.sources, 0), pinnable: false }] });
       expect(picker['versionCount']('DOID')).toBeUndefined();
       picker['response'].set(answer);
       fixture.componentRef.setInput('selectionMode', 'term');
@@ -421,7 +478,7 @@ describe('picker selection and browsing', () => {
   describe('paging', () => {
     const page = (count: number, from = 0): SearchResponse => ({
       ...answer,
-      sources: [{ ...answer.sources[0], sourceAcronym: `S${from}` }],
+      sources: [{ ...at(answer.sources, 0), sourceAcronym: `S${from}` }],
       results: {
         class: {
           totalCount: 100,
@@ -480,6 +537,75 @@ describe('picker selection and browsing', () => {
       expect(picker['pageOf']('class')).toBe(1);
     });
 
+    it('ends the list at a short first page, and asks for no second', async () => {
+      const { picker } = setup();
+      client.search.mockResolvedValueOnce(page(3));
+      await picker['run']('melanoma');
+      expect(picker['isExhausted']('class')).toBe(true);
+      await picker['loadMore']('class');
+      expect(client.search).toHaveBeenCalledTimes(1);
+    });
+
+    it('ends the list where the server sent a short page, not where its usable rows ran short', async () => {
+      const received = (response: SearchResponse, count: number): SearchResponse => ({
+        ...response,
+        results: { class: { ...response.results.class!, receivedCount: count } },
+      });
+      const { picker } = setup();
+      client.search.mockResolvedValueOnce(received(page(24), 25));
+      await picker['run']('melanoma');
+      expect(picker['isExhausted']('class')).toBe(false);
+      client.search.mockResolvedValueOnce(received(page(24, 24), 25));
+      await picker['loadMore']('class');
+      expect(picker['isExhausted']('class')).toBe(false);
+      expect(picker['pageOf']('class')).toBe(2);
+      client.search.mockResolvedValueOnce(received(page(9, 48), 10));
+      await picker['loadMore']('class');
+      expect(picker['isExhausted']('class')).toBe(true);
+    });
+
+    describe('filling a list too short to scroll', () => {
+      /** A box taller than its rows, which is what makes the picker fetch on without a scroll. */
+      const unfilled = (picker: CedarEmbeddableTermPicker) =>
+        Object.defineProperty(picker, 'list', {
+          value: () => ({ nativeElement: { clientHeight: 400, scrollHeight: 100 } }),
+        });
+      const classPages = () =>
+        client.search.mock.calls
+          .map(([query]) => query as { types?: string[]; page?: number })
+          .filter((query) => query.types?.length === 1 && query.types[0] === 'class' && query.page !== undefined)
+          .map((query) => query.page);
+
+      it('asks for a failed page once, not again for as long as it fails', async () => {
+        const { picker } = setup();
+        unfilled(picker);
+        client.search.mockResolvedValueOnce(page(25));
+        client.search.mockRejectedValue(new Error('offline'));
+        await picker['run']('melanoma');
+        await vi.advanceTimersByTimeAsync(100);
+        expect(classPages()).toEqual([2]);
+        expect(picker['error']()).toBe('offline');
+        expect(picker['isExhausted']('class')).toBe(false);
+      });
+
+      it('fills only the tab on screen, and not one the author left while its page was read', async () => {
+        const { picker } = setup();
+        unfilled(picker);
+        let deliver!: (response: SearchResponse) => void;
+        client.search.mockResolvedValueOnce(page(25));
+        client.search.mockReturnValueOnce(new Promise<SearchResponse>((resolve) => (deliver = resolve)));
+        // Every further page is full, so a tab filled out of sight would be fetched to its end.
+        client.search.mockResolvedValue(page(25, 50));
+        await picker['run']('melanoma');
+        await vi.advanceTimersByTimeAsync(0);
+        expect(classPages()).toEqual([2]);
+        picker['showTab']('ontology');
+        deliver(page(25, 25));
+        await vi.advanceTimersByTimeAsync(100);
+        expect(classPages()).toEqual([2]);
+      });
+    });
+
     it('asks for no page while a search runs, before any answer, or for a kind that failed', async () => {
       const { picker } = setup();
       await picker['loadMore']('class');
@@ -494,35 +620,98 @@ describe('picker selection and browsing', () => {
   });
 
   describe('narrowing', () => {
+    it('ranks no ontology for one character, which the server would refuse, and does for two', async () => {
+      const { picker } = setup();
+      picker['text'].set('c');
+      await picker['openNarrowing']();
+      expect(client.search).not.toHaveBeenCalled();
+      expect(picker['candidates']()).toEqual([]);
+      expect(picker['rankable']()).toBe(false);
+      picker['closeNarrowing']();
+      client.search.mockResolvedValueOnce({
+        ...answer,
+        query: 'ce',
+        results: { ontology: { ...answer.results.class!, collection: [] } },
+      });
+      picker['text'].set('ce');
+      await picker['openNarrowing']();
+      expect(client.search).toHaveBeenCalledOnce();
+      expect(at(client.search.mock.calls, 0)[0]).toMatchObject({ query: 'ce', types: ['ontology'] });
+    });
+
+    it("reads a term's tree once for any number who ask for it at once", async () => {
+      const { picker } = setup();
+      picker['response'].set(answer);
+      let deliver!: (outcome: unknown) => void;
+      client.hierarchy.mockReturnValueOnce(new Promise((resolve) => (deliver = resolve)));
+      const first = picker['readHierarchy'](melanoma);
+      const second = picker['readHierarchy'](melanoma);
+      deliver({ kind: 'found', hierarchy: tree(melanoma.termIri, 'melanoma') });
+      await Promise.all([first, second]);
+      expect(client.hierarchy).toHaveBeenCalledOnce();
+      expect(picker['hierarchyOutcomeOf'](melanoma)).toMatchObject({ kind: 'found' });
+    });
+
     it('drafts the ontologies ticked, and makes them the filter only on Apply and only when changed', () => {
       const { picker } = setup();
-      picker['toggleCandidate']('NCIT');
-      picker['toggleCandidate']('DOID');
-      expect(picker['isDrafted']('NCIT')).toBe(true);
+      picker['toggleCandidate'](bp('NCIT'));
+      picker['toggleCandidate'](bp('DOID'));
+      expect(picker['isDrafted'](bp('NCIT'))).toBe(true);
       expect(picker['narrowedTo']()).toEqual([]);
       picker['applyNarrowing']();
-      expect(picker['narrowedTo']()).toEqual(['NCIT', 'DOID']);
+      expect(picker['narrowedTo']()).toEqual([bp('NCIT'), bp('DOID')]);
       const applied = picker['narrowedTo']();
-      picker['narrowingDraft'].set(['NCIT', 'DOID']);
+      picker['narrowingDraft'].set([bp('NCIT'), bp('DOID')]);
       picker['applyNarrowing']();
       expect(picker['narrowedTo']()).toBe(applied);
-      picker['narrowingDraft'].set(['DOID', 'NCIT']);
+      picker['narrowingDraft'].set([bp('DOID'), bp('NCIT')]);
       picker['applyNarrowing']();
-      expect(picker['narrowedTo']()).toEqual(['DOID', 'NCIT']);
-      picker['narrowingDraft'].set(['DOID', 'HP']);
+      expect(picker['narrowedTo']()).toEqual([bp('DOID'), bp('NCIT')]);
+      picker['narrowingDraft'].set([bp('DOID'), bp('HP')]);
       picker['applyNarrowing']();
-      expect(picker['narrowedTo']()).toEqual(['DOID', 'HP']);
-      picker['narrowingDraft'].set(['DOID']);
+      expect(picker['narrowedTo']()).toEqual([bp('DOID'), bp('HP')]);
+      picker['narrowingDraft'].set([bp('DOID')]);
       picker['applyNarrowing']();
-      expect(picker['narrowedTo']()).toEqual(['DOID']);
-      picker['narrowingDraft'].set(['DOID', 'HP']);
+      expect(picker['narrowedTo']()).toEqual([bp('DOID')]);
+      picker['narrowingDraft'].set([bp('DOID'), bp('HP')]);
       picker['applyNarrowing']();
-      picker['toggleCandidate']('DOID');
-      expect(picker['narrowingDraft']()).toEqual(['HP']);
+      picker['toggleCandidate'](bp('DOID'));
+      expect(picker['narrowingDraft']()).toEqual([bp('HP')]);
       picker['clearDraft']();
       expect(picker['narrowingDraft']()).toEqual([]);
       picker['clearNarrowing']();
       expect(picker['narrowedTo']()).toEqual([]);
+    });
+  });
+
+  describe('telling sources apart', () => {
+    const agro = { ...at(answer.sources, 0), sourceSystem: 'agroportal', sourceName: 'Agronomy Disease Ontology' };
+
+    it('keeps apart two systems that serve one acronym, and reads a system in any case', () => {
+      const { picker } = setup();
+      picker['response'].set({ ...answer, sources: [at(answer.sources, 0), agro] });
+      expect(picker['sourceOf']({ sourceAcronym: 'DOID' })?.sourceName).toBe('Human Disease Ontology');
+      expect(picker['sourceOf']({ sourceSystem: 'BioPortal', sourceAcronym: 'DOID' })?.sourceName).toBe(
+        'Human Disease Ontology',
+      );
+      expect(picker['sourceOf']({ sourceSystem: 'AgroPortal', sourceAcronym: 'DOID' })?.sourceName).toBe(
+        'Agronomy Disease Ontology',
+      );
+      expect(picker['sourceName']({ sourceSystem: 'agroportal', sourceAcronym: 'DOID' })).toBe(
+        'Agronomy Disease Ontology',
+      );
+    });
+
+    it('drafts a source of one system without drafting its namesake in another', () => {
+      const { picker } = setup();
+      picker['toggleCandidate']({ sourceSystem: 'AgroPortal', sourceAcronym: 'DOID' });
+      expect(picker['isDrafted']({ sourceAcronym: 'DOID' })).toBe(false);
+      expect(picker['isDrafted']({ sourceSystem: 'agroportal', sourceAcronym: 'DOID' })).toBe(true);
+      picker['toggleCandidate'](bp('DOID'));
+      picker['applyNarrowing']();
+      expect(picker['narrowedTo']()).toEqual([{ sourceSystem: 'agroportal', sourceAcronym: 'DOID' }, bp('DOID')]);
+      picker['toggleCandidate']({ sourceSystem: 'AGROPORTAL', sourceAcronym: 'DOID' });
+      expect(picker['narrowingDraft']()).toEqual([bp('DOID')]);
     });
   });
 
@@ -611,7 +800,7 @@ describe('picker selection and browsing', () => {
       picker['updateAction'](1, { to: 2.5 });
       expect(picker['draft']().actions.map((a) => a.to)).toEqual([1, 0]);
       picker['updateAction'](0, { type: 'Value' });
-      expect(picker['draft']().actions[0].type).toBe('Value');
+      expect(at(picker['draft']().actions, 0).type).toBe('Value');
       picker['removeAction'](0);
       expect(picker['draft']().actions.map((a) => a.termUri)).toEqual(['urn:u']);
     });
@@ -622,7 +811,7 @@ describe('picker selection and browsing', () => {
       picker.constraintsSelected.subscribe(emitted);
       picker['applyConstraints']();
       expect(emitted).toHaveBeenCalledWith({ constraints, actions: [] });
-      expect(emitted.mock.calls[0][0]).not.toBe(picker['draft']());
+      expect(at(emitted.mock.calls, 0)[0]).not.toBe(picker['draft']());
       fixture.componentRef.setInput('maximumTerms', 0);
       fixture.detectChanges();
       picker['applyConstraints']();
@@ -737,6 +926,36 @@ describe('picker selection and browsing', () => {
       expect(emitted).toHaveBeenLastCalledWith(melanoma);
     });
 
+    it("names a pick's source, as the constraint it becomes records it", async () => {
+      const emitted = vi.fn();
+      const { picker } = setup({ selectionMode: 'constraint' });
+      await vi.advanceTimersByTimeAsync(1000);
+      picker.selected.subscribe(emitted);
+      picker['choose'](ontology);
+      expect(emitted).toHaveBeenLastCalledWith({
+        ...ontology,
+        sourceName: 'Human Disease Ontology',
+        sourceIri: 'http://purl.obolibrary.org/obo/doid',
+      });
+    });
+
+    it('chooses a tree term double-clicked while its pinned release is still being checked, once it is', async () => {
+      const emitted = vi.fn();
+      const { picker } = setup({
+        selectionMode: 'constraint',
+        sources: [{ sourceAcronym: 'DOID', version: { id: 'field-release' } }],
+      });
+      picker.selected.subscribe(emitted);
+      let answer!: (value: unknown) => void;
+      client.hierarchy.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+      picker['chooseNode'](melanoma, row('urn:uveal', 'uveal melanoma'));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(emitted).not.toHaveBeenCalled();
+      answer({ kind: 'found', hierarchy: tree('urn:uveal', 'uveal melanoma') });
+      await vi.waitFor(() => expect(emitted).toHaveBeenCalledOnce());
+      expect(emitted.mock.lastCall?.[0]).toMatchObject({ termIri: 'urn:uveal', version: { id: 'field-release' } });
+    });
+
     it('refuses a pick from outside the sources a field is held to', () => {
       const emitted = vi.fn();
       const { picker } = setup({ selectionMode: 'constraint', sources: [{ sourceAcronym: 'NCIT' }] });
@@ -779,7 +998,7 @@ describe('picker selection and browsing', () => {
     it('reads the tree of a marked branch, and closing a fold leaves its pick alone', () => {
       const { picker } = setup();
       picker['mark'](disease);
-      expect(client.hierarchy).toHaveBeenCalledWith('DOID', `${DOID}4`, undefined);
+      expect(client.hierarchy).toHaveBeenCalledWith('DOID', `${DOID}4`, undefined, expect.any(AbortSignal));
       picker['toggle']('melanoma', [melanoma]);
       picker['setPick'](disease);
       picker['toggle']('melanoma', [melanoma]);
@@ -790,7 +1009,7 @@ describe('picker selection and browsing', () => {
     it('picks the row again when its panel closes, whatever was picked inside it', () => {
       const { picker } = setup();
       picker['mark'](melanoma);
-      picker['pickNode'](melanoma, row('urn:uveal', 'uveal melanoma'));
+      void picker['pickNode'](melanoma, row('urn:uveal', 'uveal melanoma'));
       picker['mark'](melanoma);
       expect(picker['picked']()).toBe(melanoma);
     });
@@ -831,7 +1050,7 @@ describe('picker selection and browsing', () => {
       const { picker } = setup();
       picker['mark'](disease);
       picker['pinTo'](disease, { id: 'older' }, 1);
-      expect(client.hierarchy).toHaveBeenLastCalledWith('DOID', `${DOID}4`, 'older');
+      expect(client.hierarchy).toHaveBeenLastCalledWith('DOID', `${DOID}4`, 'older', expect.any(AbortSignal));
     });
 
     it('takes over the panel of a branch when a term from its own source is picked inside it', () => {
@@ -895,6 +1114,25 @@ describe('picker selection and browsing', () => {
       );
     });
 
+    it('draws a tree once until the tree, or what is read or open in it, changes', async () => {
+      const { picker } = setup();
+      client.hierarchy.mockResolvedValueOnce({
+        kind: 'found',
+        hierarchy: tree(melanoma.termIri, 'melanoma', {
+          children: [{ termIri: 'urn:a', termLabel: 'a', hasChildren: true, descendantCount: 1 }],
+          childCount: 1,
+        }),
+      });
+      await picker['readHierarchy'](melanoma);
+      const drawn = picker['treeRows'](melanoma);
+      expect(drawn.length).toBeGreaterThan(0);
+      expect(picker['treeRows'](melanoma)).toBe(drawn);
+      picker['openNodes'].update((open: ReadonlySet<string>) => new Set(open).add('another node'));
+      const redrawn = picker['treeRows'](melanoma);
+      expect(redrawn).not.toBe(drawn);
+      expect(redrawn).toEqual(drawn);
+    });
+
     it('reads no more of a tree that shows every child', async () => {
       const { picker } = setup();
       await picker['readHierarchy'](melanoma);
@@ -931,12 +1169,41 @@ describe('picker selection and browsing', () => {
       expect(client.search).toHaveBeenCalledTimes(asked);
     });
 
-    it('says why the releases could not be read', async () => {
+    it('says in the history why its releases could not be read, and reads them again when reopened', async () => {
       const { picker } = setup();
+      const said = () => (picker['historyNoteOf']('DOID') ?? []).map((part: { text: string }) => part.text).join('');
       client.search.mockRejectedValueOnce(new Error('offline'));
       await picker['openHistory']('DOID');
-      expect(picker['error']()).toBe('offline');
+      // The search succeeded, so the notice above the results says nothing of the history.
+      expect(picker['error']()).toBeNull();
+      expect(said()).toBe('The releases could not be read. offline Close and reopen the list to try again.');
+      expect(
+        picker['announcement']()
+          .map((part: { text: string }) => part.text)
+          .join(''),
+      ).toBe(said());
+      expect(picker['historyNoteOf']('NCIT')).toBeNull();
       expect(picker['historyOf']('DOID')).toEqual([]);
+      await picker['openHistory']('DOID');
+      const versions = [{ id: 'new' }, { id: 'old' }];
+      client.search.mockResolvedValueOnce({ ...answer, sources: [{ ...answer.sources[0], versions }] });
+      await picker['openHistory']('DOID');
+      expect(picker['historyOf']('DOID')).toEqual(versions);
+      expect(picker['historyNoteOf']('DOID')).toBeNull();
+    });
+
+    it('says in the history that the server lists no releases, and asks again when reopened', async () => {
+      const { picker } = setup();
+      client.search.mockResolvedValue({ ...answer, sources: [{ ...answer.sources[0], versions: [] }] });
+      await picker['openHistory']('DOID');
+      expect(picker['error']()).toBeNull();
+      expect(picker['historyNoteOf']('DOID')).toEqual([
+        { text: 'The terminology server lists no releases of DOID.', lang: null },
+      ]);
+      const asked = client.search.mock.calls.length;
+      await picker['openHistory']('DOID');
+      await picker['openHistory']('DOID');
+      expect(client.search).toHaveBeenCalledTimes(asked + 1);
     });
 
     it('opens the narrowing panel on the filter as it stands, and asks again only for new text', async () => {
@@ -947,11 +1214,11 @@ describe('picker selection and browsing', () => {
         results: { ontology: { totalCount: 1, countCapped: false, collection: [ontology] } },
       };
       client.search.mockResolvedValue(ranking);
-      picker['narrowedTo'].set(['DOID']);
+      picker['narrowedTo'].set([bp('DOID')]);
       picker['narrowingFilter'].set('typed');
       await picker['openNarrowing']();
       expect(picker['choosingNarrowing']()).toBe(true);
-      expect(picker['narrowingDraft']()).toEqual(['DOID']);
+      expect(picker['narrowingDraft']()).toEqual([bp('DOID')]);
       expect(picker['narrowingFilter']()).toBe('');
       expect(picker['candidates']()).toEqual([ontology]);
       const asked = client.search.mock.calls.length;
@@ -962,7 +1229,36 @@ describe('picker selection and browsing', () => {
       expect(picker['candidates']()).toEqual([ontology]);
     });
 
+    it('ranks the ontologies again for another server, though the text is the same', async () => {
+      const { fixture, picker } = setup();
+      await vi.advanceTimersByTimeAsync(1000);
+      client.search.mockResolvedValue({
+        ...answer,
+        results: { ontology: { totalCount: 1, countCapped: false, collection: [ontology] } },
+      });
+      await picker['openNarrowing']();
+      await picker['openNarrowing']();
+      expect(picker['choosingNarrowing']()).toBe(false);
+      fixture.componentRef.setInput('terminologyBaseUrl', 'https://other.example/');
+      fixture.detectChanges();
+      await vi.advanceTimersByTimeAsync(1000);
+      const searched = client.search.mock.calls.length;
+      await picker['openNarrowing']();
+      expect(client.search).toHaveBeenCalledTimes(searched + 1);
+      expect(client.search.mock.lastCall?.[0]).toMatchObject({ query: 'melanoma', types: ['ontology'] });
+    });
+
     it('keeps the page it had when the next one fails, and says why', async () => {
+      // A first page that is the whole list asks for no next one, so this one is full.
+      client.search.mockResolvedValueOnce({
+        ...answer,
+        results: {
+          class: {
+            ...answer.results.class!,
+            collection: Array.from({ length: 25 }, (_, i) => ({ ...melanoma, termIri: `urn:m${i}` })),
+          },
+        },
+      });
       const { picker } = setup();
       await vi.advanceTimersByTimeAsync(1000);
       client.search.mockRejectedValueOnce(new Error('offline'));
@@ -970,7 +1266,7 @@ describe('picker selection and browsing', () => {
       expect(picker['error']()).toBe('offline');
       expect(picker['pageOf']('class')).toBe(1);
       expect(picker['searching']()).toBe(false);
-      expect(picker['loadingMore']()).toBe(false);
+      expect(picker['appendingTo']()).toBeNull();
       expect(picker['isExhausted']('class')).toBe(false);
     });
 
@@ -1063,6 +1359,97 @@ describe('picker selection and browsing', () => {
       expect(picker['draft']().actions).toEqual([]);
       expect(picker['error']()).not.toBeNull();
       expect(picker['actionMode']()).toBe('move');
+    });
+
+    it('closes an unread opened node when a release step supersedes its read', async () => {
+      const { picker } = setup();
+      await vi.advanceTimersByTimeAsync(1000);
+      const nodeTree = { sourceAcronym: 'DOID', termIri: 'urn:anc', termLabel: 'ancestor', childCount: 0 };
+      let finish!: (outcome: { kind: 'found'; hierarchy: typeof nodeTree }) => void;
+      client.hierarchy.mockReturnValueOnce(
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+      );
+      const key = picker['nodeKey']('DOID', 'urn:anc');
+      const opening = picker['openNode']('DOID', 'urn:anc');
+      expect(picker['openNodes']().has(key)).toBe(true);
+      // Step to another release before the read returns, superseding the operation.
+      picker['pinned'].set(new Map([['DOID', { id: 'older' }]]));
+      finish({ kind: 'found', hierarchy: nodeTree });
+      await opening;
+      expect(picker['openNodes']().has(key)).toBe(false);
+    });
+
+    it('loads narrowing candidates even after an earlier query aborted inFlight during debounce', async () => {
+      const { picker } = setup();
+      await vi.advanceTimersByTimeAsync(1000);
+      picker['text'].set('melanoma');
+      picker['inFlight']?.abort();
+      client.search.mockResolvedValueOnce({
+        query: 'melanoma',
+        sources: [{ sourceSystem: 'bioportal', sourceAcronym: 'DOID', served: 'local', pinnable: true }],
+        results: {
+          ontology: { totalCount: 1, countCapped: false, page: 1, pageSize: 200, collection: [ontology] },
+        },
+      });
+      await picker['loadCandidates']();
+      expect(picker['candidates']()).toHaveLength(1);
+    });
+
+    it('deduplicates overlapping hits when appending the next page and marks failed page operations', async () => {
+      const firstPage = Array.from({ length: 25 }, (_, i) => ({ ...melanoma, termIri: `urn:m${i}` }));
+      client.search.mockResolvedValueOnce({
+        ...answer,
+        results: { class: { ...answer.results.class!, collection: firstPage, pageSize: 25 } },
+      });
+      const { picker } = setup();
+      await vi.advanceTimersByTimeAsync(1000);
+      client.search.mockResolvedValueOnce({
+        ...answer,
+        results: {
+          class: {
+            ...answer.results.class!,
+            page: 2,
+            pageSize: 25,
+            collection: [firstPage[24]!, { ...melanoma, termIri: 'urn:m25' }],
+          },
+        },
+      });
+      await picker['loadMore']('class');
+      const collected = picker['response']()!.results.class!.collection;
+      expect(collected).toHaveLength(26);
+    });
+
+    it('aborts an in-flight release hierarchy request when stepping to another release', async () => {
+      const { picker } = setup();
+      await vi.advanceTimersByTimeAsync(1000);
+      let firstSignal: AbortSignal | undefined;
+      client.hierarchy.mockImplementationOnce((_a, _i, _v, signal) => {
+        firstSignal = signal;
+        return new Promise(() => undefined);
+      });
+      client.hierarchy.mockResolvedValueOnce({
+        kind: 'found',
+        hierarchy: { sourceAcronym: 'DOID', termIri: melanoma.termIri, termLabel: 'melanoma', childCount: 0 },
+      });
+      picker['mark'](melanoma);
+      expect(firstSignal?.aborted).toBe(false);
+      picker['pinTo'](melanoma, { id: 'older', declaredVersion: '2025' }, 1);
+      expect(firstSignal?.aborted).toBe(true);
+    });
+
+    it('re-announces a cached absent release refusal when re-marking the row', async () => {
+      const { picker } = setup();
+      await vi.advanceTimersByTimeAsync(1000);
+      picker['pinned'].set(new Map([['DOID', { id: 'older' }]]));
+      client.hierarchy.mockResolvedValueOnce({ kind: 'absent', reason: { key: 'errors.termAbsent' } });
+      picker['mark'](melanoma);
+      await vi.waitFor(() => expect(picker['announcement']().length).toBeGreaterThan(0));
+      picker['announcement'].set([]);
+      picker['marked'].set(null);
+      picker['mark'](melanoma);
+      expect(picker['announcement']().length).toBeGreaterThan(0);
     });
   });
 });

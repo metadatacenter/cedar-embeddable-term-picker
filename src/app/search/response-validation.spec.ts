@@ -83,6 +83,20 @@ describe('a search answer', () => {
     expect(valid({ sourceSystem: 'bioportal' })).toBe(false);
   });
 
+  it('holds each release a source names to text labels, which the picker shows', () => {
+    const valid = (source: Record<string, unknown>) =>
+      validSearchResponse({ ...envelope('class', hits.class), sources: [{ ...base, ...source }] });
+    const release = { id: 'hash', effectiveDate: '2026-11-01', declaredVersion: '2026-11', superseded: false };
+    expect(valid({ version: release, versions: [release, { id: 'older' }] })).toBe(true);
+    expect(valid({ version: {} })).toBe(true);
+    for (const wrong of [{ id: 3 }, { effectiveDate: 20261101 }, { declaredVersion: null }, { superseded: 'no' }]) {
+      expect(valid({ version: wrong })).toBe(false);
+      expect(valid({ versions: [release, wrong] })).toBe(false);
+    }
+    expect(valid({ version: 'hash' })).toBe(false);
+    expect(valid({ versions: ['hash'] })).toBe(false);
+  });
+
   it('refuses a kind with no count or no list, and an envelope without its query', () => {
     const results = (block: unknown) => validSearchResponse({ query: 'q', sources: [], results: { class: block } });
     expect(results({ totalCount: -1, collection: [] })).toBe(false);
@@ -144,16 +158,61 @@ describe('reading a search answer', () => {
   });
 });
 
+/**
+ * Links the model library refuses, each of which it would throw on when the author picked the term.
+ * A host may show a link as a page or an image, so none of these reaches it.
+ */
+const refusedLinks = [
+  null,
+  'https://example.org',
+  { landingPage: 'javascript:alert(1)' },
+  { icon: 'data:image/svg+xml,<svg onload=alert(1)>' },
+  { landingPage: 'https://example.org', provider: 'epa' },
+];
+const goodLinks = { landingPage: 'https://example.org/term', icon: 'https://example.org/icon.svg' };
+
+describe('the links a search answer carries', () => {
+  it.each(refusedLinks)('refuse the answer when a hit carries %j', (refused) => {
+    expect(validSearchResponse(envelope('class', { ...hits.class, links: goodLinks }))).toBe(true);
+    expect(validSearchResponse(envelope('class', { ...hits.class, links: refused }))).toBe(false);
+  });
+
+  it.each(refusedLinks)("refuse the answer when a source's block carries %j", (refused) => {
+    const answer = envelope('class', hits.class);
+    expect(validSearchResponse({ ...answer, sources: [{ ...base, links: goodLinks }] })).toBe(true);
+    expect(validSearchResponse({ ...answer, sources: [{ ...base, links: refused }] })).toBe(false);
+  });
+
+  it('refuses a source release history entry that omits its version id', () => {
+    const answer = envelope('class', hits.class);
+    expect(
+      validSearchResponse({ ...answer, sources: [{ ...base, versions: [{ id: 'h1', declaredVersion: '1.0' }] }] }),
+    ).toBe(true);
+    expect(validSearchResponse({ ...answer, sources: [{ ...base, versions: [{ declaredVersion: '1.0' }] }] })).toBe(
+      false,
+    );
+  });
+
+  it.each(refusedLinks)('refuse a tree that carries %j for its term or a child', (refused) => {
+    const tree = { sourceAcronym: 'DOID', termIri: 'urn:term', termLabel: 'term', totalCount: 1 };
+    const child = { termIri: 'urn:child', termLabel: 'child', hasChildren: false, descendantCount: 0 };
+    const valid = (value: unknown) => validHierarchy(value, 'DOID', 'urn:term');
+    expect(valid({ ...tree, links: goodLinks, children: [{ ...child, links: goodLinks }] })).toBe(true);
+    expect(valid({ ...tree, links: refused })).toBe(false);
+    expect(valid({ ...tree, children: [{ ...child, links: refused }] })).toBe(false);
+  });
+});
+
 describe('a hierarchy answer', () => {
-  const tree = { sourceAcronym: 'DOID', termIri: 'urn:term', termLabel: 'term', childCount: 0 };
+  const tree = { sourceAcronym: 'DOID', termIri: 'urn:term', termLabel: 'term', totalCount: 0 };
   const valid = (value: unknown) => validHierarchy(value, 'DOID', 'urn:term');
 
   it('is about the term and source it was asked for, with a label and a count of children', () => {
     expect(valid(tree)).toBe(true);
     expect(valid({ ...tree, path: [{ termIri: 'urn:root', termLabel: 'root' }], children: [] })).toBe(true);
     expect(valid({ ...tree, termLabel: undefined })).toBe(false);
-    expect(valid({ ...tree, childCount: -1 })).toBe(false);
-    expect(valid({ ...tree, childCount: undefined })).toBe(false);
+    expect(valid({ ...tree, totalCount: -1 })).toBe(false);
+    expect(valid({ ...tree, totalCount: undefined })).toBe(false);
     expect(valid({ ...tree, path: [{ termIri: 'bare' }] })).toBe(false);
     expect(valid({ ...tree, children: [{ termIri: 'urn:child', termLabel: false }] })).toBe(false);
   });

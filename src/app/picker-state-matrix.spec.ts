@@ -35,6 +35,20 @@ const response = (label: string): SearchResponse => ({
     class: { collection: [{ ...term, termLabel: label }], totalCount: 1, countCapped: false, page: 1, pageSize: 25 },
   },
 });
+/** An answer whose first page is full, as the server sends every page but the last. */
+const fullResponse = (label: string): SearchResponse => ({
+  ...response(label),
+  results: {
+    class: {
+      ...response(label).results.class!,
+      collection: Array.from({ length: 25 }, (_, i) => ({
+        ...term,
+        termIri: `urn:term${i}`,
+        termLabel: `${label} ${i}`,
+      })),
+    },
+  },
+});
 function deferred<T>() {
   let resolve!: (value: T) => void, reject!: (reason: unknown) => void;
   const promise = new Promise<T>((yes, no) => {
@@ -60,6 +74,7 @@ describe('picker state transition matrix', () => {
   });
   function setup() {
     const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    fixture.componentRef.setInput('terminologyBaseUrl', 'https://terms.example/');
     fixture.componentRef.setInput('query', 'term');
     fixture.detectChanges();
     return { fixture, picker: fixture.componentInstance };
@@ -237,7 +252,7 @@ describe('picker state transition matrix', () => {
     picker['pinned'].set(new Map([['TEST', { id: 'older' }]]));
     TestBed.tick();
     await vi.waitFor(() => expect(picker['descendantsOf'](branch)).toBe(12000));
-    expect(client.hierarchy).toHaveBeenCalledWith('TEST', 'urn:term', 'older');
+    expect(client.hierarchy).toHaveBeenCalledWith('TEST', 'urn:term', 'older', expect.any(AbortSignal));
     expect(picker['selection']()?.descendants, 'the selected branch says the same').toBe(12000);
     fixture.destroy();
   });
@@ -281,7 +296,7 @@ describe('picker state transition matrix', () => {
     fixture.destroy();
   });
 
-  it('reads a pinned term row as its group opens only where a twin needs its parent', async () => {
+  it('reads a pinned term row as its group opens where the pick waits on it or a twin needs its parent', async () => {
     const { fixture, picker } = setup();
     const named = (iri: string, label: string, acronym = 'TEST'): ClassHit => ({
       ...term,
@@ -302,13 +317,20 @@ describe('picker state transition matrix', () => {
     picker['activeTab'].set('class');
     picker['toggle']('Single', [single]);
     TestBed.tick();
-    expect(client.hierarchy, 'a row with no twin shows nothing its release changes').not.toHaveBeenCalled();
+    // A row with no twin shows nothing its release changes, but opening the group picks it, and a
+    // pick in a pinned source is recorded only once its release is known to hold it.
+    expect(picker['picked']()).toEqual(single);
+    await vi.waitFor(() => expect(picker['unrecordable'](single)).toBeNull());
+    expect(client.hierarchy).toHaveBeenCalledTimes(1);
+    expect(client.hierarchy).toHaveBeenCalledWith('TEST', 'urn:single', 'older', expect.any(AbortSignal));
 
     picker['toggle']('Twin', twins);
     TestBed.tick();
-    await vi.waitFor(() => expect(client.hierarchy).toHaveBeenCalledTimes(2));
-    expect(client.hierarchy).toHaveBeenCalledWith('TEST', 'urn:x1', 'older');
-    expect(client.hierarchy).toHaveBeenCalledWith('TEST', 'urn:x2', 'older');
+    // The first twin is both the pick and a twin, and is read once for the two.
+    await vi.waitFor(() => expect(client.hierarchy).toHaveBeenCalledTimes(3));
+    expect(client.hierarchy).toHaveBeenCalledWith('TEST', 'urn:x1', 'older', expect.any(AbortSignal));
+    expect(client.hierarchy).toHaveBeenCalledWith('TEST', 'urn:x2', 'older', expect.any(AbortSignal));
+    expect(client.hierarchy.mock.calls.filter(([, iri]) => iri === 'urn:x1')).toHaveLength(1);
     fixture.destroy();
   });
 
@@ -359,7 +381,14 @@ describe('picker state transition matrix', () => {
     const absent = deferred<HierarchyOutcome>();
     client.hierarchy.mockReturnValueOnce(absent.promise);
     picker['mark'](valueSet);
-    expect(client.hierarchy).toHaveBeenCalledWith('TEST', 'urn:values', 'old', undefined, undefined, 'valueSet');
+    expect(client.hierarchy).toHaveBeenCalledWith(
+      'TEST',
+      'urn:values',
+      'old',
+      expect.any(AbortSignal),
+      undefined,
+      'valueSet',
+    );
     // The class and branch sentences, said of the value set while its release is read and after.
     expect(picker['unrecordable'](valueSet)).toEqual(phrase('errors.checkingRelease'));
     picker['choose'](valueSet);
@@ -374,7 +403,14 @@ describe('picker state transition matrix', () => {
     // Stepping to a release that holds it asks again, and the pick then carries that release.
     client.hierarchy.mockResolvedValueOnce({ kind: 'found', hierarchy: { ...tree, termIri: 'urn:values' } });
     picker['pinTo'](valueSet, { id: 'new' }, 1);
-    expect(client.hierarchy).toHaveBeenLastCalledWith('TEST', 'urn:values', 'new', undefined, undefined, 'valueSet');
+    expect(client.hierarchy).toHaveBeenLastCalledWith(
+      'TEST',
+      'urn:values',
+      'new',
+      expect.any(AbortSignal),
+      undefined,
+      'valueSet',
+    );
     await vi.waitFor(() => expect(picker['unrecordable'](valueSet)).toBeNull());
     picker['choose'](valueSet);
     expect(emitted).toHaveBeenCalledWith({ ...valueSet, version: { id: 'new' } });
@@ -394,6 +430,8 @@ describe('picker state transition matrix', () => {
     for (const operation of ['page', 'candidates', 'history']) {
       it(`keeps a replacement search intact after stale ${operation} ${failure ? 'failure' : 'success'}`, async () => {
         const { fixture, picker } = setup();
+        // A first page that is the whole list asks for no next one.
+        if (operation === 'page') client.search.mockResolvedValueOnce(fullResponse('Current'));
         await picker['run']('term');
         const old = deferred<SearchResponse>();
         client.search.mockReturnValueOnce(old.promise);
@@ -416,7 +454,7 @@ describe('picker state transition matrix', () => {
         current.resolve(response('Current'));
         await replacement;
         expect(picker['response']()).toEqual(response('Current'));
-        expect(picker['loadingMore']()).toBe(false);
+        expect(picker['appendingTo']()).toBeNull();
       });
     }
 
@@ -453,17 +491,18 @@ describe('picker state transition matrix', () => {
       expect(validSearchResponse(response('valid'))).toBe(true);
     });
   }
+  const wireTree = { sourceAcronym: 'TEST', termIri: 'urn:term', termLabel: 'term', totalCount: 0 };
   for (const bad of [
     null,
     {},
-    { ...tree, sourceAcronym: 'OTHER' },
-    { ...tree, termIri: 'urn:other' },
-    { ...tree, path: [null] },
-    { ...tree, children: [null] },
+    { ...wireTree, sourceAcronym: 'OTHER' },
+    { ...wireTree, termIri: 'urn:other' },
+    { ...wireTree, path: [null] },
+    { ...wireTree, children: [null] },
   ]) {
     it(`rejects malformed or misaddressed tree ${JSON.stringify(bad)}`, () => {
       expect(validHierarchy(bad, 'TEST', 'urn:term')).toBe(false);
-      expect(validHierarchy(tree, 'TEST', 'urn:term')).toBe(true);
+      expect(validHierarchy(wireTree, 'TEST', 'urn:term')).toBe(true);
     });
   }
   for (const iri of ['', 'bare', '/relative', 'http://bad iri', 'urn:bad%ZZ', 'urn:bad<value>'])

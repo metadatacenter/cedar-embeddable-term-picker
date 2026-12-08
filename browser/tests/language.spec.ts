@@ -1,5 +1,5 @@
 import { Locator, Page, expect, test } from '@playwright/test';
-import { classHit, openPicker, results, search, source, stubHierarchy, stubSearch } from './support';
+import { branchHit, classHit, openPicker, results, search, source, stubHierarchy, stubSearch } from './support';
 
 /**
  * The language a host chooses, through the element's attribute and its property.
@@ -52,11 +52,13 @@ test('a Hungarian picker inside an English page is read as Hungarian', async ({ 
   await openPicker(page);
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   const picker = page.locator('cedar-embeddable-term-picker');
-  // The element declares the language it speaks, so its shadow tree inherits that and not the page's.
-  await expect(picker).toHaveAttribute('lang', 'en');
+  // Language is marked inside the shadow tree rather than mutating the host element's attributes.
+  await expect(picker).not.toHaveAttribute('lang');
+  await expect(picker.locator('.picker')).toHaveAttribute('lang', 'en');
 
   await picker.evaluate((element) => element.setAttribute('language', 'hu'));
-  await expect(picker).toHaveAttribute('lang', 'hu');
+  await expect(picker).not.toHaveAttribute('lang');
+  await expect(picker.locator('.picker')).toHaveAttribute('lang', 'hu');
   await expect(picker.locator('.search .label')).toHaveText('Fogalmak keresése');
   for (const part of [picker.locator('.search .label'), picker.locator('.search input'), picker.locator('.dismiss')]) {
     expect(await inLanguage(part, 'hu')).toBe(true);
@@ -64,7 +66,7 @@ test('a Hungarian picker inside an English page is read as Hungarian', async ({ 
 
   // A language the picker does not speak falls back to English, and so does the declaration.
   await picker.evaluate((element) => element.setAttribute('language', 'fr'));
-  await expect(picker).toHaveAttribute('lang', 'en');
+  await expect(picker.locator('.picker')).toHaveAttribute('lang', 'en');
 });
 
 test('a name the source tagged with a language is read in that language', async ({ page }) => {
@@ -157,7 +159,7 @@ test('a property description is read in the language its literal carries', async
         },
         ancestors: [],
         children: [],
-        offset: 0,
+        currentOffset: 0,
       },
     }),
   );
@@ -190,7 +192,7 @@ async function openHungarian(page: Page, mode = 'constraint'): Promise<Locator> 
   const picker = page.locator('cedar-embeddable-term-picker');
   await picker.locator('.picker').waitFor();
   await picker.evaluate((element) => element.setAttribute('language', 'hu'));
-  await expect(picker).toHaveAttribute('lang', 'hu');
+  await expect(picker.locator('.picker')).toHaveAttribute('lang', 'hu');
   return picker;
 }
 
@@ -312,7 +314,7 @@ test('a release that lacks the term says why in English', async ({ page }) => {
   await stubHierarchy(page, (query) =>
     query.get('version_id') === 'hash-old'
       ? { status: 404, message: 'Release hash-old of NCIT does not contain http://ncit/Melanoma.' }
-      : { sourceAcronym: 'NCIT', termIri: query.get('term_iri'), termLabel: 'Melanoma', childCount: 0 },
+      : { sourceAcronym: 'NCIT', termIri: query.get('term_iri'), termLabel: 'Melanoma', totalCount: 0 },
   );
   const picker = await openHungarian(page);
   await search(page, 'melanoma');
@@ -386,4 +388,30 @@ test("a saved action's keyword is read in English, as the model writes it", asyn
   await expect(action.locator('[lang]')).toHaveText(['delete']);
   expect(await inLanguage(action.locator('[lang]'), 'en')).toBe(true);
   expect(await inLanguage(action, 'hu')).toBe(true);
+});
+
+test('a Hungarian picker tells two placings of one concept apart in Hungarian', async ({ page }) => {
+  await stubSearch(page, () => ({
+    sources: [source('RH-MESH')],
+    results: {
+      branch: results(
+        [
+          branchHit('RH-MESH', 'Melanoma', 'Neuroendocrine Tumors', 13),
+          branchHit('RH-MESH', 'Melanoma', 'Nevi and Melanomas', 13),
+        ],
+        { distinctLabelCount: 1 },
+      ),
+    },
+  }));
+  await openPicker(page);
+  const picker = page.locator('cedar-embeddable-term-picker');
+  await picker.evaluate((element) => element.setAttribute('language', 'hu'));
+  await search(page, 'melanoma');
+  await picker.getByRole('tab', { name: /^Ágak/ }).click();
+  await picker.locator('.rowhead').click();
+  const children = picker.locator('.child');
+  // The postposition follows the parent, as Hungarian puts it, and no English is left beside it.
+  await expect(children.nth(0)).toContainText('Neuroendocrine Tumors alatt');
+  await expect(children.nth(1)).toContainText('Nevi and Melanomas alatt');
+  for (const child of await children.all()) await expect(child).not.toContainText('under');
 });

@@ -38,9 +38,17 @@ const TRANSLATIONS: Readonly<Record<CetpLanguage, TranslationObject>> = { en, hu
  */
 const NUMBER_LOCALES: Readonly<Record<CetpLanguage, string>> = { en: 'en-US', hu: 'hu-HU' };
 
-/** A language the picker speaks, or the default for any other value a host sets. */
+/**
+ * A language the picker speaks, or the default for any other value a host sets.
+ *
+ * A host often passes what the page already knows, `navigator.language` or the document's `lang`,
+ * which is a tag such as `hu-HU` rather than a bare `hu`. The tag is read by its language subtag,
+ * in either case and with surrounding space ignored, so `hu-HU`, `HU` and ` hu ` all mean
+ * Hungarian, and `de-AT` falls back as `de` does.
+ */
 export function languageOf(value: unknown): CetpLanguage {
-  return LANGUAGES.find((language) => language === value) ?? DEFAULT_LANGUAGE;
+  const subtag = typeof value === 'string' ? value.trim().toLowerCase().split(/[-_]/)[0] : value;
+  return LANGUAGES.find((language) => language === subtag) ?? DEFAULT_LANGUAGE;
 }
 
 /**
@@ -168,9 +176,19 @@ export class Localizer {
     this.translations.use(language);
   }
 
+  /**
+   * A phrase in the active language. Every number it shows is written as that language writes
+   * numbers, so a count reads "12,345" in English and "12 345" in Hungarian wherever it appears.
+   * The other numbers a phrase takes, a position, a limit or an HTTP status, read the same way.
+   */
   t(key: string, params?: InterpolationParameters): string {
     this.language();
-    const text: unknown = this.translations.instant(key, params);
+    const written =
+      params &&
+      Object.fromEntries(
+        Object.entries(params).map(([name, value]) => [name, typeof value === 'number' ? this.number(value) : value]),
+      );
+    const text: unknown = this.translations.instant(key, written);
     return typeof text === 'string' ? text : key;
   }
 
@@ -196,8 +214,14 @@ export class Localizer {
 
   /** A count, grouped the way the active language groups digits. */
   number(value: number): string {
-    return value.toLocaleString(NUMBER_LOCALES[this.language()]);
+    return this.numbers().format(value);
   }
+
+  /**
+   * The active language's number format, made once a language rather than once a count: a list
+   * shows a count a row, and `toLocaleString` builds a formatter for each call.
+   */
+  private readonly numbers = computed(() => new Intl.NumberFormat(NUMBER_LOCALES[this.language()]));
 }
 
 /**

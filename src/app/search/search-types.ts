@@ -1,4 +1,4 @@
-import type { ConstraintLinks } from './generated/terminology-links';
+import type { ConstraintLinks } from './constraint-links';
 
 /**
  * The `POST /search` contract, as the terminology server serves it.
@@ -8,7 +8,7 @@ import type { ConstraintLinks } from './generated/terminology-links';
  * translation. The design is in `cedar-development/ops/VERSIONING-ROADMAP.md`, "The Search API".
  */
 
-/** The four kinds a controlled-term field can be constrained to. */
+/** The five kinds a controlled-term field can be constrained to. */
 export const SEARCH_KINDS = ['ontology', 'branch', 'class', 'valueSet', 'property'] as const;
 
 export type SearchKind = (typeof SEARCH_KINDS)[number];
@@ -29,7 +29,7 @@ export interface SourceSelector {
 export interface SearchQuery {
   readonly query: string;
   readonly types?: readonly SearchKind[];
-  readonly sources?: readonly SourceSelector[];
+  readonly sources?: readonly SourceSelector[] | undefined;
   readonly lang?: string;
   readonly page?: number;
   readonly pageSize?: number;
@@ -187,9 +187,14 @@ export type Hit = ClassHit | BranchHit | OntologyHit | ValueSetHit | PropertyHit
  *
  * A hit is a constraint entry plus the evidence for choosing it, and this is the entry with the one
  * thing the search could not know — which version the author settled on. Absent means latest, which
- * freeze-on-publish resolves when the template is published.
+ * freeze-on-publish resolves when the template is published. The name and IRI of the entry's source
+ * come with it, since a hit leaves them to its source's block and a constraint records them.
  */
-export type SelectedConstraint = Hit & { readonly version?: VersionInfo };
+export type SelectedConstraint = Hit & {
+  readonly version?: VersionInfo;
+  readonly sourceName?: string;
+  readonly sourceIri?: string;
+};
 
 export interface TypeResults {
   readonly totalCount: number;
@@ -200,6 +205,11 @@ export interface TypeResults {
   readonly page: number;
   readonly pageSize: number;
   readonly collection: readonly Hit[];
+  /**
+   * How many entries the server sent, where the picker left some of them out as unusable. A list
+   * ends at a page the server sent short, so this, not what remains, says whether one did.
+   */
+  readonly receivedCount?: number;
 }
 
 /**
@@ -216,12 +226,6 @@ export interface SearchResponse {
   readonly query: string;
   readonly sources: readonly SourceBlock[];
   readonly results: Partial<Record<SearchKind, TypeResults>>;
-}
-
-/** What the server says when it will not answer, as opposed to answering with nothing. */
-export interface SearchError {
-  readonly errorKey?: string;
-  readonly errorMessage?: string;
 }
 
 export function isClassHit(hit: Hit): hit is ClassHit {
@@ -260,7 +264,8 @@ export interface Hierarchy {
 export interface HierarchyChild {
   readonly links?: ConstraintLinks;
   readonly termIri: string;
-  readonly termLabel: string;
+  /** Absent where the source gives the term no label, as the server leaves out what it does not have. */
+  readonly termLabel?: string;
   readonly hasChildren: boolean;
   readonly descendantCount: number;
   /** What the source says it means, where it says anything. */
@@ -269,7 +274,7 @@ export interface HierarchyChild {
 
 /** One line of the tree drawn under a marked term. */
 export interface TreeRow {
-  readonly links?: ConstraintLinks;
+  readonly links?: ConstraintLinks | undefined;
   readonly key: string;
   readonly acronym: string;
   readonly iri: string;
@@ -284,13 +289,13 @@ export interface TreeRow {
   readonly hasChildren: boolean;
   readonly descendantCount: number;
   /** What the source says this term means, so the panel can state the one selected. */
-  readonly definition?: string;
+  readonly definition?: string | undefined;
   /**
    * How many of this node's children are on screen, and how many it has.
    *
    * Both, rather than only the number held back: a capped list that does not say it is capped reads
    * as the whole of what the node has, and a reader who scans it and does not find a term concludes
-   * the release lacks it. DOID's "disease" has 194 children and 50 arrive at a time.
+   * the release lacks it. DOID's "disease" has 194 children and 100 arrive at a time.
    */
   readonly shown: number;
   readonly total: number;
@@ -318,18 +323,20 @@ export interface Selection {
   readonly noun: 'term' | 'branch' | 'ontology' | 'valueSet' | 'property';
   readonly what: string;
   /** How much a branch or a value set brings with it. Absent for a term and for an ontology. */
-  readonly descendants?: number;
+  readonly descendants?: number | undefined;
   readonly acronym: string;
+  /** The source the chosen thing comes from, by the system and acronym that address it. */
+  readonly source: { readonly sourceSystem: string; readonly sourceAcronym: string };
   readonly version: string;
   /** Whether the author chose that release, rather than it being whatever is current. */
   readonly pinned: boolean;
   /** The rest of what a pinned constraint records: the release's date and its content hash. */
-  readonly effectiveDate?: string;
-  readonly id?: string;
+  readonly effectiveDate?: string | undefined;
+  readonly id?: string | undefined;
   /** Whether a later extraction of the pinned release's bytes has since corrected it. */
-  readonly superseded?: boolean;
+  readonly superseded?: boolean | undefined;
   /** What the source says the chosen term means, where it says anything. */
-  readonly definition?: string;
+  readonly definition?: string | undefined;
   /** What addresses it: the term's own IRI, a branch's root, or the ontology's. */
-  readonly iri?: string;
+  readonly iri?: string | undefined;
 }

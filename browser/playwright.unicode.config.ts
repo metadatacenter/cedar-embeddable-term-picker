@@ -16,7 +16,7 @@ const firefoxLaunch =
     : {};
 
 export default defineConfig({
-  reporter: [["line"], ["json", { outputFile: `test-reports/cedar-playwright-${process.pid}.json` }]],
+  reporter: [['line'], ['json', { outputFile: `test-reports/cedar-playwright-${process.pid}.json` }]],
   testDir: './tests',
   testMatch: 'unicode-policy.spec.ts',
   forbidOnly: !!process.env.CI,

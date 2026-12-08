@@ -10,9 +10,10 @@
  */
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { extname, join, normalize } from 'node:path';
+import { extname, normalize, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const root = new URL('../dist/cedar-embeddable-term-picker/browser/', import.meta.url).pathname;
+const root = resolve(fileURLToPath(new URL('../dist/cedar-embeddable-term-picker/browser/', import.meta.url)));
 const types = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -21,10 +22,23 @@ const types = {
 };
 
 createServer(async (request, response) => {
-  const path = normalize(decodeURIComponent(new URL(request.url, 'http://localhost').pathname));
-  const file = path === '/' ? 'index.html' : path.replace(/^\/+/, '');
+  let path;
   try {
-    const body = await readFile(join(root, file));
+    // An absolute path, so normalising it cannot climb above the root it is joined to.
+    path = normalize(decodeURIComponent(new URL(request.url, 'http://localhost').pathname));
+  } catch {
+    // A malformed escape rejected here, rather than failing the handler and with it the server.
+    response.writeHead(400).end('bad request');
+    return;
+  }
+  const file = path === '/' ? 'index.html' : path.replace(/^\/+/, '');
+  const target = resolve(root, file);
+  if (target !== root && !target.startsWith(`${root}/`) && !target.startsWith(`${root}\\`)) {
+    response.writeHead(404).end('not found');
+    return;
+  }
+  try {
+    const body = await readFile(target);
     // No caching: a test run straight after a rebuild must not be served the previous build.
     response.writeHead(200, {
       'Content-Type': types[extname(file)] ?? 'application/octet-stream',

@@ -31,7 +31,11 @@
       not part of what the bundle publishes.
     -->
     <h1>Development host</h1>
-    <cedar-embeddable-term-picker query="disease" selection-mode="constraints"></cedar-embeddable-term-picker>
+    <cedar-embeddable-term-picker
+      query="disease"
+      selection-mode="constraints"
+      terminology-base-url="/"
+    ></cedar-embeddable-term-picker>
     <script>
       const picker = document.querySelector('cedar-embeddable-term-picker');
       picker.setAttribute('selection-mode', new URLSearchParams(location.search).get('mode') || 'constraints');

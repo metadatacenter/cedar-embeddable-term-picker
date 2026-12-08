@@ -1,3 +1,4 @@
+@use '@org.metadatacenter/cedar-design-tokens/patterns';
 @use '@org.metadatacenter/cedar-design-tokens/spacing';
 @use '@org.metadatacenter/cedar-design-tokens/tokens' as tokens;
 :host {
@@ -18,14 +19,17 @@ p {
   justify-content: flex-start;
   align-items: center;
   gap: var(--cedar-space-2);
-  font-size: var(--cetp-font-size-small);
-  color: var(--cetp-color-muted);
+  font-size: var(--_cetp-font-size-small);
+  color: var(--_cetp-color-muted);
   margin-bottom: var(--cedar-space-1);
 }
 .release-toggle {
+  display: inline-flex;
+  align-items: center;
+  min-height: spacing.$target-size-minimum;
   border: 0;
   background: transparent;
-  color: var(--cetp-color-primary);
+  color: var(--_cetp-color-primary);
   padding: 0 var(--cedar-space-1);
 }
 .releases {
@@ -35,15 +39,17 @@ p {
 .release {
   display: flex;
   justify-content: space-between;
+  align-items: center;
   gap: var(--cedar-space-3);
   width: 100%;
+  min-height: spacing.$target-size-minimum;
   padding: var(--cedar-space-1) var(--cedar-space-2);
   border: 0;
   background: transparent;
   text-align: left;
 }
 .release.active {
-  background: var(--cetp-color-surface);
+  background: var(--_cetp-color-surface);
 }
 code {
   overflow-wrap: anywhere;
@@ -61,7 +67,7 @@ code {
   max-height: 14rem;
   overflow: auto;
   background: var(--cedar-surface-raised);
-  border: 1px solid var(--cetp-color-border);
+  border: 1px solid var(--_cetp-color-border);
   border-radius: var(--cedar-radius);
 }
 .node {
@@ -72,7 +78,7 @@ code {
 }
 .twist {
   flex: 0 0 tokens.$icon-size-small;
-  color: var(--cetp-color-primary);
+  color: var(--_cetp-color-primary);
   font-size: var(--cedar-font-size-small);
 }
 .term {
@@ -87,14 +93,26 @@ code {
 button.term:hover {
   background: var(--_cetp-action-hover-surface);
 }
+// Each term is a target, so each stands as tall as the smallest target may be, as in the class
+// hierarchy, and the rows are that far apart. At the height of their text they stood 18px apart.
+// The property itself stands as tall, so the rows keep one pitch, with its label on the row's
+// centre line as a button's is.
+.node > .term,
+.more > .term {
+  min-height: spacing.$target-size-minimum;
+}
+span.term {
+  display: inline-flex;
+  align-items: center;
+}
 .self .term {
   background: var(--_cetp-selection-surface);
-  color: var(--cetp-color-heading);
+  color: var(--_cetp-color-heading);
   font-weight: var(--cedar-font-weight-medium);
 }
 .use {
-  background: var(--cetp-color-primary);
-  color: var(--cetp-color-on-primary);
+  background: var(--_cetp-color-primary);
+  color: var(--_cetp-color-on-primary);
   padding: var(--cedar-space-1) var(--cedar-space-2);
   border: 0;
   border-radius: var(--cedar-radius);
@@ -104,10 +122,17 @@ button:disabled {
   cursor: default;
 }
 .description {
-  font-size: var(--cetp-font-size-small);
-  color: var(--cetp-color-muted);
+  font-size: var(--_cetp-font-size-small);
+  color: var(--_cetp-color-muted);
   overflow-wrap: anywhere;
 }
 [role='alert'] {
   color: tokens.$status-error-text;
+}
+
+// A forced palette repaints the tint that marks the release being read, so it is outlined instead.
+@media (forced-colors: active) {
+  .release.active {
+    @include patterns.selected-outline(Highlight);
+  }
 }

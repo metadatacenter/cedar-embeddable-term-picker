@@ -4,9 +4,10 @@ import type {
   ControlledTermSet,
   ControlledTermVersionRef,
 } from './constraint-set';
-import { constraintAcronym } from './constraint-presentation';
+import { constraintAcronym, servedAcronym } from './constraint-presentation';
 import { validIri } from './constraint-validation';
 import type { ClassHit, SearchResponse, SourceBlock } from './search-types';
+import { DEFAULT_SOURCE_SYSTEM, sourceKey } from './source-key';
 
 /**
  * Search within a field's constraints, as the terminology server's integrated search answers it.
@@ -43,7 +44,7 @@ export function integratedSearchRequest(query: string, set: ControlledTermSet, l
     const wire = wireConstraint(constraint);
     if (wire !== null) valueConstraints[wire.list].push(wire.entry);
   }
-  return { parameterObject: { valueConstraints, inputText: query }, limit, offset };
+  return { valueConstraints, inputText: query, limit, offset };
 }
 
 type WireList = 'ontologies' | 'branches' | 'classes' | 'valueSets';
@@ -92,7 +93,7 @@ function wireConstraint(c: ControlledTermConfig): { list: WireList; entry: objec
         : null;
     }
     case 'ontology-term': {
-      const source = c.source || c.ontologyId;
+      const source = constraintAcronym(c);
       return c.sourceId && source
         ? {
             list: 'classes',
@@ -171,7 +172,8 @@ export function integratedSearchResponse(
   }
   const sources = new Map<string, SourceBlock>();
   for (const hit of hits) {
-    if (!sources.has(hit.sourceAcronym)) sources.set(hit.sourceAcronym, sourceOf(hit, set));
+    const key = sourceKey(hit);
+    if (!sources.has(key)) sources.set(key, sourceOf(hit, set));
   }
   // The server states the window it answered. The picker counts pages, so the window becomes one.
   const request = body['request'];
@@ -182,7 +184,17 @@ export function integratedSearchResponse(
     query,
     sources: [...sources.values()],
     results: {
-      class: { totalCount: total, countCapped: false, page, pageSize: answeredLimit, collection: hits },
+      class: {
+        totalCount: total,
+        // Where the server reorders a field's sources it reads the first 1,000 results of each, and a
+        // source that held more makes the count a floor. Read as exact, the tab claimed the field
+        // offered exactly what had been read.
+        countCapped: body['countCapped'] === true,
+        page,
+        pageSize: answeredLimit,
+        collection: hits,
+        receivedCount: body['collection'].length,
+      },
     },
   };
 }
@@ -204,7 +216,7 @@ function hitOf(item: Wire, set: ControlledTermSet): ClassHit | null {
   const definition = item['definition'];
   return {
     type: 'class',
-    sourceSystem: constraintFor(acronym, set)?.sourceSystem || 'bioportal',
+    sourceSystem: constraintFor(acronym, set)?.sourceSystem || DEFAULT_SOURCE_SYSTEM,
     sourceAcronym: acronym,
     termIri: iri,
     termType: item['type'] === 'Value' ? 'value' : 'class',
@@ -219,12 +231,12 @@ function hitOf(item: Wire, set: ControlledTermSet): ClassHit | null {
 /** The server names a term's source by its ontology's address, which ends in the acronym. */
 function acronymOf(source: unknown): string | null {
   if (!text(source)) return null;
-  const acronym = source.split('/').filter(Boolean).at(-1);
-  return acronym === undefined ? null : acronym;
+  const acronym = servedAcronym(source);
+  return acronym === '' ? null : acronym;
 }
 
 function constraintFor(acronym: string, set: ControlledTermSet): ControlledTermConfig | undefined {
-  return set.constraints.find((c) => constraintAcronym(c) === acronym);
+  return set.constraints.find((c) => servedAcronym(constraintAcronym(c)) === acronym);
 }
 
 function sourceOf(hit: ClassHit, set: ControlledTermSet): SourceBlock {

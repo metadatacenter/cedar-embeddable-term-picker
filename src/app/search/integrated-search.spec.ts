@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ControlledTermSet } from './constraint-set';
 import { integratedSearchRequest, integratedSearchResponse, searchableConstraints } from './integrated-search';
+import { at } from '../../testing/at';
 
 const DOID = 'http://purl.obolibrary.org/obo/';
 
@@ -48,32 +49,30 @@ describe('searching within a field', () => {
   it('sends each constraint as the server takes it, and leaves a property out', () => {
     const body = integratedSearchRequest('asthma', field, 20, 20);
     expect(body).toEqual({
-      parameterObject: {
-        inputText: 'asthma',
-        valueConstraints: {
-          branches: [
-            {
-              uri: `${DOID}DOID_4`,
-              acronym: 'DOID',
-              source: 'Human Disease Ontology (DOID)',
-              name: 'disease',
-              maxDepth: 0,
-              version: { id: 'hash-2025', declaredVersion: '2025-12-23' },
-            },
-          ],
-          classes: [{ uri: 'http://ncit/C2926', prefLabel: 'Lung Carcinoma', type: 'OntologyClass', source: 'NCIT' }],
-          ontologies: [{ acronym: 'HP', name: 'Human Phenotype Ontology', sourceSystem: 'bioportal' }],
-          valueSets: [{ uri: 'http://vs/sex', vsCollection: 'CEDARVS', name: 'Sex', numTerms: 3 }],
-          actions: [
-            {
-              action: 'delete',
-              termUri: `${DOID}DOID_2841`,
-              type: 'OntologyClass',
-              source: 'DOID',
-              sourceUri: `${DOID}DOID_4`,
-            },
-          ],
-        },
+      inputText: 'asthma',
+      valueConstraints: {
+        branches: [
+          {
+            uri: `${DOID}DOID_4`,
+            acronym: 'DOID',
+            source: 'Human Disease Ontology (DOID)',
+            name: 'disease',
+            maxDepth: 0,
+            version: { id: 'hash-2025', declaredVersion: '2025-12-23' },
+          },
+        ],
+        classes: [{ uri: 'http://ncit/C2926', prefLabel: 'Lung Carcinoma', type: 'OntologyClass', source: 'NCIT' }],
+        ontologies: [{ acronym: 'HP', name: 'Human Phenotype Ontology', sourceSystem: 'bioportal' }],
+        valueSets: [{ uri: 'http://vs/sex', vsCollection: 'CEDARVS', name: 'Sex', numTerms: 3 }],
+        actions: [
+          {
+            action: 'delete',
+            termUri: `${DOID}DOID_2841`,
+            type: 'OntologyClass',
+            source: 'DOID',
+            sourceUri: `${DOID}DOID_4`,
+          },
+        ],
       },
       limit: 20,
       offset: 20,
@@ -82,15 +81,11 @@ describe('searching within a field', () => {
   });
 
   it('leaves a branch depth to the server when the field records none', () => {
-    const [branch] = field.constraints;
+    const branch = at(field.constraints, 0);
     if (branch.sourceType !== 'ontology-branch') throw new Error('the fixture leads with its branch');
-    const body = integratedSearchRequest(
-      'x',
-      { constraints: [{ ...branch, searchDepth: undefined }], actions: [] },
-      20,
-      0,
-    );
-    expect(body.parameterObject.valueConstraints.branches[0]).not.toHaveProperty('maxDepth');
+    const { searchDepth: _depth, ...withoutDepth } = branch;
+    const body = integratedSearchRequest('x', { constraints: [withoutDepth], actions: [] }, 20, 0);
+    expect(body.valueConstraints.branches[0]).not.toHaveProperty('maxDepth');
   });
 
   it('reads the answer as terms, keeping each one the picker can use', () => {
@@ -178,7 +173,7 @@ describe('searching within a field', () => {
 
 describe('stating a constraint as the integrated search takes it', () => {
   const request = (constraints: ControlledTermSet['constraints'], actions: ControlledTermSet['actions'] = []) =>
-    integratedSearchRequest('q', { constraints, actions }, 20, 0).parameterObject.valueConstraints;
+    integratedSearchRequest('q', { constraints, actions }, 20, 0).valueConstraints;
 
   it('carries the identity, system and release every kind shares, and leaves out what is empty', () => {
     const links = { landingPage: 'https://example.org/hp' };
@@ -288,6 +283,34 @@ describe('stating a constraint as the integrated search takes it', () => {
       { action: 'delete', termUri: 'urn:t', type: 'OntologyClass', source: 'DOID' },
     ]);
   });
+
+  it('prefers ontologyId over a legacy display string in source for class constraints', () => {
+    const request = integratedSearchRequest(
+      'melanoma',
+      {
+        constraints: [
+          {
+            sourceType: 'ontology-term',
+            sourceId: 'http://purl.obolibrary.org/obo/DOID_1909',
+            sourceName: 'melanoma',
+            ontologyId: 'DOID',
+            source: 'Human Disease Ontology (DOID)',
+          },
+        ],
+        actions: [],
+      },
+      25,
+      0,
+    );
+    expect(request.valueConstraints.classes).toEqual([
+      {
+        uri: 'http://purl.obolibrary.org/obo/DOID_1909',
+        prefLabel: 'melanoma',
+        type: 'OntologyClass',
+        source: 'DOID',
+      },
+    ]);
+  });
 });
 
 describe('reading the integrated search answer', () => {
@@ -313,6 +336,8 @@ describe('reading the integrated search answer', () => {
     });
     expect(answer?.results.class?.collection.map((hit) => [hit.sourceAcronym, hit.type])).toEqual([['DOID', 'class']]);
     expect(answer?.results.class?.collection[0]).not.toHaveProperty('definition');
+    // The page is counted as the server sent it, so the terms left out do not end the list.
+    expect(answer?.results.class?.receivedCount).toBe(6);
   });
 
   it('names a term from a source no constraint names as BioPortal, with no name for its source', () => {
@@ -329,7 +354,7 @@ describe('reading the integrated search answer', () => {
 
   it('takes the acronym from the end of the source address, whatever its trailing slash', () => {
     const answer = read({ collection: [term({ source: 'https://data.bioontology.org/ontologies/HP/' })] });
-    expect(answer?.results.class?.collection[0].sourceAcronym).toBe('HP');
+    expect(answer?.results.class?.collection[0]?.sourceAcronym).toBe('HP');
   });
 
   it("names a term's system after the constraint it was found within", () => {
@@ -342,6 +367,15 @@ describe('reading the integrated search answer', () => {
     expect(answer?.sources).toEqual([
       { sourceSystem: 'ols', sourceAcronym: 'DOID', sourceName: 'Disease', served: 'local', pinnable: false },
     ]);
+  });
+
+  it('says the count is a floor where the server says it read only part of a source', () => {
+    expect(read({ totalCount: 1000, countCapped: true })?.results.class).toMatchObject({
+      totalCount: 1000,
+      countCapped: true,
+    });
+    for (const countCapped of [false, null, 'true', 1])
+      expect(read({ countCapped })?.results.class?.countCapped).toBe(false);
   });
 
   it('falls back to the window it asked for when the server states none', () => {

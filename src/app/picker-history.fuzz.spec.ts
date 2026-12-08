@@ -5,6 +5,7 @@ import { TerminologyClient, HierarchyOutcome } from './search/terminology-client
 import { ClassHit, Hierarchy, SearchQuery, SearchResponse } from './search/search-types';
 import { ControlledTermSet } from './search/constraint-set';
 import { Command, commands, checkAsyncHistory, historySeeds } from '../testing/seeded-history';
+import { at } from '../testing/at';
 
 function deferred<T>() {
   let resolve!: (value: T) => void, reject!: (reason: unknown) => void;
@@ -30,7 +31,7 @@ type Request = {
   epoch: number;
   kind: 'search' | 'page' | 'tree' | 'children';
   source: string;
-  version?: string;
+  version?: string | undefined;
   iri?: string;
   offset: number;
   query?: SearchQuery;
@@ -59,7 +60,7 @@ async function replay(history: Command[]) {
   const newest = new Map<string, number>();
   const pending: Request[] = [];
   const emitted: ControlledTermSet[] = [];
-  type Choice = { sourceType: string; source: string; iri?: string; version?: string };
+  type Choice = { sourceType: string; source: string; iri: string | undefined; version: string | undefined };
   let choices: Choice[] = [];
   const choiceOf = (c: ControlledTermSet['constraints'][number]): Choice => ({
     sourceType: c.sourceType,
@@ -142,7 +143,7 @@ async function replay(history: Command[]) {
       nodes: [...picker['nodes']()],
       histories: [...picker['hierarchies']()],
       searching: picker['searching'](),
-      loading: picker['loadingMore'](),
+      appending: picker['appendingTo'](),
       error: picker['error'](),
       emitted,
     });
@@ -168,7 +169,7 @@ async function replay(history: Command[]) {
       expect(JSON.stringify(input.value), 'host constraints are never mutated').toBe(input.snapshot);
   };
   const answer = async (index: number, outcome: number) => {
-    const request = pending.splice(index, 1)[0];
+    const request = at(pending.splice(index, 1), 0);
     const tree = request.kind === 'tree' || request.kind === 'children';
     const live =
       request.epoch === epoch &&
@@ -240,6 +241,7 @@ async function replay(history: Command[]) {
   await mount();
   try {
     for (const command of history) {
+      const row = rows[0];
       if (command.op === 0) {
         const next = `term${command.b % 5}`;
         if (next !== query) {
@@ -248,7 +250,7 @@ async function replay(history: Command[]) {
           fixture.componentRef.setInput('query', query);
         }
       } else if (command.op === 1) {
-        await vi.advanceTimersByTimeAsync([0, 1, 399, 800][command.b % 4]);
+        await vi.advanceTimersByTimeAsync(at([0, 1, 399, 800], command.b % 4));
       } else if (command.op === 2 && pending.length) {
         await answer(command.a % pending.length, command.b % 3);
       } else if (command.op === 3) {
@@ -262,27 +264,27 @@ async function replay(history: Command[]) {
         fixture.componentRef.setInput('terminologyBaseUrl', endpoint);
       } else if (command.op === 5) {
         void picker['loadMore']('class');
-      } else if (command.op === 6 && rows.length) {
-        picker['mark'](rows[0]);
-      } else if (command.op === 7 && rows.length) {
+      } else if (command.op === 6 && row) {
+        picker['mark'](row);
+      } else if (command.op === 7 && row) {
         // The row's own source, which is not the one being asked for while the last answer is on screen.
-        const held = rows[0].sourceAcronym;
+        const held = row.sourceAcronym;
         const version = command.b % 3;
         if (version) pins.set(held, `release${version}`);
         else pins.delete(held);
-        picker['pinTo'](rows[0], { id: version ? `release${version}` : 'current' }, version);
-      } else if (command.op === 8 && rows.length) {
-        void picker['showMore'](rows[0].sourceAcronym, rows[0].termIri);
-      } else if (command.op === 9 && rows.length) {
-        const held = rows[0].sourceAcronym;
+        picker['pinTo'](row, { id: version ? `release${version}` : 'current' }, version);
+      } else if (command.op === 8 && row) {
+        void picker['showMore'](row.sourceAcronym, row.termIri);
+      } else if (command.op === 9 && row) {
+        const held = row.sourceAcronym;
         const version = pins.get(held);
-        const choice: Choice = { sourceType: 'ontology-term', source: held, iri: rows[0].termIri, version };
+        const choice: Choice = { sourceType: 'ontology-term', source: held, iri: row.termIri, version };
         // A row left from before the host changed the field's source is outside the field's vocabulary.
         const allowed =
           held === source &&
-          (!version || outcomes.get(nodeId(held, rows[0].termIri, version)) === 'found') &&
+          (!version || outcomes.get(nodeId(held, row.termIri, version)) === 'found') &&
           !choices.some((held) => JSON.stringify(held) === JSON.stringify(choice));
-        picker['choose'](rows[0]);
+        picker['choose'](row);
         if (allowed) choices.push(choice);
       } else if (command.op === 10) {
         const value: ControlledTermSet = {

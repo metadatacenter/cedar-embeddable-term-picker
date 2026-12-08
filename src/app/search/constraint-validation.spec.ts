@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { displayConstraints, validateConstraints, validIri } from './constraint-validation';
+import { at } from '../../testing/at';
 
 describe('shared model validation at the picker boundary', () => {
   it.each([
@@ -8,10 +9,10 @@ describe('shared model validation at the picker boundary', () => {
     { icon: 'bioportal' },
     { landingPage: 'javascript:alert(1)' },
     { landingPage: 'https://example.org', provider: 'epa' },
-  ])('refuses invalid links %j', (links) => {
+  ])('refuses invalid links %j as a fault of their row', (links) => {
     expect(
       validateConstraints({ constraints: [{ sourceType: 'ontology', ontologyId: 'DOID', links }], actions: [] }),
-    ).toEqual([expect.objectContaining({ code: 'shape' })]);
+    ).toEqual([{ path: 'constraints/0', row: 1, code: 'links' }]);
   });
   it('accepts generic URLs without changing the source or version', () => {
     const constraint = {
@@ -35,7 +36,7 @@ describe('shared model validation at the picker boundary', () => {
   it.each(['\u00a0', '\u2007', '\u202f', '\ufeff'])('preserves a nonblank version id %j', (id) => {
     const draft = { constraints: [{ sourceType: 'ontology', ontologyId: 'DOID', version: { id } }], actions: [] };
     expect(validateConstraints(draft)).toEqual([]);
-    expect(draft.constraints[0].version.id).toBe(id);
+    expect(at(draft.constraints, 0).version.id).toBe(id);
   });
   it.each(['urn:x\u0085', 'urn:x\ud800', 'urn:x\ufffe', 'urn:x\ue000', 'urn:x#a#b', 'urn:', 'http://'])(
     'refuses malformed identifiers %j',
@@ -111,6 +112,9 @@ describe('validating a constraint draft', () => {
     expect(codes([{ ...branch, searchDepth: 3 }])).toEqual([]);
     for (const searchDepth of [-1, 1.5, Number.NaN, '2'])
       expect(codes([{ ...branch, searchDepth }])).toEqual(['depth']);
+    // The Java libraries read a depth as an int, so the largest they hold is the largest allowed.
+    expect(codes([{ ...branch, searchDepth: 2147483647 }])).toEqual([]);
+    expect(codes([{ ...branch, searchDepth: 2147483648 }])).toEqual(['depth']);
     expect(codes([{ ...ontology, searchDepth: -1 }])).toEqual([]);
   });
 
@@ -122,10 +126,29 @@ describe('validating a constraint draft', () => {
     expect(codes([{ ...term, propertyKind: 'functional' }])).toEqual([]);
   });
 
+  it('keeps one IRI apart as a property of two kinds, as OWL lets it be', () => {
+    expect(codes([property, { ...property, propertyKind: 'object' }])).toEqual([]);
+    expect(codes([property, { ...property, sourceName: 'another label' }])).toEqual(['duplicate']);
+  });
+
+  it('refuses a source system that is not text', () => {
+    expect(codes([{ ...ontology, sourceSystem: 'agroportal' }])).toEqual([]);
+    for (const sourceSystem of ['', ' ', 7, null])
+      expect(codes([{ ...ontology, sourceSystem }])).toEqual(['identifier']);
+  });
+
   it('refuses a release that is not an object with a content hash', () => {
     expect(codes([{ ...ontology, version: ['hash'] }])).toEqual(['version']);
     expect(codes([{ ...ontology, version: {} }])).toEqual(['version']);
     expect(codes([{ ...ontology, version: { id: 'hash' } }])).toEqual([]);
+  });
+
+  it('refuses a release whose date or declared version is not text, which the picker shows', () => {
+    expect(
+      codes([{ ...ontology, version: { id: 'hash', effectiveDate: '2026-01-01', declaredVersion: '1.2' } }]),
+    ).toEqual([]);
+    expect(codes([{ ...ontology, version: { id: 'hash', effectiveDate: 20260101 } }])).toEqual(['version']);
+    expect(codes([{ ...ontology, version: { id: 'hash', declaredVersion: null } }])).toEqual(['version']);
   });
 
   it('refuses the second of two constraints that say the same thing', () => {
@@ -153,6 +176,19 @@ describe('validating a constraint draft', () => {
       );
     });
 
+    it('reads its source as an IRI that need not be absolute, as the legacy editor writes it', () => {
+      expect(codes([], [{ ...remove, sourceUri: 'template' }])).toEqual([]);
+      expect(
+        codes(
+          [],
+          [
+            { ...remove, to: 3 },
+            { ...remove, action: 'move', to: 2147483647 },
+          ],
+        ),
+      ).toEqual([]);
+    });
+
     it.each([
       ['an unknown action', { action: 'rename' }],
       ['a term that is not an IRI', { termUri: 'bare' }],
@@ -162,6 +198,9 @@ describe('validating a constraint draft', () => {
       ['a move with no position', { action: 'move' }],
       ['a move to a negative position', { action: 'move', to: -1 }],
       ['a move to a fractional position', { action: 'move', to: 1.5 }],
+      ['a move past the largest Java int', { action: 'move', to: 2147483648 }],
+      ['a delete with a position that is not one', { to: -1 }],
+      ['a source that is not an IRI', { sourceUri: 'has space' }],
     ])('is refused with %s', (_, change) => {
       expect(validateConstraints({ constraints: [], actions: [remove, { ...remove, ...change }] })).toEqual([
         { path: 'actions/1', row: 2, code: 'action' },
@@ -171,6 +210,18 @@ describe('validating a constraint draft', () => {
     it('is refused when it is not an object', () => {
       expect(codes([], [null])).toEqual(['action']);
     });
+  });
+
+  it('refuses unknown version keys and invalid optional constraint fields', () => {
+    expect(codes([{ ...ontology, version: { id: 'h', superseded: true } }])).toEqual(['version']);
+    expect(codes([{ ...ontology, iri: 'not an iri' }])).toEqual(['identifier']);
+    expect(codes([{ ...ontology, uri: 'not an iri' }])).toEqual(['identifier']);
+    expect(codes([{ ...ontology, numTerms: null }])).toEqual([]);
+    expect(codes([{ ...valueSet, numTerms: null }])).toEqual([]);
+    expect(codes([{ ...ontology, numTerms: -1 }])).toEqual(['identifier']);
+    expect(codes([{ ...ontology, numTerms: 2147483648 }])).toEqual(['identifier']);
+    expect(codes([{ ...valueSet, numTerms: 1.5 }])).toEqual(['identifier']);
+    expect(codes([{ ...term, termType: 'Class' }])).toEqual(['identifier']);
   });
 });
 

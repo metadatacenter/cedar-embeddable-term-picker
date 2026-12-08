@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.3] - 2026-12-08
+
+Aligns with `cedar-model-typescript-library@1.0.34`.
+
+### Changed
+
+- Aligns the custom element contract, fail-closed endpoint validation, design-token scoping, and diagnostics, and adopts flat integrated-search and canonical terminology hierarchy pagination fields.
+- Ships standalone TypeScript declarations usable without installing the model library, and times out stalled terminology requests after 30 seconds.
+
+### Fixed
+
+- Improves keyboard, IME Escape, focus restoration, forced-colours framing, and locale-aware number formatting across search, hierarchy, and narrowing panels.
+- Hardens constraint validation, reactive Proxy constraint handling, multi-release term lookup, and concurrent property-panel requests.
+
 ## [1.0.2] - 2026-12-06
 
 Aligns with `cedar-model-typescript-library@1.0.33`.

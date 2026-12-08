@@ -22,11 +22,11 @@ that connection and decides how to apply and store selections.
 CEDAR provides three components for designing templates, choosing vocabularies,
 and collecting metadata:
 
-| Component | Role |
-|---|---|
-| [CEDAR Embeddable Designer (CED)](https://metadatacenter.readthedocs.io/en/latest/cedar-embeddable-designer/) | Authors templates and reusable elements, including their fields, structure, constraints, and defaults. The included Field Designer authors standalone fields. |
-| [CEDAR Embeddable Term Picker (CETP)](https://metadatacenter.readthedocs.io/en/latest/cedar-embeddable-term-picker/) | Searches vocabularies and selects field constraints and default terms during authoring. It also supports ontology-property selection. |
-| [CEDAR Embeddable Editor (CEE)](https://metadatacenter.readthedocs.io/en/latest/cedar-embeddable-editor/) | Renders a template for metadata entry or read-only display and returns the resulting metadata instance. |
+| Component                                                                                                            | Role                                                                                                                                                          |
+| -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [CEDAR Embeddable Designer (CED)](https://metadatacenter.readthedocs.io/en/latest/cedar-embeddable-designer/)        | Authors templates and reusable elements, including their fields, structure, constraints, and defaults. The included Field Designer authors standalone fields. |
+| [CEDAR Embeddable Term Picker (CETP)](https://metadatacenter.readthedocs.io/en/latest/cedar-embeddable-term-picker/) | Searches vocabularies and selects field constraints and default terms during authoring. It also supports ontology-property selection.                         |
+| [CEDAR Embeddable Editor (CEE)](https://metadatacenter.readthedocs.io/en/latest/cedar-embeddable-editor/)            | Renders a template for metadata entry or read-only display and returns the resulting metadata instance.                                                       |
 
 In a typical workflow, an author designs a template in CED and uses CETP to
 choose its controlled vocabularies and default terms. CED applies those
@@ -117,11 +117,58 @@ Set properties after `customElements.whenDefined()`, with the service and
 selection settings before the query. Arrays, objects, and numbers must be
 JavaScript properties, rather than HTML attributes.
 
+Keep the element in the document while it is in use. Angular Elements destroys
+the picker ten milliseconds after its element leaves the document. Attached
+again, the element starts a new picker with default settings and an empty
+draft, and neither the properties set earlier nor the element's attributes
+reach it, so the host sets them again. A move that detaches and reattaches the
+element in one task, such as `appendChild` to another parent, keeps the picker
+as it was.
+
 The picker uses the CEDAR terminology server's version-aware search API, not
 BioPortal directly. An older deployment providing only metadata-entry
 autocomplete is insufficient. Without `terminologyBaseUrl`, requests go to
-the host page's own origin. A separate origin needs CORS support; keep upstream
-credentials on the server.
+the host page's own origin. The base can be an absolute `http` or `https` URL,
+or a path such as `/terminology/`. The picker reports any other value, and a URL
+with credentials, a query or a fragment, as a configuration error. A separate
+origin needs CORS support; keep upstream credentials on the server. A request
+the server has not answered after 30 seconds ends, and the picker says that the
+server did not answer.
+
+### Hosts with a Content Security Policy
+
+A page whose Content Security Policy refuses inline styles has to give the
+picker a nonce. The picker's styles are `<style>` elements in its shadow root,
+and the default bundle registers its fonts with one more `<style>` element in
+the document's head. Angular adds the nonce to each of them when an element in
+the page's `<body>` carries it in an `ngCspNonce` attribute. The picker element
+itself can carry it:
+
+```html
+<cedar-embeddable-term-picker ngCspNonce="NONCE"></cedar-embeddable-term-picker>
+```
+
+`NONCE` stands for the value the page's policy names. Angular reads the
+attribute once, when the first picker on the page starts, so it must be in the
+page by then. Angular looks only inside the body, and an `ngCspNonce` on
+`<body>` itself is not found.
+
+Beside the nonce in `style-src`, the policy has to admit four things:
+
+- the bundle in `script-src`, with the host's own scripts, such as the inline
+  setup script above;
+- `data:` in `font-src`, because the default bundle embeds its fonts as `data:`
+  URLs (the host-fonts bundle registers no fonts);
+- `data:` in `img-src`, because the search field's clear button is a `data:`
+  image;
+- the terminology server in `connect-src`.
+
+The browser tests run the picker under this policy, which admits it with
+nothing refused:
+
+```text
+default-src 'none'; script-src 'self'; style-src 'nonce-NONCE'; font-src data:; img-src data:; connect-src 'self'
+```
 
 ## Constraints and Selections
 
@@ -135,20 +182,30 @@ set. The host owns its original set until that result is applied.
 | `constraintsSelected` | **Done** returns `{ constraints, actions }`.                      |
 | `cancelled`           | The host can close the picker without applying the draft.         |
 
+The picker dispatches each event on its element. No event bubbles or crosses a
+shadow root, so listen on the element rather than on an ancestor.
+`constraintsChanged` follows the author's edits only: the draft a host sets
+through `constraintSet` raises none.
+
 Preserve both constraints and actions, including identifiers, source information,
 and pinned versions. Existing exclusions and result-position actions are retained;
 their authoring controls and constraint reordering are not available in this
 release. Serialization belongs to the host's model library.
 
 `termTypes` chooses among `ontology`, `branch`, `class`, `valueSet`, and `property`.
-Omitting it enables all five; an empty array enables none. `maximumTerms` is an
+Omitted, it enables all five in `constraints` mode, every kind but `property` in
+`constraint` mode, and `class` alone in `term` mode. An empty array enables none. `maximumTerms` is an
 optional positive whole-number limit on table entries. A whole ontology counts
 as one entry.
 
 For an individual default term, use a fresh picker with `selectionMode = 'term'`,
 supply the field's set through `fieldConstraints`, and listen for `selected`.
-Leave `termTypes` and `maximumTerms` unset, because assigning either selects the
-table workflow. The search respects the field's constraints, but the host should
+A set with no constraints leaves the search to `sources`. A set whose constraints
+the search can take none of, such as an ontology with no acronym, is refused as
+invalid rather than searched more widely.
+Leave `termTypes` and `maximumTerms` unset. Term mode chooses one term and never
+shows the table. A `selectionMode` other than the three modes is read as
+`constraints`. The search respects the field's constraints, but the host should
 verify the chosen default against the current field before applying it.
 
 Property selection uses `termTypes = ['property']`. Returned properties are
@@ -162,12 +219,15 @@ single-selection integrations.
 
 ## Appearance and Language
 
-Set `language` to `en` or `hu`, as a property or attribute. English is the
-default. Language can change at runtime, and multiple pickers can use different
+Set `language` to `en` or `hu`, as a property or attribute. A tag with a
+region, such as `hu-HU` from `navigator.language`, is read by its language.
+English is the default, and the language for any other value. Language can change at runtime, and multiple pickers can use different
 languages and service URLs. Server-provided vocabulary labels are not translated.
 
 The component uses Shadow DOM. Its supported CSS custom properties let a host
-adjust colors, fonts, and text size without styling private component selectors:
+adjust colors, fonts, and text size without styling private component selectors.
+Set them on the element or on any ancestor, such as a theme container. A value
+on the element wins over an inherited one:
 
 ```css
 cedar-embeddable-term-picker {

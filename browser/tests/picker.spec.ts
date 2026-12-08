@@ -22,6 +22,20 @@ import {
  * keeps them passing.
  */
 
+const MELANOMA_TERMS = [
+  classHit('NCIT', 'Melanoma', {
+    descendantCount: 321,
+    under: 'Melanocytic Neoplasm',
+    names: [{ label: 'Cutaneous melanoma' }, { label: 'mélanome', language: 'fr' }],
+  }),
+  classHit('DOID', 'melanoma', {
+    descendantCount: 31,
+    definition:
+      'A cell type cancer that has_material_basis_in abnormally proliferating cells derived from melanocytes.',
+  }),
+  classHit('OCHV', '6188', { matched: { label: 'HIV disease', language: 'en' } }),
+];
+
 const MELANOMA = {
   sources: [
     source('NCIT', {
@@ -36,22 +50,7 @@ const MELANOMA = {
     source('GONE', { served: 'unavailable', reason: 'sourceUnknown' }),
   ],
   results: {
-    class: results(
-      [
-        classHit('NCIT', 'Melanoma', {
-          descendantCount: 321,
-          under: 'Melanocytic Neoplasm',
-          names: [{ label: 'Cutaneous melanoma' }, { label: 'mélanome', language: 'fr' }],
-        }),
-        classHit('DOID', 'melanoma', {
-          descendantCount: 31,
-          definition:
-            'A cell type cancer that has_material_basis_in abnormally proliferating cells derived from melanocytes.',
-        }),
-        classHit('OCHV', '6188', { matched: { label: 'HIV disease', language: 'en' } }),
-      ],
-      { totalCount: 5439, distinctLabelCount: 2552 },
-    ),
+    class: results(MELANOMA_TERMS, { totalCount: 5439, distinctLabelCount: 2552 }),
     branch: results(
       [
         branchHit('RH-MESH', 'Melanoma', 'Neuroendocrine Tumors', 13),
@@ -111,11 +110,14 @@ test('a source the host pins is searched at its release, not at latest', async (
   );
   // Start below the corpus-wide query minimum, so the demo host cannot search or
   // paginate before this test supplies its pinned sources. Keep every request recorded.
-  await page.route((url) => url.pathname === '/', async (route) => {
-    const response = await route.fetch();
-    const body = (await response.text()).replace('query="disease"', 'query="d"');
-    await route.fulfill({ response, body });
-  });
+  await page.route(
+    (url) => url.pathname === '/',
+    async (route) => {
+      const response = await route.fetch();
+      const body = (await response.text()).replace('query="disease"', 'query="d"');
+      await route.fulfill({ response, body });
+    },
+  );
   await openPicker(page);
   await page.locator('cedar-embeddable-term-picker').evaluate(
     (element, sources) => {
@@ -235,7 +237,7 @@ test('branches fold across and within ontologies, and open onto their parents', 
     termIri: query.get('term_iri'),
     termLabel: 'Melanoma',
     path: [{ termIri: 'http://rh-mesh/parent', termLabel: 'Neuroendocrine Tumors' }],
-    childCount: 0,
+    totalCount: 0,
     descendantCount: 13,
   }));
   await children.nth(0).click();
@@ -338,7 +340,7 @@ test('a host can re-point the contract, and nothing else', async ({ page }) => {
   });
   await search(page, 'melanoma');
 
-  // Rules in the outer tree beat :host, so the component's values are defaults rather than a floor.
+  // A value set on the element is the one used, so the component's values are defaults rather than a floor.
   const picker = page.locator('cedar-embeddable-term-picker');
   await expect(picker).toHaveCSS('color', 'rgb(17, 17, 17)');
   await expect(picker).toHaveCSS('font-size', '16px');
@@ -367,7 +369,21 @@ test('a host can re-point the contract, and nothing else', async ({ page }) => {
   expect(rowHeight).toBeLessThan(40);
 });
 
-test('escape leaves the picker', async ({ page }) => {
+test("a theme an ancestor declares reaches the picker, and the element's own value wins over it", async ({ page }) => {
+  await stubSearch(page, () => MELANOMA);
+  await openPicker(page);
+  await page.addStyleTag({
+    content: `body { --cetp-color-primary: rgb(128, 0, 128); --cetp-color-text: rgb(17, 17, 17); }`,
+  });
+  await search(page, 'melanoma');
+  const picker = page.locator('cedar-embeddable-term-picker');
+  await expect(picker).toHaveCSS('color', 'rgb(17, 17, 17)');
+  await expect(picker.locator('.tab.active')).toHaveCSS('border-bottom-color', 'rgb(128, 0, 128)');
+  await page.addStyleTag({ content: 'cedar-embeddable-term-picker { --cetp-color-text: rgb(34, 34, 34); }' });
+  await expect(picker).toHaveCSS('color', 'rgb(34, 34, 34)');
+});
+
+test('escape leaves the picker and keeps the query typed into it', async ({ page }) => {
   await stubSearch(page, () => MELANOMA);
   await openPicker(page);
   const cancelled: number[] = [];
@@ -377,8 +393,12 @@ test('escape leaves the picker', async ({ page }) => {
       .querySelector('cedar-embeddable-term-picker')!
       .addEventListener('cancelled', () => (window as unknown as { recordCancel: () => void }).recordCancel()),
   );
-  await page.locator('cedar-embeddable-term-picker input[type=search]').press('Escape');
+  // Chromium and Firefox erase a search field's text on Escape unless the picker prevents it.
+  const field = page.locator('cedar-embeddable-term-picker input[type=search]');
+  await field.fill('melanoma');
+  await field.press('Escape');
   expect(cancelled).toHaveLength(1);
+  await expect(field).toHaveValue('melanoma');
 });
 
 test('a source that could not be searched is announced, not silently absent', async ({ page }) => {
@@ -541,7 +561,7 @@ test('a term picked from the tree becomes what the tree is about, ancestors kept
           children: [
             { termIri: 'http://ncit/Spitzoid', termLabel: 'Spitzoid Melanoma', hasChildren: false, descendantCount: 0 },
           ],
-          childCount: 1,
+          totalCount: 1,
           descendantCount: 4,
         }
       : {
@@ -549,7 +569,7 @@ test('a term picked from the tree becomes what the tree is about, ancestors kept
           termIri: query.get('term_iri'),
           termLabel: 'Melanoma',
           children: [{ termIri: amelanotic, termLabel: 'Amelanotic Melanoma', hasChildren: true, descendantCount: 4 }],
-          childCount: 1,
+          totalCount: 1,
           descendantCount: 321,
         },
   );
@@ -614,7 +634,7 @@ test('a term selected in one release is looked for in the next, and falls back w
         termIri: iri,
         termLabel: iri === inBoth ? 'In Both' : 'Gone Later',
         path: [{ termIri: 'http://ncit/Melanoma', termLabel: 'Melanoma' }],
-        childCount: 0,
+        totalCount: 0,
         descendantCount: 0,
       };
     }
@@ -628,7 +648,7 @@ test('a term selected in one release is looked for in the next, and falls back w
             { termIri: goneLater, termLabel: 'Gone Later', hasChildren: false, descendantCount: 0 },
           ]
         : [{ termIri: inBoth, termLabel: 'In Both', hasChildren: false, descendantCount: 0 }],
-      childCount: old ? 2 : 1,
+      totalCount: old ? 2 : 1,
       descendantCount: 2,
     };
   });
@@ -712,8 +732,8 @@ test('a node bigger than one read scrolls on rather than ending early', async ({
       termIri: query.get('term_iri'),
       termLabel: 'Melanoma',
       children: ALL.slice(offset, offset + 50),
-      childCount: ALL.length,
-      offset,
+      totalCount: ALL.length,
+      currentOffset: offset,
       descendantCount: ALL.length,
     };
   });
@@ -778,7 +798,7 @@ test('a marked term shows what it is offering', async ({ page }) => {
               descendantCount: 0,
             },
           ],
-      childCount: 4,
+      totalCount: 4,
       descendantCount: 321,
     };
   });
@@ -1039,6 +1059,21 @@ test('nothing is said to match or not before a search has answered', async ({ pa
 });
 
 test('the list fills itself, asks for one type, and keeps the ontologies it learns', async ({ page }) => {
+  // A first page the server can follow with another: twenty-five labels, as it pages terms. A page
+  // of fewer is the whole list, and nothing is asked for after it.
+  const first = {
+    ...MELANOMA,
+    results: {
+      ...MELANOMA.results,
+      class: results(
+        [
+          ...MELANOMA_TERMS,
+          ...Array.from({ length: 23 }, (_, i) => classHit('NCIT', `melanoma ${String(i).padStart(2, '0')}`)),
+        ],
+        { totalCount: 5439, distinctLabelCount: 2552 },
+      ),
+    },
+  };
   const recorded = await stubSearch(page, (body) =>
     pageOf(body) === 2
       ? {
@@ -1051,8 +1086,10 @@ test('the list fills itself, asks for one type, and keeps the ontologies it lear
             }),
           },
         }
-      : MELANOMA,
+      : first,
   );
+  // A box tall enough that a full page leaves room below it.
+  await page.setViewportSize({ width: 1280, height: 2400 });
   await openPicker(page);
   await search(page, 'melanoma');
 
@@ -1081,7 +1118,7 @@ test('the list fills itself, asks for one type, and keeps the ontologies it lear
 
   // Appended once. A page appended to itself folds into the row it repeats, so the number of rows
   // cannot show it. The row's count of the terms under it, and the terms themselves, can.
-  await expect(page.locator('cedar-embeddable-term-picker .rowhead')).toHaveCount(3);
+  await expect(page.locator('cedar-embeddable-term-picker .rowhead')).toHaveCount(26);
   await expect(arrived).toHaveCount(1);
   await expect(arrived).toContainText('in 1 ontology');
 
@@ -1125,7 +1162,7 @@ test('the release count opens the whole history, and choosing from it pins', asy
     sourceAcronym: query.get('source_acronym'),
     termIri: query.get('term_iri'),
     termLabel: `Melanoma at ${query.get('version_id') ?? 'latest'}`,
-    childCount: 0,
+    totalCount: 0,
     descendantCount: 0,
   }));
   await openPicker(page);
@@ -1289,7 +1326,7 @@ test('a capped list of children says how much of itself is on screen', async ({ 
       { termIri: 'http://ncit/B', termLabel: 'Balloon Cell Melanoma', hasChildren: false, descendantCount: 0 },
       { termIri: 'http://ncit/C', termLabel: 'Cutaneous Melanoma', hasChildren: false, descendantCount: 0 },
     ],
-    childCount: 194,
+    totalCount: 194,
     descendantCount: 321,
   }));
   await openPicker(page);
@@ -1330,7 +1367,7 @@ test('a term the pinned release does not hold cannot be recorded', async ({ page
           termIri: query.get('term_iri'),
           termLabel: 'Melanoma',
           children: [],
-          childCount: 0,
+          totalCount: 0,
           descendantCount: 0,
         },
   );
@@ -1410,7 +1447,7 @@ test('a value set the pinned release does not hold cannot be recorded', async ({
               sourceAcronym: 'CEDARVS',
               termIri: iri,
               termLabel: 'Study Type',
-              childCount: 4,
+              totalCount: 4,
               descendantCount: 4,
             },
           },
@@ -1440,7 +1477,7 @@ test('a value set the pinned release does not hold cannot be recorded', async ({
   await picker.locator('.release').nth(2).click();
   const chosen = picker.locator('.chosen');
   await expect(chosen.locator('.blocked')).toHaveText('Checking whether this release contains the term.');
-  expect(asked.map((query) => [query.get('term_iri'), query.get('version_id'), query.get('type')])).toEqual([
+  expect(asked.map((query) => [query.get('term_iri'), query.get('version_id'), query.get('kind')])).toEqual([
     [iri, 'hash-old', 'valueSet'],
   ]);
   answer();
@@ -1785,7 +1822,7 @@ async function stubReleasesAndTree(page: import('@playwright/test').Page): Promi
       { termIri: 'http://ncit/Acral', termLabel: 'Acral Melanoma', hasChildren: true, descendantCount: 3 },
       { termIri: 'http://ncit/Nodular', termLabel: 'Nodular Melanoma', hasChildren: false, descendantCount: 0 },
     ],
-    childCount: 2,
+    totalCount: 2,
     descendantCount: 321,
   }));
 }
@@ -2142,6 +2179,52 @@ test("a narrowing candidate's name carries its whole text as a title", async ({ 
   );
 });
 
+test('the narrowing panel follows its chip when the picker scrolls within its own shadow root', async ({ page }) => {
+  await stubSearch(page, (body) =>
+    body.ontologyOrder === 'matches'
+      ? {
+          sources: [source('NCIT', { name: 'National Cancer Institute Thesaurus' })],
+          results: { ontology: results([ontologyHit('NCIT', 950, false)]) },
+        }
+      : MELANOMA,
+  );
+  await page.goto('/?mode=constraints');
+  const picker = page.locator('cedar-embeddable-term-picker');
+  await picker.locator('.picker').waitFor();
+  // A host of fixed height, as the designer's dialog is, leaves the picker to scroll within itself.
+  await picker.evaluate((host) => ((host as HTMLElement).style.height = '260px'));
+  await search(page, 'melanoma');
+  await picker.locator('.filter-chip button').first().click();
+  await expect(picker.locator('.filter-popover .candidate')).toHaveCount(1);
+  const scroller = picker.locator('.picker');
+  const offset = () =>
+    picker.evaluate((host) => {
+      const chip = host.shadowRoot!.querySelector('.filter-chip')!.getBoundingClientRect();
+      const panel = host.shadowRoot!.querySelector('.filter-popover')!.getBoundingClientRect();
+      return { chip: chip.bottom, gap: panel.top - chip.bottom };
+    });
+  const before = await offset();
+  // The click scrolled the chip into view first, by an amount each engine decides, so the picker
+  // scrolls on by a known distance from wherever that left it.
+  const scrolled = await scroller.evaluate((element) => {
+    const from = element.scrollTop;
+    element.scrollTop = from + 40 <= element.scrollHeight - element.clientHeight ? from + 40 : from - 40;
+    return element.scrollTop - from;
+  });
+  expect(scrolled).not.toBe(0);
+  await expect.poll(async () => (await offset()).chip).toBeCloseTo(before.chip - scrolled, 0);
+  await expect.poll(async () => (await offset()).gap).toBeCloseTo(before.gap, 1);
+});
+
+test("the table keeps its layout when a host replaces the element's classes", async ({ page }) => {
+  await page.goto('/?mode=constraints');
+  const picker = page.locator('cedar-embeddable-term-picker');
+  await picker.locator('.picker').waitFor();
+  await picker.evaluate((host) => host.setAttribute('class', 'host-styled'));
+  await expect(picker).toHaveCSS('display', 'flex');
+  await expect(picker).toHaveCSS('flex-direction', 'column');
+});
+
 test('the narrowing panel opens on the side of its chip that has more room, and is given that room', async ({
   page,
 }) => {
@@ -2172,7 +2255,7 @@ test('the narrowing panel opens on the side of its chip that has more room, and 
       return {
         chip: { top: chip.top, bottom: chip.bottom },
         panel: { top: box.top, bottom: box.bottom },
-        given: parseFloat(panel.style.getPropertyValue('--cetp-popover-available')),
+        given: parseFloat(panel.style.getPropertyValue('--_cetp-popover-available')),
         above: chip.top - 2 * gap,
         below: innerHeight - chip.bottom - 2 * gap,
         gap,
@@ -2245,6 +2328,55 @@ for (const mode of ['constraints', 'constraint']) {
     const boxes = laid.flatMap((item) => item.boxes);
     for (const [index, box] of boxes.entries())
       if (index) expect(box.top).toBeGreaterThanOrEqual(boxes[index - 1].bottom - 0.5);
+  });
+}
+
+for (const [outcome, said] of [
+  [
+    'failed',
+    'The releases could not be read. The terminology server answered 500. Close and reopen the list to try again.',
+  ],
+  ['brought none', 'The terminology server lists no releases of NCIT.'],
+] as const) {
+  test(`a release history whose read ${outcome} says so in its panel, and reopening reads it again`, async ({
+    page,
+  }) => {
+    let reads = 0;
+    await stubSearch(page, (body) =>
+      body.includeVersions
+        ? {
+            sources: [
+              source('NCIT', {
+                name: 'National Cancer Institute Thesaurus',
+                versionCount: 3,
+                versions: reads === 1 && outcome === 'brought none' ? [] : RELEASES,
+              }),
+            ],
+            results: { ontology: results([]) },
+          }
+        : MELANOMA,
+    );
+    await page.route('**/search', async (route) => {
+      if (!route.request().postDataJSON().includeVersions) return route.fallback();
+      reads += 1;
+      if (reads === 1 && outcome === 'failed') return route.fulfill({ status: 500, body: '' });
+      return route.fallback();
+    });
+    await page.goto('/?mode=constraints');
+    await search(page, 'melanoma');
+    const picker = page.locator('cedar-embeddable-term-picker');
+    await picker.getByRole('tab', { name: /^Ontologies/ }).click();
+    const row = picker.locator('.results > .hits > .hit', { hasText: 'NCIT' });
+    const count = row.locator('button.of');
+    await count.click();
+    const history = row.locator('.history');
+    await expect(history).toHaveText(said);
+    // The search itself succeeded, so the notices above the results say nothing of the history.
+    await expect(picker.locator('.notice', { hasText: /500|releases/ })).toHaveCount(0);
+    await count.click();
+    await count.click();
+    await expect(history.locator('button.release')).toHaveCount(3);
+    expect(reads).toBe(2);
   });
 }
 

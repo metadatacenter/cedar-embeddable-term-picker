@@ -47,7 +47,9 @@
     "effectiveDate": "effective date",
     "contentHash": "content hash",
     "noDeclaredVersion": "no declared version",
-    "reading": "Reading the releases…"
+    "reading": "Reading the releases…",
+    "failed": "The releases could not be read. {{reason}} Close and reopen the list to try again.",
+    "none": "The terminology server lists no releases of {{acronym}}."
   },
   "bar": {
     "findTerms": "Find terms",
@@ -103,7 +105,8 @@
     "branch": "Branches",
     "ontology": "Ontologies",
     "valueSet": "Value sets",
-    "property": "Properties"
+    "property": "Properties",
+    "label": "Result kinds"
   },
   "status": {
     "searching": "searching…",
@@ -147,6 +150,7 @@
   "results": {
     "obsolete": "obsolete",
     "matched": "matched {{label}}",
+    "under": "under {{label}}",
     "noTerms": "No terms match.",
     "noBranches": "No branches match. A branch is a term with descendants.",
     "noTermsMatch": "no terms match",
@@ -160,10 +164,9 @@
     "noProperties": "No properties match.",
     "noValueSets": "No value set matches."
   },
-  "authority": {
-    "url": "direct download"
-  },
   "errors": {
+    "terminologyNotConfigured": "Terminology search is unavailable until terminologyBaseUrl is configured.",
+    "terminologyBaseUrl": "terminologyBaseUrl must be an http or https URL, or a path such as /terminology/, without credentials, a query or a fragment.",
     "maximumTerms": "maximumTerms must be a positive whole number, or omitted for no limit.",
     "termTypes": "termTypes must be an array of class, branch, ontology, valueSet or property.",
     "tooManyToApply": {
@@ -197,7 +200,8 @@
     "invalidResponse": "The terminology server returned an incomplete response. Please retry.",
     "sources": "The supplied vocabulary scope is invalid.",
     "fieldConstraints": "The supplied constraints to search within are invalid.",
-    "unreachable": "The terminology server could not be reached. Check your connection and try again."
+    "unreachable": "The terminology server could not be reached. Check your connection and try again.",
+    "timedOut": "The terminology server did not answer within {{seconds}} seconds. Try again."
   },
   "table": {
     "label": "Field constraints",
@@ -230,7 +234,10 @@
       "valueSet": "Value set",
       "ontologyProperty": "Property"
     },
-    "removeAction": "Remove action {{number}}"
+    "removeAction": "Remove action {{number}}",
+    "added": "Added {{label}}.",
+    "removed": "Removed {{label}}.",
+    "actionRemoved": "Removed action {{number}}."
   },
   "property": {
     "details": "Property details",

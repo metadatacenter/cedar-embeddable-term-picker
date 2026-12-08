@@ -5,7 +5,7 @@ import { resolve, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { build } from 'esbuild';
-import { modelRuntimeSha256 } from './model-runtime.mjs';
+import { modelEntryPath, modelRuntimeSha256 } from './model-runtime.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const output = resolve(root, 'dist/integration');
@@ -22,8 +22,12 @@ function fingerprint(base, paths) {
       hash.update('missing\0');
       return;
     }
-    if (statSync(path).isDirectory()) for (const name of readdirSync(path).sort()) visit(resolve(path, name));
-    else hash.update(readFileSync(path));
+    if (statSync(path).isDirectory()) {
+      for (const name of readdirSync(path).sort()) {
+        if (name === 'node_modules' || name === '.git') continue;
+        visit(resolve(path, name));
+      }
+    } else hash.update(readFileSync(path));
     hash.update('\0');
   }
   for (const path of paths) visit(resolve(base, path));
@@ -43,7 +47,7 @@ function runtimes() {
             version: metadata.version,
             ...(name === 'cedar-model-typescript-library'
               ? {
-                  sha256: fingerprint(dir, ['package.json', existsSync(resolve(dir, 'esm')) ? 'esm' : metadata.module]),
+                  sha256: fingerprint(dir, ['package.json', modelEntryPath(dir, metadata)]),
                   runtimeSha256: modelRuntimeSha256(dir),
                 }
               : {}),
@@ -63,17 +67,26 @@ function source() {
   ]);
 }
 const names = ['integration.mjs', 'integration-manifest.json', 'integration-licenses.txt'];
-export function integrationFiles() {
-  const manifest = json(resolve(output, 'integration-manifest.json'));
-  const bytes = readFileSync(resolve(output, 'integration.mjs'));
+/** What the integration modules are built from: the picker's sources and the shared runtimes. */
+export function integrationInputs() {
+  return { source: source(), runtimes: runtimes() };
+}
+/**
+ * The integration files to package, read from `directory`. They are refused unless the manifest
+ * describes the module's bytes and was built from the sources and runtimes there are now.
+ */
+export function integrationFiles(directory = output) {
+  const manifest = json(resolve(directory, 'integration-manifest.json'));
+  const bytes = readFileSync(resolve(directory, 'integration.mjs'));
+  const inputs = integrationInputs();
   if (
-    manifest.source !== source() ||
-    JSON.stringify(manifest.runtimes) !== JSON.stringify(runtimes()) ||
+    manifest.source !== inputs.source ||
+    JSON.stringify(manifest.runtimes) !== JSON.stringify(inputs.runtimes) ||
     manifest.sha256 !== sha256(bytes) ||
     manifest.bytes !== bytes.length
   )
     throw new Error('Integration modules are stale or modified. Rebuild the production package.');
-  return Object.fromEntries(names.map((name) => [name, readFileSync(resolve(output, name))]));
+  return Object.fromEntries(names.map((name) => [name, readFileSync(resolve(directory, name))]));
 }
 async function main() {
   const before = source(),

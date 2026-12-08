@@ -47,7 +47,9 @@
     "effectiveDate": "hatálybalépés dátuma",
     "contentHash": "tartalmi hash",
     "noDeclaredVersion": "nincs megadott verzió",
-    "reading": "Kiadások beolvasása…"
+    "reading": "Kiadások beolvasása…",
+    "failed": "A kiadásokat nem sikerült beolvasni. {{reason}} Zárja be, majd nyissa meg újra a listát az újbóli próbálkozáshoz.",
+    "none": "A terminológiai szerver nem sorolja fel a(z) {{acronym}} egyetlen kiadását sem."
   },
   "bar": {
     "findTerms": "Fogalmak keresése",
@@ -103,7 +105,8 @@
     "branch": "Ágak",
     "ontology": "Ontológiák",
     "valueSet": "Értékkészletek",
-    "property": "Tulajdonságok"
+    "property": "Tulajdonságok",
+    "label": "Találattípusok"
   },
   "status": {
     "searching": "keresés…",
@@ -147,6 +150,7 @@
   "results": {
     "obsolete": "elavult",
     "matched": "egyezés: {{label}}",
+    "under": "{{label}} alatt",
     "noTerms": "Nincs egyező fogalom.",
     "noBranches": "Nincs egyező ág. Az ág olyan fogalom, amelynek leszármazottai vannak.",
     "noTermsMatch": "nincs egyező fogalom",
@@ -160,10 +164,9 @@
     "noProperties": "Nincs egyező tulajdonság.",
     "noValueSets": "Nincs egyező értékkészlet."
   },
-  "authority": {
-    "url": "közvetlen letöltés"
-  },
   "errors": {
+    "terminologyNotConfigured": "A kifejezéskeresés a terminologyBaseUrl beállításáig nem érhető el.",
+    "terminologyBaseUrl": "A terminologyBaseUrl értéke http vagy https URL, illetve például /terminology/ alakú útvonal legyen, hitelesítő adatok, lekérdezés és töredék nélkül.",
     "maximumTerms": "A maximumTerms értéke pozitív egész szám legyen; korlát nélküli működéshez hagyja el.",
     "termTypes": "A termTypes értéke a class, branch, ontology, valueSet és property értékekből álló tömb legyen.",
     "tooManyToApply": {
@@ -197,7 +200,8 @@
     "invalidResponse": "A terminológiai kiszolgáló hiányos választ adott. Próbálja újra.",
     "sources": "A megadott szótári hatókör érvénytelen.",
     "fieldConstraints": "A megadott keresési megkötések érvénytelenek.",
-    "unreachable": "A terminológiai kiszolgáló nem érhető el. Ellenőrizze a kapcsolatot, és próbálja újra."
+    "unreachable": "A terminológiai kiszolgáló nem érhető el. Ellenőrizze a kapcsolatot, és próbálja újra.",
+    "timedOut": "A terminológiai kiszolgáló {{seconds}} másodpercen belül nem válaszolt. Próbálja újra."
   },
   "table": {
     "label": "Mezőmegkötések",
@@ -230,7 +234,10 @@
       "valueSet": "Értékkészlet",
       "ontologyProperty": "Tulajdonság"
     },
-    "removeAction": "{{number}}. művelet törlése"
+    "removeAction": "{{number}}. művelet törlése",
+    "added": "{{label}} hozzáadva.",
+    "removed": "{{label}} eltávolítva.",
+    "actionRemoved": "{{number}}. művelet törölve."
   },
   "property": {
     "details": "Tulajdonság részletei",

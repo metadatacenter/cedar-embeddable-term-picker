@@ -9,10 +9,11 @@
 // form itself rather than asking `countKey`.
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-const root = new URL('..', import.meta.url).pathname;
+const root = fileURLToPath(new URL('..', import.meta.url));
 const catalogue = async (language) =>
   JSON.parse(await readFile(join(root, 'src/assets/i18n', `${language}.json`), 'utf8'));
 function flatten(node, prefix = '', into = {}) {
@@ -100,7 +101,11 @@ test('no source names a counted form itself', async () => {
       const literal = phrase.replace(/\./g, '\\.');
       if (new RegExp(`['"\`]${literal}\\.(one|many)`).test(source))
         offenders.push(`${file}: names a form of ${phrase}`);
-      if (new RegExp(`['"\`]${literal}['"\`]\\s*\\|\\s*translate|phrase\\(\\s*['"\`]${literal}['"\`]`).test(source))
+      if (
+        new RegExp(`['"\`]${literal}['"\`]\\s*\\|\\s*translate|(?:phrase|\\.t)\\(\\s*['"\`]${literal}['"\`]`).test(
+          source,
+        )
+      )
         offenders.push(`${file}: renders ${phrase} without countKey`);
     }
   }

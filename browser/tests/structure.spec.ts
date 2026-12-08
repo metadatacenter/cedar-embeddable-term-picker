@@ -53,7 +53,7 @@ const SUBTREES: Readonly<Record<string, object>> = {
       { termIri: 'http://ncit/Nodular', termLabel: 'Nodular Melanoma', hasChildren: false, descendantCount: 0 },
       { termIri: 'http://ncit/Ocular', termLabel: 'Ocular Melanoma', hasChildren: false, descendantCount: 0 },
     ],
-    childCount: 3,
+    totalCount: 3,
   },
   // Two of the node's five children, so the set is the five it reports rather than the two drawn.
   'http://ncit/Acral': {
@@ -63,7 +63,7 @@ const SUBTREES: Readonly<Record<string, object>> = {
       { termIri: 'http://ncit/AcralA', termLabel: 'Acral A', hasChildren: false, descendantCount: 0 },
       { termIri: 'http://ncit/AcralB', termLabel: 'Acral B', hasChildren: false, descendantCount: 0 },
     ],
-    childCount: 5,
+    totalCount: 5,
   },
 };
 
@@ -156,7 +156,7 @@ test("a property's tree states its parents, the property and its children at the
         },
         ancestors: [property('urn:related', 'related to'), property('urn:overlaps', 'overlaps')],
         children: offset ? children(50, 2) : children(0, 50),
-        offset,
+        currentOffset: offset,
       },
     });
   });

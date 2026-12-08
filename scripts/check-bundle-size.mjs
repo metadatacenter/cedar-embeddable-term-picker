@@ -19,8 +19,9 @@
  */
 import { gzipSync } from 'node:zlib';
 import { readFileSync } from 'node:fs';
-import { basename } from 'node:path';
-import { BUNDLES, HOST_FONTS_OUT, OUT, readManifest } from './make-bundle.mjs';
+import { basename, join } from 'node:path';
+import { ROOT } from './build-output.mjs';
+import { BUNDLES, HOST_FONTS_OUT, OUT, readManifest, sha256 } from './make-bundle.mjs';
 
 // 2026-09-18: shared semantic SVG registry and adapters bring the Angular output
 // to about 480k raw bytes including the distribution wrapper. Keep the compressed ceiling unchanged (230k); this replaces
@@ -32,15 +33,28 @@ import { BUNDLES, HOST_FONTS_OUT, OUT, readManifest } from './make-bundle.mjs';
 // to 515,572 raw bytes and from 224,014 to 234,634 gzip-9 bytes: about 13 kB raw for the two maps
 // and the rest for the library and the templates that call it. Both ceilings move by the measured
 // growth and keep roughly the headroom they had.
-const RAW_LIMIT = 530_000;
+//
+// 2026-12-07: the fixes from the December audit. Request timeouts, cancelled reads, the checks on
+// what a host passes in and on what the server answers, and the cached readings that keep long
+// lists fast took the shipped file from 525,080 raw bytes at release 1.0.2 to 530,655, which used
+// the raw headroom up. The raw ceiling moves by 15,000 bytes, to about the 14,400 bytes of headroom
+// the raise above left, for the audit's remaining fixes. The gzip figure is 208,398 bytes, 31,602
+// under its ceiling, which stays where it is.
+// 2026-12-07 (follow-up): finishing the remaining audit fixes (host input/output cloning,
+// fieldConstraints validation, per-release hierarchy cancellation, grapheme query floor,
+// CSP nonce resolution, and property-detail hardening) took the shipped file from 541,159 to
+// 545,377 raw bytes (+4,218 raw, +1,296 gzip-9, still 27,434 under the gzip ceiling). Both raw
+// ceilings move together by 10,000 bytes to restore ~10 kB of headroom; gzip ceilings stay fixed.
+const RAW_LIMIT = 555_000;
 const GZIP_LIMIT = 240_000;
 
 // 2026-10-26: the host-fonts bundle, which leaves the CEDAR Roboto faces to its host. Measured on
 // the shipped files, it is 395,992 raw and 114,243 gzip-9 bytes, which is 122,317 and 93,500 bytes
 // below the default bundle. Those differences are the embedded faces. Its ceilings are the default's
 // less those differences, rounded up to the next thousand, so both bundles keep the same headroom.
-// Growth anywhere but in the faces reaches both bundles, so a raise for it moves both pairs.
-const HOST_FONTS_RAW_LIMIT = 408_000;
+// Growth anywhere but in the faces reaches both bundles, so a raise for it moves both pairs. Both
+// 2026-12-07 raises above move this raw ceiling by the same amounts.
+const HOST_FONTS_RAW_LIMIT = 433_000;
 const HOST_FONTS_GZIP_LIMIT = 147_000;
 
 const LIMITS = {
@@ -50,7 +64,25 @@ const LIMITS = {
 
 const format = (bytes) => `${bytes.toLocaleString('en-US')} bytes`;
 
+const angular = JSON.parse(readFileSync(join(ROOT, 'angular.json'), 'utf8'));
+const configurations = angular.projects['cedar-embeddable-term-picker'].architect.build.configurations;
+const initialBudget = (name) =>
+  Number(configurations[name].budgets.find((budget) => budget.type === 'initial')?.maximumError);
+
 let failed = false;
+
+for (const [name, expected] of [
+  ['production', RAW_LIMIT],
+  ['host-fonts', HOST_FONTS_RAW_LIMIT],
+]) {
+  const configured = initialBudget(name);
+  if (configured !== expected) {
+    console.error(
+      `  angular.json ${name} initial budget (${format(configured)}) disagrees with check-bundle-size.mjs (${format(expected)}).`,
+    );
+    failed = true;
+  }
+}
 
 for (const { out, manifest: manifestPath } of BUNDLES) {
   console.log(`  ${basename(out)}`);
@@ -59,6 +91,11 @@ for (const { out, manifest: manifestPath } of BUNDLES) {
 
   if (bundle.length !== manifest.bytes) {
     console.error(`  bundle is ${format(bundle.length)} but its manifest says ${format(manifest.bytes)}.`);
+    console.error('  Run: npm run bundle');
+    process.exit(1);
+  }
+  if (sha256(bundle) !== manifest.sha256) {
+    console.error(`  bundle digest differs from ${basename(manifestPath)}.`);
     console.error('  Run: npm run bundle');
     process.exit(1);
   }

@@ -14,6 +14,19 @@ function canonical(value) {
   return value;
 }
 
+export function modelEntryPath(dir, metadata = JSON.parse(readFileSync(resolve(dir, 'package.json'), 'utf8'))) {
+  if (existsSync(resolve(dir, 'esm'))) return 'esm';
+  if (typeof metadata.module === 'string') return metadata.module;
+  const rootExport = metadata.exports?.['.'];
+  if (typeof rootExport === 'string') return rootExport;
+  if (rootExport && typeof rootExport === 'object') {
+    const target = rootExport.import ?? rootExport.default;
+    if (typeof target === 'string') return target;
+  }
+  if (typeof metadata.main === 'string') return metadata.main;
+  throw new Error(`cannot locate ESM entry for ${dir}`);
+}
+
 export function modelRuntimeSha256(dir) {
   const metadata = JSON.parse(readFileSync(resolve(dir, 'package.json'), 'utf8'));
   const normalized = { ...metadata };
@@ -29,6 +42,6 @@ export function modelRuntimeSha256(dir) {
     hash.update('\0');
   }
   visit(resolve(dir, 'package.json'));
-  visit(resolve(dir, existsSync(resolve(dir, 'esm')) ? 'esm' : metadata.module));
+  visit(resolve(dir, modelEntryPath(dir, metadata)));
   return hash.digest('hex');
 }

@@ -58,7 +58,7 @@ test('property-only table enforces the maximum and browses parents at the select
         selected: { sourceAcronym: 'RO', versionId: query.get('version_id'), property: isParent ? parent : child },
         ancestors: isParent ? [] : [parent],
         children: isParent ? [{ ...child, hasChildren: false }] : [],
-        offset: 0,
+        currentOffset: 0,
       },
     });
   });
@@ -87,7 +87,8 @@ test('property-only table enforces the maximum and browses parents at the select
   const releaseBox = (await details.locator('.release-toolbar').boundingBox())!;
   const treeBox = (await details.locator('.tree').boundingBox())!;
   expect(Math.abs(releaseBox.x - treeBox.x)).toBeLessThan(2);
-  await expect(picker.locator('.selection-release')).toContainText('pinned');
+  // The release the property was read at, named as the panel names it, then by its hash.
+  await expect(picker.locator('.selection-release .release-part:not(.from)')).toHaveText(['2', 'ro-v2']);
   expect((await picker.locator('.selection-release').innerText()).trim()).not.toMatch(/^·/);
   await picker.getByRole('button', { name: 'Select', exact: true }).click();
   await expect(picker.locator('.constraint-table tbody tr')).toHaveCount(1);
@@ -103,7 +104,9 @@ test('property-only table enforces the maximum and browses parents at the select
   await picker.getByRole('button', { name: 'Select', exact: true }).click();
   await picker.getByRole('button', { name: 'Done', exact: true }).click();
   expect(await page.evaluate(() => (window as unknown as { saved: unknown }).saved)).toMatchObject({
-    constraints: [{ sourceType: 'ontology-property', sourceId: 'urn:related', version: { id: 'ro-v1' } }],
+    constraints: [
+      { sourceType: 'ontology-property', sourceId: 'urn:related', version: { id: 'ro-v1', declaredVersion: '1' } },
+    ],
   });
   expect(seen).toContain('ro-v1');
   await page.screenshot({ path: '/tmp/cetp-property-table.png', fullPage: true });

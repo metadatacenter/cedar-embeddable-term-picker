@@ -9,6 +9,7 @@
  */
 import en from '../../assets/i18n/en.json';
 import hu from '../../assets/i18n/hu.json';
+import { at } from '../../testing/at';
 
 type Flat = Record<string, string>;
 
@@ -35,7 +36,7 @@ const SAME_IN_BOTH: Readonly<Record<string, string>> = {};
 
 /** The placeholders a value interpolates, which every translation of it must keep. */
 function placeholders(value: string): string[] {
-  return [...value.matchAll(/\{\{\s*(\w+)\s*\}\}/g)].map((match) => match[1]).sort();
+  return [...value.matchAll(/\{\{\s*(\w+)\s*\}\}/g)].map((match) => at(match, 1)).sort();
 }
 
 describe('the translation files', () => {
@@ -75,9 +76,11 @@ describe('the translation files', () => {
   });
 
   it('keeps the placeholders of every English value', () => {
-    const mismatched = Object.keys(reference).filter(
-      (key) => JSON.stringify(placeholders(reference[key])) !== JSON.stringify(placeholders(maps.hu[key] ?? '')),
-    );
+    const mismatched = Object.entries(reference)
+      .filter(
+        ([key, value]) => JSON.stringify(placeholders(value)) !== JSON.stringify(placeholders(maps.hu[key] ?? '')),
+      )
+      .map(([key]) => key);
     expect(mismatched).toEqual([]);
   });
 });

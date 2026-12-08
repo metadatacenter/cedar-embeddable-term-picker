@@ -9,6 +9,12 @@
  * `prefer-inject`, `prefer-standalone`, `prefer-on-push-component-change-detection` —
  * because each names a rewrite of code that predates the idiom. Nothing here predates
  * anything, so the rules stay on and the code is written to them from the start.
+ *
+ * `ng lint` reads the browser suite and the build scripts as well as `src/`, so their
+ * formatting is held to the same rule. Three files there are copies of a source kept
+ * elsewhere and are left as that source writes them: `cedarcli check design-tokens
+ * --sync-surfaces` generates the two `.generated.mjs` modules, and the Vitest reporter is
+ * vendored from `cedar-development/ops/testing/reporters/vitest.mjs`.
  */
 import js from '@eslint/js';
 import globals from 'globals';
@@ -16,12 +22,51 @@ import tseslint from 'typescript-eslint';
 import angular from 'angular-eslint';
 import prettierRecommended from 'eslint-plugin-prettier/recommended';
 
+// A leading underscore marks a binding that an interface, override or callback signature
+// forces us to declare but that the body does not use.
+const unusedVariables = [
+  'error',
+  {
+    argsIgnorePattern: '^_',
+    varsIgnorePattern: '^_',
+    caughtErrors: 'all',
+    caughtErrorsIgnorePattern: '^_',
+  },
+];
+
+// A promise left unawaited loses its rejection, and one passed where a callback's result is ignored
+// runs out of order with what follows it. Both need the types, so they are named here rather than
+// taken with the whole type-checked preset, whose other rules this code has not been written to.
+const promiseRules = {
+  '@typescript-eslint/no-floating-promises': 'error',
+  '@typescript-eslint/no-misused-promises': 'error',
+  '@typescript-eslint/await-thenable': 'error',
+};
+
 export default tseslint.config(
   {
-    ignores: ['dist/**', 'out-tsc/**', 'node_modules/**', '.angular/**'],
+    ignores: [
+      'dist/**',
+      'dist-bundle/**',
+      'dist-npm/**',
+      'dist-types/**',
+      'out-tsc/**',
+      '**/node_modules/**',
+      '.angular/**',
+      'browser/test-results/**',
+      'browser/test-reports/**',
+      'browser/tests/*.generated.mjs',
+      'scripts/test-monitor-vitest.mjs',
+    ],
   },
   {
-    files: ['**/*.ts'],
+    // The generated link types switch Prettier's rule off themselves, and .prettierignore leaves
+    // them out as well, so ESLint would report that directive as unused in a file nobody edits.
+    files: ['src/app/search/generated/**'],
+    linterOptions: { reportUnusedDisableDirectives: 'off' },
+  },
+  {
+    files: ['src/**/*.ts'],
     extends: [
       js.configs.recommended,
       ...tseslint.configs.recommended,
@@ -38,17 +83,8 @@ export default tseslint.config(
     },
     rules: {
       'prettier/prettier': 'error',
-      // A leading underscore marks a binding that an interface, override or callback
-      // signature forces us to declare but that the body does not use.
-      '@typescript-eslint/no-unused-vars': [
-        'error',
-        {
-          argsIgnorePattern: '^_',
-          varsIgnorePattern: '^_',
-          caughtErrors: 'all',
-          caughtErrorsIgnorePattern: '^_',
-        },
-      ],
+      '@typescript-eslint/no-unused-vars': unusedVariables,
+      ...promiseRules,
       // The component this repository exists to publish is a custom element, whose tag
       // is `cedar-embeddable-term-picker` by contract with the host page. Every other selector
       // carries the `cetp` prefix angular.json declares.
@@ -56,6 +92,23 @@ export default tseslint.config(
         'error',
         { type: 'element', prefix: ['cetp', 'cedar'], style: 'kebab-case' },
       ],
+    },
+  },
+  {
+    // The browser suite is its own package with a program of its own, which the promise rules read.
+    files: ['browser/**/*.ts'],
+    extends: [js.configs.recommended, ...tseslint.configs.recommended, prettierRecommended],
+    languageOptions: {
+      globals: { ...globals.node, ...globals.browser },
+      parserOptions: {
+        project: ['./browser/tsconfig.json'],
+        tsconfigRootDir: import.meta.dirname,
+      },
+    },
+    rules: {
+      'prettier/prettier': 'error',
+      '@typescript-eslint/no-unused-vars': unusedVariables,
+      ...promiseRules,
     },
   },
   {

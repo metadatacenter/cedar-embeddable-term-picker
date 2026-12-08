@@ -4,25 +4,46 @@ import {
   SearchQuery,
   SearchResponse,
   SEARCH_KINDS,
-  PropertySummary,
   PropertyHit,
   PropertyHierarchy,
   VersionInfo,
 } from './search-types';
 import { Message, MessageError, messageOf, phrase } from '../i18n/localization';
-import { readSearchResponse, validHierarchy } from './response-validation';
+import {
+  readHierarchy,
+  readPropertyHierarchy,
+  readPropertyVersions,
+  readSearchResponse,
+  validPropertySearch,
+} from './response-validation';
 import type { ControlledTermSet } from './constraint-set';
+import { serverBase } from './server-base';
+import { DEFAULT_SOURCE_SYSTEM } from './source-key';
 import { INTEGRATED_SEARCH_PATH, integratedSearchRequest, integratedSearchResponse } from './integrated-search';
+
+/**
+ * How long a request may take before the picker says the server did not answer. CED waits as long
+ * for its own lookups against the same server.
+ */
+export const REQUEST_TIMEOUT_MS = 30_000;
 
 /**
  * The server's response, or the reason none arrived. A request that never reached the server
  * rejects with the browser's own words, "Failed to fetch", which are English whatever the picker
  * speaks and say nothing an author can act on. A cancellation stays a cancellation.
+ *
+ * A server that accepts the connection and never answers would otherwise leave the spinner turning
+ * until the browser gave up on the socket, so every request also ends at `REQUEST_TIMEOUT_MS`, and
+ * says so in the author's language. The caller's own signal still cancels it as before.
  */
 async function reach(input: string, init?: RequestInit): Promise<Response> {
+  const cancelled = init?.signal ?? undefined;
+  const deadline = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
   try {
-    return await fetch(input, init);
+    return await fetch(input, { ...init, signal: cancelled ? AbortSignal.any([cancelled, deadline]) : deadline });
   } catch (error) {
+    if (cancelled?.aborted) throw error;
+    if (deadline.aborted) throw new MessageError(phrase('errors.timedOut', { seconds: REQUEST_TIMEOUT_MS / 1000 }));
     if ((error as { name?: string } | null)?.name === 'AbortError') throw error;
     throw new MessageError(phrase('errors.unreachable'));
   }
@@ -34,23 +55,27 @@ async function reach(input: string, init?: RequestInit): Promise<Response> {
  * Framework-free apart from the decorator: no Angular types cross this boundary, so what it returns
  * can be tested without a DOM and the component holds no knowledge of HTTP.
  */
-@Injectable({ providedIn: 'root' })
+@Injectable()
 export class TerminologyClient {
   /**
-   * Where the terminology server's version-aware search lives.
+   * Where the terminology server's version-aware search lives, or null when unconfigured.
    *
-   * Same-origin by default, so the dev server's proxy sends it on and no CORS
-   * question arises. A host embedding the picker in its own page is not on the
-   * terminology server's origin and has no such proxy, so it names the base
-   * instead and this hangs off it — the path is the picker's, in the way CEE's
-   * `bioportal/integrated-search` is CEE's, and a host free to move it could only
-   * move it somewhere nothing answers.
+   * Fails closed until a host sets `terminologyBaseUrl` (including `"/"` for a same-origin proxy),
+   * matching CEE and CED so an unconfigured embed never sends requests to the host page's origin.
    */
-  private endpoint = '/search';
+  private endpoint: string | null = null;
 
-  /** Point the client at a host-named terminology server. Must end in a slash. */
-  setBaseUrl(baseUrl: string | null): void {
-    this.endpoint = baseUrl === null ? '/search' : `${baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`}search`;
+  /** Point the client at a host-named terminology server, or clear it to fail closed. */
+  setBaseUrl(baseUrl: string | null | undefined): void {
+    const base = serverBase(baseUrl);
+    this.endpoint = base ? `${base}search` : null;
+  }
+
+  private requireEndpoint(): string {
+    if (this.endpoint === null) {
+      throw new MessageError(phrase('errors.terminologyNotConfigured'));
+    }
+    return this.endpoint;
   }
 
   /**
@@ -83,12 +108,15 @@ export class TerminologyClient {
       return {
         query: query.query,
         sources: classes.sources,
-        errors: properties.errors,
-        results: { ...classes.results, property: properties.results.property },
+        ...(properties.errors === undefined ? {} : { errors: properties.errors }),
+        results: {
+          ...classes.results,
+          ...(properties.results.property === undefined ? {} : { property: properties.results.property }),
+        },
       };
     }
     if (!types.length) return { query: query.query, sources: [], results: {} };
-    const response = await reach(this.endpoint, {
+    const response = await reach(this.requireEndpoint(), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -100,7 +128,7 @@ export class TerminologyClient {
         ontologyOrder: query.ontologyOrder,
         ...pagingOf(query, SEARCH_DEFAULT_LIMIT),
       }),
-      signal,
+      signal: signal ?? null,
     });
     const body: unknown = await response.json().catch(() => null);
     if (!response.ok) {
@@ -120,11 +148,11 @@ export class TerminologyClient {
   async searchWithin(query: SearchQuery, within: ControlledTermSet, signal?: AbortSignal): Promise<SearchResponse> {
     const limit = query.pageSize ?? SEARCH_DEFAULT_LIMIT;
     const offset = ((query.page ?? 1) - 1) * limit;
-    const response = await reach(this.endpoint.replace(/search$/, INTEGRATED_SEARCH_PATH), {
+    const response = await reach(this.requireEndpoint().replace(/search$/, INTEGRATED_SEARCH_PATH), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(integratedSearchRequest(query.query, within, limit, offset)),
-      signal,
+      signal: signal ?? null,
     });
     const body: unknown = await response.json().catch(() => null);
     if (!response.ok) {
@@ -136,32 +164,31 @@ export class TerminologyClient {
   }
 
   private propertyEndpoint(): string {
-    return this.endpoint.replace(/search$/, 'properties');
+    return this.requireEndpoint().replace(/search$/, 'properties');
   }
 
-  private async propertyRequest<T>(path: string, init?: RequestInit): Promise<T> {
+  /**
+   * A property route's answer, read by `read`. An answer that was not JSON reads as null, and `read`
+   * refuses it with any other answer it cannot use, so the detail never takes a malformed one apart.
+   */
+  private async propertyRequest<T>(path: string, read: (body: unknown) => T | null, init?: RequestInit): Promise<T> {
     const response = await reach(`${this.propertyEndpoint()}${path}`, init);
     const body: unknown = await response.json().catch(() => null);
     if (!response.ok)
       throw new MessageError(
         refusalMessage(body) ?? phrase('errors.propertyLookupFailed', { status: response.status }),
       );
-    // An answer that was not JSON reads as null, which each caller would otherwise take apart.
-    if (body === null) throw new MessageError(phrase('errors.invalidResponse'));
-    return body as T;
+    const answer = read(body);
+    if (answer === null) throw new MessageError(phrase('errors.invalidResponse'));
+    return answer;
   }
 
   private async searchProperties(query: SearchQuery, signal?: AbortSignal): Promise<SearchResponse> {
     const paging = pagingOf(query, SEARCH_DEFAULT_LIMIT);
-    const result = await this.propertyRequest<{
-      totalCount: number;
-      currentOffset?: number;
-      request?: { limit?: number; offset?: number };
-      items: { sourceAcronym: string; versionId: string; property: PropertySummary }[];
-    }>('/search', {
+    const result = await this.propertyRequest('/search', (body) => (validPropertySearch(body) ? body : null), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      signal,
+      signal: signal ?? null,
       body: JSON.stringify({
         query: query.query,
         ...paging,
@@ -185,7 +212,7 @@ export class TerminologyClient {
           pageSize,
           collection: result.items.map(({ sourceAcronym, versionId, property }): PropertyHit => ({
             type: 'property',
-            sourceSystem: 'bioportal',
+            sourceSystem: DEFAULT_SOURCE_SYSTEM,
             sourceAcronym,
             versionId,
             termIri: property.iri,
@@ -199,6 +226,13 @@ export class TerminologyClient {
     };
   }
 
+  /**
+   * Where a property sits, with a page of its children.
+   *
+   * The page size is stated rather than left to the server. The detail tells a full page from the
+   * last one by its size, and the server's default grew from 50 to 100 under it, so every page
+   * read as the last and a property's children past the first 100 could not be reached.
+   */
   propertyHierarchy(hit: PropertyHit, signal?: AbortSignal, offset = 0): Promise<PropertyHierarchy> {
     return this.propertyRequest(
       `/hierarchy?${new URLSearchParams({
@@ -207,8 +241,10 @@ export class TerminologyClient {
         property_iri: hit.termIri,
         kind: hit.propertyKind,
         offset: String(offset),
+        limit: String(PROPERTY_CHILD_PAGE),
       })}`,
-      { signal },
+      (body) => readPropertyHierarchy(body, hit),
+      { signal: signal ?? null },
     );
   }
 
@@ -216,7 +252,9 @@ export class TerminologyClient {
     acronym: string,
     signal?: AbortSignal,
   ): Promise<readonly (VersionInfo & { propertiesAvailable: boolean })[]> {
-    return this.propertyRequest(`/versions?${new URLSearchParams({ source_acronym: acronym })}`, { signal });
+    return this.propertyRequest(`/versions?${new URLSearchParams({ source_acronym: acronym })}`, readPropertyVersions, {
+      signal: signal ?? null,
+    });
   }
 
   /**
@@ -251,9 +289,12 @@ export class TerminologyClient {
       query.set('offset', String(offset));
     }
     if (type) {
-      query.set('type', type);
+      query.set('kind', type);
     }
-    const response = await reach(`${this.endpoint}/hierarchy?${query}`, { signal });
+    if (this.endpoint === null) {
+      return { kind: 'failed', reason: phrase('errors.terminologyNotConfigured') };
+    }
+    const response = await reach(`${this.endpoint}/hierarchy?${query}`, { signal: signal ?? null });
     const body: unknown = await response.json().catch(() => null);
     if (response.status === 404) {
       return {
@@ -267,9 +308,9 @@ export class TerminologyClient {
         reason: refusalMessage(body) ?? phrase('errors.serverAnswered', { status: response.status }),
       };
     }
-    if (!validHierarchy(body, sourceAcronym, termIri))
-      return { kind: 'failed', reason: phrase('errors.invalidResponse') };
-    return { kind: 'found', hierarchy: body };
+    const hierarchy = readHierarchy(body, sourceAcronym, termIri);
+    if (!hierarchy) return { kind: 'failed', reason: phrase('errors.invalidResponse') };
+    return { kind: 'found', hierarchy };
   }
 }
 
@@ -301,6 +342,9 @@ function refusalMessage(body: unknown): string | null {
  * counted in pages of this size, so a page fetched at the server's size would overlap the next one.
  */
 const SEARCH_DEFAULT_LIMIT = 20;
+
+/** How many of a property's children the detail reads at a time. */
+export const PROPERTY_CHILD_PAGE = 50;
 
 /**
  * A page asked for by number, stated as the server's paging states it: a limit, and an offset only

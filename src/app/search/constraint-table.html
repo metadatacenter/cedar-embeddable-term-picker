@@ -9,7 +9,7 @@
       </tr>
     </thead>
     <tbody>
-      @for (c of set().constraints; track $index; let i = $index) {
+      @for (c of set().constraints; track rowKey(c); let i = $index) {
       <tr>
         <td>
           @if (c.sourceType === 'ontology-branch') {
@@ -33,7 +33,8 @@
                 min="0"
                 step="1"
                 [value]="c.searchDepth"
-                [attr.aria-describedby]="'depth-hint-' + i"
+                [attr.aria-invalid]="invalidDepths().has(i) ? 'true' : null"
+                [attr.aria-describedby]="'depth-hint-' + i + (errorRow() === i && errorId() ? ' ' + errorId() : '')"
                 (change)="changeDepth(i, $event)"
             /></label>
             <!-- A bare 0 reads as no levels at all, and it means the opposite. -->
@@ -61,7 +62,7 @@
         <td>
           <span>{{ constraintAcronym(c) }}</span
           ><small>
-            · {{ c.sourceSystem || 'bioportal' }} · @if (c.version) { {{ c.version.declaredVersion ||
+            · {{ c.sourceSystem || 'bioportal' }} · @if (c.version?.id) { {{ c.version.declaredVersion ||
             c.version.effectiveDate || ('common.pinned' | translate) }} } @else {
             <em>{{ 'common.latest' | translate }}</em> } @if (hashes()[i]; as hash) { ·
             <code class="hash" [title]="hash">{{ shortHash(hash) }}</code> }
@@ -71,7 +72,7 @@
           <button
             type="button"
             (click)="removeConstraint(i)"
-            [attr.aria-label]="'table.removeConstraint' | translate: { number: i + 1 }"
+            [attr.aria-label]="localizer.t('table.removeConstraint', { number: i + 1 })"
             [title]="'table.removeConstraintTitle' | translate"
           >
             <!-- Same Font Awesome trash glyph as the Groups/Permissions dialogs. -->
@@ -93,11 +94,11 @@
     <!-- The action is the model's own keyword, an English word shown as the set stores it. -->
     <p>
       <span lang="en">{{ action.action }}</span> · {{ action.termUri }}@if (action.to !== undefined) { · {{
-      'table.position' | translate: { position: action.to } }} }
+      localizer.t('table.position', { position: action.to }) }} }
       <button
         type="button"
         (click)="removeAction($index)"
-        [attr.aria-label]="'table.removeAction' | translate: { number: $index + 1 }"
+        [attr.aria-label]="localizer.t('table.removeAction', { number: $index + 1 })"
       >
         <cetp-icon name="delete" />
       </button>

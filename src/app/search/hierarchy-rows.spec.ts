@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { hierarchyRows } from './hierarchy-rows';
-import type { Hierarchy, HierarchyChild } from './search-types';
+import { hierarchyRows, nodeToExtend } from './hierarchy-rows';
+import type { Hierarchy, HierarchyChild, TreeRow } from './search-types';
+import { at } from '../../testing/at';
 
 /** Where melanoma sits in a small ontology: disease, then cancer, then melanoma and its two children. */
 const child = (iri: string, extra: Partial<HierarchyChild> = {}): HierarchyChild => ({
@@ -48,7 +49,7 @@ describe('the rows of a term tree', () => {
   });
 
   it('draws a root term with no path at depth zero', () => {
-    const root: Hierarchy = { ...tree, path: undefined };
+    const { path: _path, ...root } = tree;
     expect(summary(rows(new Map(), ['urn:melanoma'], root))).toEqual(['melanoma', '  amelanotic', '  uveal']);
   });
 
@@ -64,7 +65,7 @@ describe('the rows of a term tree', () => {
     const drawn = rows(new Map([[key('urn:disease'), disease]]), ['urn:disease']);
     expect(summary(drawn)).toEqual(['disease', '  anemia', '  cancer', '    melanoma']);
     expect(drawn[2]).toMatchObject({ onSpine: true, descendantCount: 40, label: 'cancer' });
-    expect(drawn[1].onSpine).toBe(false);
+    expect(at(drawn, 1).onSpine).toBe(false);
   });
 
   it("keeps the path's next step under an open ancestor whose children are still being read", () => {
@@ -89,8 +90,9 @@ describe('the rows of a term tree', () => {
   it('says a node has children when its parent says so, when it counts some, or when the path runs on', () => {
     const drawn = rows();
     expect(drawn.map((row) => row.hasChildren)).toEqual([true, true, true, true, false]);
-    const leaf: Hierarchy = { ...tree, path: undefined, children: [], childCount: 0 };
-    expect(rows(new Map(), [], leaf)[0].hasChildren).toBe(false);
+    const { path: _path, ...root } = tree;
+    const leaf: Hierarchy = { ...root, children: [], childCount: 0 };
+    expect(at(rows(new Map(), [], leaf), 0).hasChildren).toBe(false);
   });
 
   it("takes a child's counts, links and definition from its parent", () => {
@@ -173,8 +175,70 @@ describe('the rows of a term tree', () => {
     ]);
   });
 
+  it.each(['urn:carcinoma', 'urn:melanoma'])(
+    'draws the path through %s, which has a parent beside the path that was opened first',
+    (shared) => {
+      const deep: Hierarchy = {
+        ...tree,
+        path: [
+          { termIri: 'urn:disease', termLabel: 'disease' },
+          { termIri: 'urn:cancer', termLabel: 'cancer' },
+          { termIri: 'urn:carcinoma', termLabel: 'carcinoma' },
+        ],
+      };
+      const opened = (iri: string, children: HierarchyChild[]): Hierarchy => ({
+        ...deep,
+        termIri: iri,
+        termLabel: iri.slice(4),
+        path: [],
+        children,
+        childCount: children.length,
+      });
+      const nodes = new Map([
+        [key('urn:disease'), opened('urn:disease', [child('urn:anemia', { hasChildren: true }), child('urn:cancer')])],
+        [key('urn:anemia'), opened('urn:anemia', [child(shared)])],
+      ]);
+      const drawn = rows(nodes, ['urn:disease', 'urn:anemia'], deep);
+      expect(summary(drawn)).toEqual(['disease', '  anemia', '  cancer', '    carcinoma', '      melanoma']);
+      expect(drawn.filter((row) => row.self)).toEqual([
+        expect.objectContaining({ iri: 'urn:melanoma', onSpine: true }),
+      ]);
+    },
+  );
+
+  it('draws a child the source gives no label by its IRI', () => {
+    const { termLabel: _label, ...uveal } = child('urn:uveal');
+    const unlabelled: Hierarchy = { ...tree, children: [uveal] };
+    expect(summary(rows(new Map(), ['urn:melanoma'], unlabelled))).toContain('      urn:uveal');
+  });
+
   it('draws a term once when the same IRI appears twice', () => {
     const repeated: Hierarchy = { ...tree, children: [child('urn:uveal'), child('urn:uveal')] };
     expect(summary(rows(new Map(), ['urn:melanoma'], repeated))).toHaveLength(4);
+  });
+});
+
+describe('the node a scroll to the foot of a tree reads on in', () => {
+  /** A row as the choice reads one: where it sits, whether it is open, and how many children it has. */
+  const node = (key: string, depth: number, shown = 0, total = 0, open = total > 0): TreeRow =>
+    ({ key, depth, open, shown, total }) as TreeRow;
+
+  it('reads on in a parent whose last child ends the tree, past an open child above it', () => {
+    // The parent's list runs to the foot of the tree. A child above its end still has children
+    // left, but the author has scrolled past the end of that child's list, not to it.
+    const drawn = [node('parent', 0, 3, 9), node('a', 1, 1, 5), node('a1', 2), node('b', 1), node('c', 1)];
+    expect(nodeToExtend(drawn, () => false)?.key).toBe('parent');
+  });
+
+  it('reads on in the deepest list that ends at the foot of the tree', () => {
+    const drawn = [node('parent', 0, 2, 9), node('a', 1), node('b', 1, 1, 5), node('b1', 2)];
+    expect(nodeToExtend(drawn, () => false)?.key).toBe('b');
+  });
+
+  it('passes over a node whose pages ran dry, and reads on in none where none is left', () => {
+    const drawn = [node('parent', 0, 2, 9), node('a', 1), node('b', 1, 1, 5), node('b1', 2)];
+    expect(nodeToExtend(drawn, (row) => row.key === 'b')?.key).toBe('parent');
+    expect(nodeToExtend([node('parent', 0, 2, 2), node('a', 1), node('b', 1)], () => false)).toBeUndefined();
+    expect(nodeToExtend([], () => false)).toBeUndefined();
   });
 });

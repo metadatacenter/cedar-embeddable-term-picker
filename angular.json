@@ -26,9 +26,7 @@
             "tsConfig": "tsconfig.app.json",
             "inlineStyleLanguage": "scss",
             "stylePreprocessorOptions": {
-              "includePaths": [
-                "node_modules"
-              ]
+              "includePaths": ["node_modules"]
             },
             "assets": [
               {
@@ -36,9 +34,7 @@
                 "input": "public"
               }
             ],
-            "styles": [
-              "node_modules/@org.metadatacenter/cedar-design-tokens/dist/custom-properties.css"
-            ]
+            "styles": ["node_modules/@org.metadatacenter/cedar-design-tokens/dist/custom-properties.css"]
           },
           "configurations": {
             "production": {
@@ -49,7 +45,7 @@
               "budgets": [
                 {
                   "type": "initial",
-                  "maximumError": "530000"
+                  "maximumError": "555000"
                 },
                 {
                   "type": "anyComponentStyle",
@@ -68,7 +64,7 @@
               "budgets": [
                 {
                   "type": "initial",
-                  "maximumError": "408000"
+                  "maximumError": "433000"
                 },
                 {
                   "type": "anyComponentStyle",
@@ -119,10 +115,7 @@
           "builder": "@angular/build:unit-test",
           "options": {
             "tsConfig": "tsconfig.spec.json",
-            "reporters": [
-              "default",
-              "./scripts/test-monitor-vitest.mjs"
-            ]
+            "reporters": ["default", "./scripts/test-monitor-vitest.mjs"]
           }
         },
         "lint": {
@@ -130,7 +123,11 @@
           "options": {
             "lintFilePatterns": [
               "src/**/*.ts",
-              "src/**/*.html"
+              "src/**/*.html",
+              "browser/**/*.ts",
+              "browser/**/*.mjs",
+              "scripts/**/*.mjs",
+              "*.mjs"
             ]
           }
         }
