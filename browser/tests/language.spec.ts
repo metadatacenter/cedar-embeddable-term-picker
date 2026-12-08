@@ -52,11 +52,13 @@ test('a Hungarian picker inside an English page is read as Hungarian', async ({ 
   await openPicker(page);
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   const picker = page.locator('cedar-embeddable-term-picker');
-  // The element declares the language it speaks, so its shadow tree inherits that and not the page's.
-  await expect(picker).toHaveAttribute('lang', 'en');
+  // Language is marked inside the shadow tree rather than mutating the host element's attributes.
+  await expect(picker).not.toHaveAttribute('lang');
+  await expect(picker.locator('.picker')).toHaveAttribute('lang', 'en');
 
   await picker.evaluate((element) => element.setAttribute('language', 'hu'));
-  await expect(picker).toHaveAttribute('lang', 'hu');
+  await expect(picker).not.toHaveAttribute('lang');
+  await expect(picker.locator('.picker')).toHaveAttribute('lang', 'hu');
   await expect(picker.locator('.search .label')).toHaveText('Fogalmak keresése');
   for (const part of [picker.locator('.search .label'), picker.locator('.search input'), picker.locator('.dismiss')]) {
     expect(await inLanguage(part, 'hu')).toBe(true);
@@ -64,7 +66,7 @@ test('a Hungarian picker inside an English page is read as Hungarian', async ({ 
 
   // A language the picker does not speak falls back to English, and so does the declaration.
   await picker.evaluate((element) => element.setAttribute('language', 'fr'));
-  await expect(picker).toHaveAttribute('lang', 'en');
+  await expect(picker.locator('.picker')).toHaveAttribute('lang', 'en');
 });
 
 test('a name the source tagged with a language is read in that language', async ({ page }) => {
@@ -190,7 +192,7 @@ async function openHungarian(page: Page, mode = 'constraint'): Promise<Locator> 
   const picker = page.locator('cedar-embeddable-term-picker');
   await picker.locator('.picker').waitFor();
   await picker.evaluate((element) => element.setAttribute('language', 'hu'));
-  await expect(picker).toHaveAttribute('lang', 'hu');
+  await expect(picker.locator('.picker')).toHaveAttribute('lang', 'hu');
   return picker;
 }
 

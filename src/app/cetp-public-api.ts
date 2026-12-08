@@ -43,17 +43,36 @@ export type {
   VersionSelector,
 } from './search/search-types';
 
-import type { SelectedConstraint, SourceSelector } from './search/search-types';
+import type { SearchKind, SelectedConstraint, SourceSelector } from './search/search-types';
 
 /** The languages the picker speaks. */
 export type CetpLanguage = 'en' | 'hu';
 
+/** One validation issue in the picker's editable constraint set. */
+export interface CetpValidationIssue {
+  path: string;
+  code: string;
+  row?: number;
+}
+
+/** Validation report for the picker's editable constraint set. */
+export interface CetpValidationReport {
+  valid: boolean;
+  issues: CetpValidationIssue[];
+}
+
+/** Configuration or network diagnostic emitted on the picker's `diagnostic` event. */
+export interface CetpDiagnostic {
+  severity: 'error' | 'warning';
+  code: string;
+  message: string;
+}
+
 /**
  * The picker, as a host sees it.
  *
- * `terminologyBaseUrl` is what makes it embeddable off the terminology server's
- * own origin. Unset, the picker asks its own origin for `/search`, which is what
- * the development server's proxy answers and what no host page has.
+ * `terminologyBaseUrl` is required for terminology search: unset or blank, the picker fails closed
+ * without sending requests to the host page's origin (pass `"/"` to target a same-origin proxy).
  */
 export interface CedarEmbeddableTermPickerElement extends HTMLElement {
   query: string;
@@ -62,12 +81,13 @@ export interface CedarEmbeddableTermPickerElement extends HTMLElement {
    * `language` attribute, and changeable at any time. A tag with a region, such as `hu-HU`, is read
    * by its language, and any other value falls back to `en`.
    */
-  language: CetpLanguage;
+  get language(): CetpLanguage;
+  set language(value: CetpLanguage | string | null);
   /**
    * The enabled types. When they are omitted, `constraints` mode enables all five, `constraint` mode
    * every kind but `property`, and `term` mode `class` alone. An empty array enables none.
    */
-  termTypes?: readonly import('./search/search-types').SearchKind[];
+  termTypes?: readonly SearchKind[];
   /** Maximum table entries; omitted means unlimited. */
   maximumTerms?: number;
   /**
@@ -85,6 +105,8 @@ export interface CedarEmbeddableTermPickerElement extends HTMLElement {
    */
   fieldConstraints?: ControlledTermSet;
   terminologyBaseUrl: string | null;
+  /** Read-only validation report for the editable constraint set. */
+  readonly validationReport: CetpValidationReport;
 
   /*
    * The DOM overload first, and it is load-bearing rather than a courtesy.
@@ -122,6 +144,11 @@ export interface CedarEmbeddableTermPickerElement extends HTMLElement {
     options?: boolean | AddEventListenerOptions,
   ): void;
   addEventListener(
+    type: 'diagnostic',
+    listener: (event: CustomEvent<CetpDiagnostic>) => void,
+    options?: boolean | AddEventListenerOptions,
+  ): void;
+  addEventListener(
     type: string,
     listener: EventListenerOrEventListenerObject,
     options?: boolean | AddEventListenerOptions,
@@ -154,6 +181,11 @@ export interface CedarEmbeddableTermPickerElement extends HTMLElement {
     options?: boolean | EventListenerOptions,
   ): void;
   removeEventListener(
+    type: 'diagnostic',
+    listener: (event: CustomEvent<CetpDiagnostic>) => void,
+    options?: boolean | EventListenerOptions,
+  ): void;
+  removeEventListener(
     type: string,
     listener: EventListenerOrEventListenerObject,
     options?: boolean | EventListenerOptions,
@@ -161,6 +193,13 @@ export interface CedarEmbeddableTermPickerElement extends HTMLElement {
 }
 
 declare global {
+  interface Window {
+    /** Promise for the page-wide CETP Angular bootstrap that claimed registration. */
+    cedarEmbeddableTermPickerBootstrap?: Promise<unknown>;
+    /** Version of the CETP bundle that won the page-wide bootstrap slot. */
+    cedarEmbeddableTermPickerVersion?: string;
+  }
+
   interface HTMLElementTagNameMap {
     'cedar-embeddable-term-picker': CedarEmbeddableTermPickerElement;
   }

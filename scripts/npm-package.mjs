@@ -95,8 +95,11 @@ export function packageMetadata(rootPackage = readJson(join(ROOT, 'package.json'
         types: `./${PACKAGE_TYPES}`,
         default: './cedar-embeddable-term-picker.js',
       },
+      './cedar-embeddable-term-picker.js': './cedar-embeddable-term-picker.js',
       './host-fonts': './cedar-embeddable-term-picker.host-fonts.js',
+      './cedar-embeddable-term-picker.host-fonts.js': './cedar-embeddable-term-picker.host-fonts.js',
       './integration': './integration.mjs',
+      './integration.mjs': './integration.mjs',
       './package.json': './package.json',
     },
     files: [

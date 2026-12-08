@@ -76,3 +76,16 @@ test('a package without an esm folder is identified by the folder its module fie
     assert.equal(modelRuntimeSha256(make('flat-again', flat, code, 'lib')), runtime);
   });
 });
+
+test('a package without esm or module falls back to its exports entry', () => {
+  withLibraries((make) => {
+    const exported = {
+      name: 'cedar-model-typescript-library',
+      version: '1.4.0',
+      type: 'module',
+      exports: { '.': { import: './dist/index.js' } },
+    };
+    const runtime = modelRuntimeSha256(make('exp', exported, code, 'dist'));
+    assert.notEqual(modelRuntimeSha256(make('exp-changed', exported, { 'index.js': 'changed\n' }, 'dist')), runtime);
+  });
+});

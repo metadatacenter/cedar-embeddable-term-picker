@@ -7,7 +7,7 @@ import type {
 import { constraintAcronym, servedAcronym } from './constraint-presentation';
 import { validIri } from './constraint-validation';
 import type { ClassHit, SearchResponse, SourceBlock } from './search-types';
-import { DEFAULT_SOURCE_SYSTEM } from './source-key';
+import { DEFAULT_SOURCE_SYSTEM, sourceKey } from './source-key';
 
 /**
  * Search within a field's constraints, as the terminology server's integrated search answers it.
@@ -172,7 +172,8 @@ export function integratedSearchResponse(
   }
   const sources = new Map<string, SourceBlock>();
   for (const hit of hits) {
-    if (!sources.has(hit.sourceAcronym)) sources.set(hit.sourceAcronym, sourceOf(hit, set));
+    const key = sourceKey(hit);
+    if (!sources.has(key)) sources.set(key, sourceOf(hit, set));
   }
   // The server states the window it answered. The picker counts pages, so the window becomes one.
   const request = body['request'];

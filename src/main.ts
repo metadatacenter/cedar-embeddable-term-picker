@@ -1,6 +1,14 @@
-import { createCustomElement } from '@angular/elements';
+import { CSP_NONCE } from '@angular/core';
+import { createCustomElement, type NgElement } from '@angular/elements';
 import { createApplication } from '@angular/platform-browser';
 import { CETP_TAG, CedarEmbeddableTermPicker } from './app/cedar-embeddable-term-picker';
+import type { CetpValidationReport } from './app/cetp-public-api';
+import pkg from '../package.json';
+
+interface CedarTermPickerBootstrapState {
+  cedarEmbeddableTermPickerBootstrap?: Promise<unknown>;
+  cedarEmbeddableTermPickerVersion?: string;
+}
 
 /**
  * Register the picker as a custom element.
@@ -27,17 +35,48 @@ const servedElsewhere = () => {
   return true;
 };
 
-if (!servedElsewhere()) {
-  createApplication()
+const scriptNonce =
+  typeof document !== 'undefined' && document.currentScript instanceof HTMLScriptElement
+    ? document.currentScript.nonce || document.currentScript.getAttribute('nonce')
+    : null;
+
+const resolveCspNonce = (): string | null => {
+  if (typeof document === 'undefined') return null;
+  const nonce =
+    document.body?.getAttribute('ngCspNonce') ||
+    document.body?.querySelector('[ngCspNonce]')?.getAttribute('ngCspNonce') ||
+    document.querySelector('meta[name="csp-nonce"]')?.getAttribute('content') ||
+    scriptNonce;
+  return nonce ? nonce.trim() || null : null;
+};
+
+const bootstrapState =
+  typeof window === 'undefined'
+    ? ({} as CedarTermPickerBootstrapState)
+    : (window as Window & CedarTermPickerBootstrapState);
+
+if (!servedElsewhere() && !bootstrapState.cedarEmbeddableTermPickerBootstrap) {
+  bootstrapState.cedarEmbeddableTermPickerVersion = pkg.version;
+  const nonce = resolveCspNonce();
+  const bootstrap = createApplication(nonce ? { providers: [{ provide: CSP_NONCE, useValue: nonce }] } : undefined)
     .then((application) => {
       if (servedElsewhere()) {
         application.destroy();
         return;
       }
-      customElements.define(
-        CETP_TAG,
-        createCustomElement(CedarEmbeddableTermPicker, { injector: application.injector }),
-      );
+      const base = createCustomElement(CedarEmbeddableTermPicker, { injector: application.injector });
+      class TermPickerElement extends (base as unknown as typeof HTMLElement) {}
+      Object.defineProperty(TermPickerElement.prototype, 'validationReport', {
+        get(this: NgElement): CetpValidationReport {
+          const report = this.ngElementStrategy.getInputValue('currentValidationReport') as
+            CetpValidationReport | undefined;
+          return report ?? { valid: true, issues: [] };
+        },
+        configurable: true,
+        enumerable: true,
+      });
+      customElements.define(CETP_TAG, TermPickerElement);
     })
     .catch((error: unknown) => console.error(error));
+  bootstrapState.cedarEmbeddableTermPickerBootstrap = bootstrap;
 }

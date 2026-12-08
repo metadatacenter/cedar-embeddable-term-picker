@@ -5,7 +5,7 @@ import { resolve, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { build } from 'esbuild';
-import { modelRuntimeSha256 } from './model-runtime.mjs';
+import { modelEntryPath, modelRuntimeSha256 } from './model-runtime.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const output = resolve(root, 'dist/integration');
@@ -47,7 +47,7 @@ function runtimes() {
             version: metadata.version,
             ...(name === 'cedar-model-typescript-library'
               ? {
-                  sha256: fingerprint(dir, ['package.json', existsSync(resolve(dir, 'esm')) ? 'esm' : metadata.module]),
+                  sha256: fingerprint(dir, ['package.json', modelEntryPath(dir, metadata)]),
                   runtimeSha256: modelRuntimeSha256(dir),
                 }
               : {}),

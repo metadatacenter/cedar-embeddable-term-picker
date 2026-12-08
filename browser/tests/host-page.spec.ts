@@ -69,7 +69,7 @@ async function strictHost(page: Page, nonce: string | null): Promise<string[]> {
       contentType: 'text/html',
       headers: { 'content-security-policy': policy },
       body: `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Strict host</title><link rel="icon" href="data:,"></head>
-<body><cedar-embeddable-term-picker${attribute}></cedar-embeddable-term-picker>
+<body><cedar-embeddable-term-picker terminology-base-url="/"${attribute}></cedar-embeddable-term-picker>
 <script type="module" src="/main.js"></script></body></html>`,
     }),
   );
@@ -93,9 +93,9 @@ async function strictHost(page: Page, nonce: string | null): Promise<string[]> {
 test('under a strict content security policy, the nonce a host names admits the picker', async ({ page }) => {
   const refused = await strictHost(page, 'cetp-test');
   expect(refused).toEqual([]);
-  // The shadow root's styles applied: the custom properties they declare on the host resolve.
+  // The shadow root's styles applied: the custom properties they declare inside the shadow tree resolve.
   const primary = await page
-    .locator('cedar-embeddable-term-picker')
+    .locator('cedar-embeddable-term-picker .picker')
     .evaluate((picker) => getComputedStyle(picker).getPropertyValue('--cedar-color-primary').trim());
   expect(primary).not.toBe('');
   const faces = await page.evaluate(async () => {
@@ -110,7 +110,7 @@ test('the host-fonts build, which registers no faces of its own, is admitted by 
   const refused = await strictHost(page, 'cetp-test');
   expect(refused).toEqual([]);
   const primary = await page
-    .locator('cedar-embeddable-term-picker')
+    .locator('cedar-embeddable-term-picker .picker')
     .evaluate((picker) => getComputedStyle(picker).getPropertyValue('--cedar-color-primary').trim());
   expect(primary).not.toBe('');
   expect(await page.locator('style[data-cedar-font-faces]').count()).toBe(0);
@@ -119,4 +119,94 @@ test('the host-fonts build, which registers no faces of its own, is admitted by 
 test('without the nonce, the same policy refuses the picker its styles', async ({ page }) => {
   const refused = await strictHost(page, null);
   expect(refused.some((violation) => violation.startsWith('style-src'))).toBe(true);
+});
+
+test('under a strict content security policy, a meta csp-nonce tag also admits the picker', async ({ page }) => {
+  const policy = [
+    "default-src 'none'",
+    "script-src 'self'",
+    "style-src 'nonce-cetp-meta'",
+    'font-src data:',
+    'img-src data:',
+    "connect-src 'self'",
+  ].join('; ');
+  await page.route('**/strict-meta-host', (route) =>
+    route.fulfill({
+      contentType: 'text/html',
+      headers: { 'content-security-policy': policy },
+      body: `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="csp-nonce" content="cetp-meta"><title>Strict meta host</title><link rel="icon" href="data:,"></head>
+<body><cedar-embeddable-term-picker terminology-base-url="/"></cedar-embeddable-term-picker>
+<script type="module" src="/main.js"></script></body></html>`,
+    }),
+  );
+  await page.addInitScript(() => {
+    const refused: string[] = [];
+    Object.assign(window, { refused });
+    document.addEventListener('securitypolicyviolation', (event) =>
+      refused.push(`${event.effectiveDirective} ${event.blockedURI}`),
+    );
+  });
+  await stubSearch(page, () => ({
+    sources: [source('DOID')],
+    results: { class: results([classHit('DOID', 'melanoma')]) },
+  }));
+  await page.goto('/strict-meta-host');
+  await page.locator('cedar-embeddable-term-picker .picker').waitFor();
+  await search(page, 'melanoma');
+  const refused = await page.evaluate(() => (window as unknown as { refused: string[] }).refused);
+  expect(refused).toEqual([]);
+});
+
+test('fails closed without terminologyBaseUrl, emits diagnostic, honors --cedar-* tokens, and exposes validationReport', async ({
+  page,
+}) => {
+  const requests: string[] = [];
+  await page.route('**/search', (route) => {
+    requests.push(route.request().url());
+    return route.fulfill({ json: { query: 'melanoma', sources: [], results: {} } });
+  });
+  await page.route('**/unconfigured-host', (route) =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Unconfigured host</title>
+<style>:root { --cedar-color-primary: rgb(12, 34, 56); }</style></head>
+<body><cedar-embeddable-term-picker></cedar-embeddable-term-picker>
+<script type="module" src="/main.js"></script></body></html>`,
+    }),
+  );
+  await page.goto('/unconfigured-host');
+  await page.locator('cedar-embeddable-term-picker .picker').waitFor();
+
+  // Shared --cedar-* tokens inherit into the shadow tree; --cetp-* overrides them.
+  const inheritedPrimary = await page
+    .locator('cedar-embeddable-term-picker .picker')
+    .evaluate((el) => getComputedStyle(el).getPropertyValue('--cedar-color-primary').trim());
+  expect(inheritedPrimary).toBe('rgb(12, 34, 56)');
+
+  // validationReport is a read-only getter returning { valid, issues }.
+  const report = await page.evaluate(
+    () =>
+      (
+        document.querySelector('cedar-embeddable-term-picker') as HTMLElement & {
+          validationReport: { valid: boolean; issues: unknown[] };
+        }
+      ).validationReport,
+  );
+  expect(report).toEqual({ valid: true, issues: [] });
+
+  // Searching without terminologyBaseUrl sends zero requests and emits a diagnostic warning.
+  await page.evaluate(() => {
+    const diagnostics: unknown[] = [];
+    Object.assign(window, { diagnostics });
+    document
+      .querySelector('cedar-embeddable-term-picker')!
+      .addEventListener('diagnostic', (e) => diagnostics.push((e as CustomEvent).detail));
+  });
+  await page.locator('cedar-embeddable-term-picker input[type=search]').fill('melanoma');
+  await expect(page.locator('cedar-embeddable-term-picker .notice')).toContainText('terminologyBaseUrl');
+  expect(requests).toEqual([]);
+  const diagnostics = await page.evaluate(() => (window as unknown as { diagnostics: unknown[] }).diagnostics);
+  expect(diagnostics).toContainEqual(
+    expect.objectContaining({ severity: 'warning', code: 'errors.terminologyNotConfigured' }),
+  );
 });

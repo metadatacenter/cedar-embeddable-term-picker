@@ -70,6 +70,7 @@ describe('the language input', () => {
 
   it('renders Hungarian when set to hu and English again when set back', async () => {
     const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    fixture.componentRef.setInput('terminologyBaseUrl', 'https://terms.example/');
     fixture.componentRef.setInput('query', 'melanoma');
     await settle(fixture);
     expect(text(fixture, '.search .label')).toBe('Find terms');
@@ -161,6 +162,7 @@ describe('the label language a search asks for', () => {
     );
     TestBed.configureTestingModule({});
     const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    fixture.componentRef.setInput('terminologyBaseUrl', 'https://terms.example/');
     fixture.componentRef.setInput('language', 'hu');
     fixture.componentRef.setInput('query', 'melanoma');
     await settle(fixture);

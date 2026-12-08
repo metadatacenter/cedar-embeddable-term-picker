@@ -33,6 +33,7 @@ import {
   viewChild,
   untracked,
 } from '@angular/core';
+import type { CetpDiagnostic, CetpValidationReport } from './cetp-public-api';
 import { ControlledTermSet, ControlledTermConfig, ControlledTermAction } from './search/constraint-set';
 import { toControlledTermConfig, valueSetName } from './search/picked-constraint';
 import { plainCopy } from './search/plain-copy';
@@ -256,11 +257,10 @@ const SELECTION_NOUNS: Readonly<Record<Hit['type'], Selection['noun']>> = {
   styleUrl: './cedar-embeddable-term-picker.scss',
   encapsulation: ViewEncapsulation.ShadowDom,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  // Lets the table mode fill a host that gives it a fixed height; see the stylesheet. The shadow
-  // tree takes its language from the host element, so `lang` there is the language of every string
-  // the picker shows, whatever language the page around it is in.
+  // Lets the table mode fill a host that gives it a fixed height; see the stylesheet.
+  // Language is marked inside the shadow tree rather than on the host element, matching CEE/CED.
   // An attribute rather than a class, which a host assigning `className` would remove.
-  host: { '[attr.cetp-table-mode]': 'tableMode() ? "" : null', '[attr.lang]': 'language()' },
+  host: { '[attr.cetp-table-mode]': 'tableMode() ? "" : null' },
 })
 export class CedarEmbeddableTermPicker {
   private readonly client = inject(TerminologyClient);
@@ -302,8 +302,18 @@ export class CedarEmbeddableTermPicker {
   readonly termTypes = input<readonly SearchKind[] | undefined, readonly SearchKind[] | undefined>(undefined, {
     transform: plainCopy,
   });
-  /** Maximum number of selected table entries; omitted means unlimited. */
-  readonly maximumTerms = input<number | undefined>();
+  /** Maximum number of selected table entries; omitted means unlimited. Also accepts a numeric HTML attribute. */
+  readonly maximumTerms = input<number | undefined, unknown>(undefined, {
+    transform: (value: unknown): number | undefined => {
+      if (value === undefined || value === null || value === '') return undefined;
+      if (typeof value === 'number') return value;
+      if (typeof value === 'string') {
+        const trimmed = value.trim();
+        return trimmed === '' ? undefined : Number(trimmed);
+      }
+      return Number.NaN;
+    },
+  });
   /** Why the last attempt to add to or apply the table was refused, kept as a message so it can be redrawn. */
   protected readonly selectionProblem = signal<Message | null>(null);
   /** The same, in the active language. */
@@ -363,10 +373,17 @@ export class CedarEmbeddableTermPicker {
   readonly constraintSet = input<ControlledTermSet>({ constraints: [], actions: [] });
   readonly constraintsSelected = output<ControlledTermSet>();
   readonly constraintsChanged = output<void>();
+  /** Non-bubbling configuration and network diagnostic event for the host page. */
+  readonly diagnostic = output<CetpDiagnostic>();
   // Copied by reading, since a framework's reactive Proxy is a constraint set structuredClone refuses.
   protected readonly draft = linkedSignal(() => plainCopy(this.constraintSet()));
   protected readonly displayedDraft = computed(() => displayConstraints(this.draft()));
   readonly validationReport = computed(() => validateConstraints(this.draft(), this.maximumTerms(), this.tabs()));
+  /** Public read-only report shape matching CEE and CED (`{ valid, issues }`). */
+  get currentValidationReport(): CetpValidationReport {
+    const issues = this.validationReport().map((issue) => ({ ...issue }));
+    return { valid: issues.length === 0, issues };
+  }
   readonly state = new PickerCoordinator();
   /** The constraint rows, counted from 0, whose depth the picker refuses. */
   protected readonly invalidDepths = computed(
@@ -940,6 +957,18 @@ export class CedarEmbeddableTermPicker {
    * clicks and a new query could leave the next search queued behind reads nobody would see.
    */
   private treeReads = new AbortController();
+  /** Per-(acronym, release) abort controllers so stepping a release cancels superseded fetches on the wire. */
+  private readonly releaseReads = new Map<string, AbortController>();
+
+  private readSignal(acronym: string, release: string | undefined): AbortSignal {
+    const key = `${acronym}\u0000${release ?? ''}`;
+    let controller = this.releaseReads.get(key);
+    if (!controller || controller.signal.aborted) {
+      controller = new AbortController();
+      this.releaseReads.set(key, controller);
+    }
+    return AbortSignal.any([this.treeReads.signal, controller.signal]);
+  }
 
   /**
    * The content hash each source last answered with, for a table row that pins none. A hash is the
@@ -994,6 +1023,7 @@ export class CedarEmbeddableTermPicker {
       this.nodeInFlight.clear();
       this.treeReads.abort();
       this.treeReads = new AbortController();
+      this.releaseReads.clear();
       this.inFlight?.abort();
       this.candidatesInFlight?.abort();
       this.following.set(null);
@@ -1051,7 +1081,24 @@ export class CedarEmbeddableTermPicker {
     // said as they arrive. The message is said in the language of the moment it arrived.
     effect(() => {
       const message = this.error();
-      if (message !== null) untracked(() => this.announcement.set([this.localizer.passage(message)]));
+      if (message !== null) {
+        untracked(() => {
+          this.announcement.set([this.localizer.passage(message)]);
+          const code = typeof message === 'string' ? 'serverError' : message.key;
+          const severity = code === 'errors.terminologyNotConfigured' ? 'warning' : 'error';
+          this.diagnostic.emit({ severity, code, message: this.localizer.say(message) });
+        });
+      }
+    });
+
+    effect(() => {
+      const message = this.configurationError();
+      if (message !== null) {
+        untracked(() => {
+          const code = typeof message === 'string' ? 'configurationError' : message.key;
+          this.diagnostic.emit({ severity: 'error', code, message: this.localizer.say(message) });
+        });
+      }
     });
 
     effect(() => {
@@ -1189,6 +1236,12 @@ export class CedarEmbeddableTermPicker {
       this.error.set(null);
       this.searching.set(false);
       this.announcement.set([]);
+      return;
+    }
+    if (serverBase(this.terminologyBaseUrl()) === null) {
+      this.settle(null);
+      this.searching.set(false);
+      this.error.set(phrase('errors.terminologyNotConfigured'));
       return;
     }
     const controller = new AbortController();
@@ -1365,7 +1418,7 @@ export class CedarEmbeddableTermPicker {
     }
     return [...groups.values()].map((hits) => ({
       label: hits[0].termBaseLabel,
-      ontologyCount: new Set(hits.map((hit) => hit.sourceAcronym)).size,
+      ontologyCount: new Set(hits.map(sourceKey)).size,
       hits,
     }));
   });
@@ -2256,6 +2309,12 @@ export class CedarEmbeddableTermPicker {
         this.nodeInFlight.delete(key);
       }
     }
+    for (const [key, request] of this.releaseReads) {
+      if (key.startsWith(`${acronym}\u0000`)) {
+        request.abort();
+        this.releaseReads.delete(key);
+      }
+    }
     this.pinned.update((map) => {
       const updated = new Map(map);
       if (index === 0) {
@@ -2521,14 +2580,15 @@ export class CedarEmbeddableTermPicker {
     if (!byOntology) {
       const grouped = new Map<string, Hit[]>();
       for (const other of hits) {
-        const twins = grouped.get(other.sourceAcronym);
+        const key = sourceKey(other);
+        const twins = grouped.get(key);
         if (twins) twins.push(other);
-        else grouped.set(other.sourceAcronym, [other]);
+        else grouped.set(key, [other]);
       }
       byOntology = grouped;
       CedarEmbeddableTermPicker.twinIndex.set(hits, byOntology);
     }
-    return (byOntology.get(hit.sourceAcronym) ?? []) as readonly T[];
+    return (byOntology.get(sourceKey(hit)) ?? []) as readonly T[];
   }
 
   /**
@@ -2739,7 +2799,7 @@ export class CedarEmbeddableTermPicker {
         hit.sourceAcronym,
         hit.termBaseIri,
         version,
-        this.treeReads.signal,
+        this.readSignal(hit.sourceAcronym, version),
         undefined,
         'valueSet',
       );
@@ -2749,7 +2809,7 @@ export class CedarEmbeddableTermPicker {
     }
     if (!operation.current()) return;
     operation.finish();
-    this.hierarchies.update((held) => new Map(held).set(key, outcome));
+    this.hierarchies.update((held) => boundedSet(held, key, outcome));
     // A release the field pins that lacks the value set sends the check on to the next one.
     if (outcome.kind === 'absent' && this.releaseOf(hit) !== version) return this.readValueSet(hit);
   }
@@ -2765,7 +2825,14 @@ export class CedarEmbeddableTermPicker {
     // ontology back asks again rather than redrawing the shape the current one happens to have.
     const release = this.releaseOf(hit);
     const key = this.heldKey(hit, release);
-    if (this.hierarchies().has(key) && this.hierarchies().get(key)?.kind !== 'failed') {
+    const held = this.hierarchies().get(key);
+    if (held !== undefined && held.kind !== 'failed') {
+      if (held.kind === 'absent') {
+        const marked = this.marked();
+        const focus = marked === null ? null : this.treeFocus(marked);
+        if (focus !== null && this.heldKey(focus, this.releaseOf(focus)) === key)
+          this.announcement.set(this.refusalPassages({ answered: true, reason: held.reason }));
+      }
       return Promise.resolve();
     }
     // One read for one question, however many ask it. Stepping a release asked for the marked
@@ -2785,7 +2852,12 @@ export class CedarEmbeddableTermPicker {
     const operation = this.state.begin(`hierarchy:${key}`, () => this.treeQuestion(hit.sourceAcronym));
     let outcome: HierarchyOutcome;
     try {
-      outcome = await this.client.hierarchy(hit.sourceAcronym, iri, release, this.treeReads.signal);
+      outcome = await this.client.hierarchy(
+        hit.sourceAcronym,
+        iri,
+        release,
+        this.readSignal(hit.sourceAcronym, release),
+      );
     } catch (error) {
       // A hierarchy is context, not the answer, so a failure leaves the panel without it rather
       // than replacing the results. What it must not do is claim the store holds nothing: nothing
@@ -3012,7 +3084,8 @@ export class CedarEmbeddableTermPicker {
       }
     };
     try {
-      const outcome = await this.client.hierarchy(acronym, iri, this.hierarchyVersion(acronym), this.treeReads.signal);
+      const release = this.hierarchyVersion(acronym);
+      const outcome = await this.client.hierarchy(acronym, iri, release, this.readSignal(acronym, release));
       if (!operation.current()) {
         closeIfUnread();
         return;
@@ -3161,7 +3234,7 @@ export class CedarEmbeddableTermPicker {
     // The re-rooted tree is this term's own, which may not have been read yet: the parent said
     // whether it has children, not what they are.
     await this.readHierarchy(picked);
-    if (!this.state.active) return;
+    if (!this.state.active || this.picked() !== picked) return;
     // The tree is replaced while the term's own is read, and the pressed button goes with it, so
     // focus fell to the page. Unless the author has moved it since, it goes to the term picked,
     // which the tree is now about.

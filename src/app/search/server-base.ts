@@ -1,9 +1,10 @@
 /**
  * The terminology server's base, as a host names it, in the one form the client hangs its paths off.
  *
- * Unset or blank, the picker asks the page's own origin, and the answer is `null`. A host may name an
- * absolute `http:` or `https:` URL, or a path from the root or from the page (`/…`, `./…`, `../…`),
- * which are the forms CED accepts for the base it passes on. The answer ends in exactly one slash.
+ * Unset or blank, the picker fails closed without sending requests to the host page's origin, and the
+ * answer is `null`. A host may name an absolute `http:` or `https:` URL, or a path from the root or
+ * from the page (`/` for same-origin proxy, `/…`, `./…`, `../…`), which are the forms CED accepts.
+ * The answer ends in exactly one slash.
  *
  * Anything else is `undefined`, which the picker reports as a configuration error rather than
  * sending a request it cannot address. That covers a value that is not a string, another scheme

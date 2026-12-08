@@ -25,32 +25,16 @@
 // ordinary. CEE reached the same rule from the other direction: its Material internals are not host
 // API. Adding a property here is a change to a public contract, not a tweak.
 :host {
-  // The shared roles, so the shared recipes resolve inside this shadow root, then re-pointed at
-  // the host contract below: a recipe follows what an embedder sets, exactly as this file does.
-  @include custom-properties.declare;
-  --cedar-color-primary: var(--_cetp-color-primary);
-  --cedar-color-on-primary: var(--_cetp-color-on-primary);
-  --cedar-text-title: var(--_cetp-color-heading);
-  --cedar-text-primary: var(--_cetp-color-text);
-  --cedar-text-muted: var(--_cetp-color-muted);
-  --cedar-surface-subtle: var(--_cetp-color-surface);
-  --cedar-border-rule: var(--_cetp-color-border);
-  --cedar-status-warning-text: var(--_cetp-color-warning);
-  --cedar-font-family: var(--_cetp-font-family);
-  --cedar-font-size: var(--_cetp-font-size);
-  --cedar-font-size-small: var(--_cetp-font-size-small);
-  --cedar-font-size-large: var(--_cetp-font-size-large);
-
-  --_cetp-color-primary: var(--cetp-color-primary, #{tokens.$color-primary});
-  --_cetp-color-on-primary: var(--cetp-color-on-primary, #{tokens.$color-on-primary});
-  --_cetp-color-heading: var(--cetp-color-heading, #{tokens.$text-title});
-  --_cetp-color-text: var(--cetp-color-text, #{tokens.$text-primary});
-  --_cetp-color-muted: var(--cetp-color-muted, #{tokens.$text-muted});
-  --_cetp-color-surface: var(--cetp-color-surface, #{tokens.$surface-subtle});
-  --_cetp-color-border: var(--cetp-color-border, #{tokens.$border-rule});
-  --_cetp-color-warning: var(--cetp-color-warning, #{tokens.$status-warning-text});
-  --_cetp-font-family: var(--cetp-font-family, #{tokens.$font-family});
-  --_cetp-font-size: var(--cetp-font-size, #{tokens.$font-size});
+  --_cetp-color-primary: var(--cetp-color-primary, var(--cedar-color-primary, #{tokens.$color-primary}));
+  --_cetp-color-on-primary: var(--cetp-color-on-primary, var(--cedar-color-on-primary, #{tokens.$color-on-primary}));
+  --_cetp-color-heading: var(--cetp-color-heading, var(--cedar-text-title, #{tokens.$text-title}));
+  --_cetp-color-text: var(--cetp-color-text, var(--cedar-text-primary, #{tokens.$text-primary}));
+  --_cetp-color-muted: var(--cetp-color-muted, var(--cedar-text-muted, #{tokens.$text-muted}));
+  --_cetp-color-surface: var(--cetp-color-surface, var(--cedar-surface-subtle, #{tokens.$surface-subtle}));
+  --_cetp-color-border: var(--cetp-color-border, var(--cedar-border-rule, #{tokens.$border-rule}));
+  --_cetp-color-warning: var(--cetp-color-warning, var(--cedar-status-warning-text, #{tokens.$status-warning-text}));
+  --_cetp-font-family: var(--cetp-font-family, var(--cedar-font-family, #{tokens.$font-family}));
+  --_cetp-font-size: var(--cetp-font-size, var(--cedar-font-size, #{tokens.$font-size}));
 
   // Derived, not settable. The type scale is CEDAR's — 14 for the body, 12 for what supports it,
   // 18 for a section heading — and it moves with the base a host sets rather than being pinned
@@ -74,6 +58,24 @@
   font-size: var(--_cetp-font-size);
   line-height: normal;
   color: var(--_cetp-color-text);
+}
+
+// Declare shared CEDAR roles on direct shadow children rather than `:host` so an ancestor's
+// `--cedar-*` custom properties inherit into `--_cetp-*` above without creating a CSS cycle.
+:host > * {
+  @include custom-properties.declare;
+  --cedar-color-primary: var(--_cetp-color-primary);
+  --cedar-color-on-primary: var(--_cetp-color-on-primary);
+  --cedar-text-title: var(--_cetp-color-heading);
+  --cedar-text-primary: var(--_cetp-color-text);
+  --cedar-text-muted: var(--_cetp-color-muted);
+  --cedar-surface-subtle: var(--_cetp-color-surface);
+  --cedar-border-rule: var(--_cetp-color-border);
+  --cedar-status-warning-text: var(--_cetp-color-warning);
+  --cedar-font-family: var(--_cetp-font-family);
+  --cedar-font-size: var(--_cetp-font-size);
+  --cedar-font-size-small: var(--_cetp-font-size-small);
+  --cedar-font-size-large: var(--_cetp-font-size-large);
 }
 
 // The table mode as a column, so a host that gives it a fixed height, as the designer's dialog does,

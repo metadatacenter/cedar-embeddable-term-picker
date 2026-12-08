@@ -58,27 +58,24 @@ async function reach(input: string, init?: RequestInit): Promise<Response> {
 @Injectable()
 export class TerminologyClient {
   /**
-   * Where the terminology server's version-aware search lives.
+   * Where the terminology server's version-aware search lives, or null when unconfigured.
    *
-   * Same-origin by default, so the dev server's proxy sends it on and no CORS
-   * question arises. A host embedding the picker in its own page is not on the
-   * terminology server's origin and has no such proxy, so it names the base
-   * instead and this hangs off it — the path is the picker's, in the way CEE's
-   * `bioportal/integrated-search` is CEE's, and a host free to move it could only
-   * move it somewhere nothing answers.
+   * Fails closed until a host sets `terminologyBaseUrl` (including `"/"` for a same-origin proxy),
+   * matching CEE and CED so an unconfigured embed never sends requests to the host page's origin.
    */
-  private endpoint = '/search';
+  private endpoint: string | null = null;
 
-  /**
-   * Point the client at a host-named terminology server, or back at the page's own origin.
-   *
-   * A base `serverBase` refuses leaves the client on the page's origin. The picker reports such a
-   * base as a configuration error and sends nothing while it stands, so the fallback is only what
-   * keeps this from throwing.
-   */
+  /** Point the client at a host-named terminology server, or clear it to fail closed. */
   setBaseUrl(baseUrl: string | null | undefined): void {
     const base = serverBase(baseUrl);
-    this.endpoint = base ? `${base}search` : '/search';
+    this.endpoint = base ? `${base}search` : null;
+  }
+
+  private requireEndpoint(): string {
+    if (this.endpoint === null) {
+      throw new MessageError(phrase('errors.terminologyNotConfigured'));
+    }
+    return this.endpoint;
   }
 
   /**
@@ -119,7 +116,7 @@ export class TerminologyClient {
       };
     }
     if (!types.length) return { query: query.query, sources: [], results: {} };
-    const response = await reach(this.endpoint, {
+    const response = await reach(this.requireEndpoint(), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -151,7 +148,7 @@ export class TerminologyClient {
   async searchWithin(query: SearchQuery, within: ControlledTermSet, signal?: AbortSignal): Promise<SearchResponse> {
     const limit = query.pageSize ?? SEARCH_DEFAULT_LIMIT;
     const offset = ((query.page ?? 1) - 1) * limit;
-    const response = await reach(this.endpoint.replace(/search$/, INTEGRATED_SEARCH_PATH), {
+    const response = await reach(this.requireEndpoint().replace(/search$/, INTEGRATED_SEARCH_PATH), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(integratedSearchRequest(query.query, within, limit, offset)),
@@ -167,7 +164,7 @@ export class TerminologyClient {
   }
 
   private propertyEndpoint(): string {
-    return this.endpoint.replace(/search$/, 'properties');
+    return this.requireEndpoint().replace(/search$/, 'properties');
   }
 
   /**
@@ -293,6 +290,9 @@ export class TerminologyClient {
     }
     if (type) {
       query.set('type', type);
+    }
+    if (this.endpoint === null) {
+      return { kind: 'failed', reason: phrase('errors.terminologyNotConfigured') };
     }
     const response = await reach(`${this.endpoint}/hierarchy?${query}`, { signal: signal ?? null });
     const body: unknown = await response.json().catch(() => null);

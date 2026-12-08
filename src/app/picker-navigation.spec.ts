@@ -100,6 +100,7 @@ describe('picker selection and browsing', () => {
   });
   function setup(inputs: Record<string, unknown> = {}) {
     const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    fixture.componentRef.setInput('terminologyBaseUrl', 'https://terms.example/');
     fixture.componentRef.setInput('query', 'melanoma');
     for (const [name, value] of Object.entries(inputs)) fixture.componentRef.setInput(name, value);
     fixture.detectChanges();
@@ -1418,6 +1419,37 @@ describe('picker selection and browsing', () => {
       await picker['loadMore']('class');
       const collected = picker['response']()!.results.class!.collection;
       expect(collected).toHaveLength(26);
+    });
+
+    it('aborts an in-flight release hierarchy request when stepping to another release', async () => {
+      const { picker } = setup();
+      await vi.advanceTimersByTimeAsync(1000);
+      let firstSignal: AbortSignal | undefined;
+      client.hierarchy.mockImplementationOnce((_a, _i, _v, signal) => {
+        firstSignal = signal;
+        return new Promise(() => undefined);
+      });
+      client.hierarchy.mockResolvedValueOnce({
+        kind: 'found',
+        hierarchy: { sourceAcronym: 'DOID', termIri: melanoma.termIri, termLabel: 'melanoma', childCount: 0 },
+      });
+      picker['mark'](melanoma);
+      expect(firstSignal?.aborted).toBe(false);
+      picker['pinTo'](melanoma, { id: 'older', declaredVersion: '2025' }, 1);
+      expect(firstSignal?.aborted).toBe(true);
+    });
+
+    it('re-announces a cached absent release refusal when re-marking the row', async () => {
+      const { picker } = setup();
+      await vi.advanceTimersByTimeAsync(1000);
+      picker['pinned'].set(new Map([['DOID', { id: 'older' }]]));
+      client.hierarchy.mockResolvedValueOnce({ kind: 'absent', reason: { key: 'errors.termAbsent' } });
+      picker['mark'](melanoma);
+      await vi.waitFor(() => expect(picker['announcement']().length).toBeGreaterThan(0));
+      picker['announcement'].set([]);
+      picker['marked'].set(null);
+      picker['mark'](melanoma);
+      expect(picker['announcement']().length).toBeGreaterThan(0);
     });
   });
 });

@@ -71,6 +71,7 @@ describe('choosing a term within a field', () => {
 
   function setup(mode: 'term' | 'constraints', constraints: unknown = field) {
     const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    fixture.componentRef.setInput('terminologyBaseUrl', 'https://terms.example/');
     fixture.componentRef.setInput('selectionMode', mode);
     fixture.componentRef.setInput('fieldConstraints', constraints);
     fixture.detectChanges();

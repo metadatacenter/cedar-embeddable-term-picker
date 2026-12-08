@@ -74,6 +74,7 @@ describe('picker state transition matrix', () => {
   });
   function setup() {
     const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    fixture.componentRef.setInput('terminologyBaseUrl', 'https://terms.example/');
     fixture.componentRef.setInput('query', 'term');
     fixture.detectChanges();
     return { fixture, picker: fixture.componentInstance };

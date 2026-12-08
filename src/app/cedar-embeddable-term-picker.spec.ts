@@ -152,13 +152,19 @@ describe('CedarEmbeddableTermPicker', () => {
     picker['applyNarrowing']();
   }
 
+  function createPicker() {
+    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    fixture.componentRef.setInput('terminologyBaseUrl', 'https://terms.example/');
+    return fixture;
+  }
+
   async function settle(): Promise<void> {
     // The search is debounced, so a spec has to wait the debounce out rather than the microtask.
     await new Promise((resolve) => setTimeout(resolve, 400));
   }
 
   it('keeps details with their tab and clears every tab when a new answer arrives', async () => {
-    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const fixture = createPicker();
     fixture.componentRef.setInput('query', 'melanoma');
     await fixture.whenStable();
     await settle();
@@ -205,7 +211,7 @@ describe('CedarEmbeddableTermPicker', () => {
   });
 
   it('offers only terms and searches the fixed source when collecting a default', async () => {
-    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const fixture = createPicker();
     fixture.componentRef.setInput('selectionMode', 'term');
     fixture.componentRef.setInput('sources', [{ sourceAcronym: 'NCIT' }]);
     fixture.componentRef.setInput('query', 'me');
@@ -219,7 +225,7 @@ describe('CedarEmbeddableTermPicker', () => {
   });
 
   it('refuses vocabulary selections in term mode', async () => {
-    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const fixture = createPicker();
     fixture.componentRef.setInput('selectionMode', 'term');
     await fixture.whenStable();
     const selected = vi.fn();
@@ -233,7 +239,7 @@ describe('CedarEmbeddableTermPicker', () => {
   });
 
   it('names the five kinds a query answers', async () => {
-    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const fixture = createPicker();
     await fixture.whenStable();
     const tabs = [...shadow(fixture).querySelectorAll('.tab')].map(
       (tab) => (tab.textContent ?? '').trim().split(/\s+/)[0],
@@ -242,7 +248,7 @@ describe('CedarEmbeddableTermPicker', () => {
   });
 
   it('collapses identical labels into one row, counting the ontologies that offer it', async () => {
-    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const fixture = createPicker();
     fixture.componentRef.setInput('query', 'melanoma');
     await fixture.whenStable();
     await settle();
@@ -254,7 +260,7 @@ describe('CedarEmbeddableTermPicker', () => {
   });
 
   it('shows the collapsed count on the terms tab, not the hit count', async () => {
-    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const fixture = createPicker();
     fixture.componentRef.setInput('query', 'melanoma');
     await fixture.whenStable();
     await settle();
@@ -266,7 +272,7 @@ describe('CedarEmbeddableTermPicker', () => {
   });
 
   it('reports a source it could not search rather than letting it look like no matches', async () => {
-    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const fixture = createPicker();
     fixture.componentRef.setInput('query', 'melanoma');
     await fixture.whenStable();
     await settle();
@@ -314,7 +320,7 @@ describe('CedarEmbeddableTermPicker', () => {
         },
       },
     };
-    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const fixture = createPicker();
     fixture.componentRef.setInput('query', 'melanoma');
     await fixture.whenStable();
     await settle();
@@ -373,7 +379,7 @@ describe('CedarEmbeddableTermPicker', () => {
         },
       },
     };
-    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const fixture = createPicker();
     fixture.componentRef.setInput('selectionMode', 'constraint');
     fixture.componentRef.setInput('query', 'melanoma');
     await fixture.whenStable();
@@ -425,7 +431,7 @@ describe('CedarEmbeddableTermPicker', () => {
       ...client.response,
       sources: [{ ...at(client.response.sources, 0), versionCount: 3 }, at(client.response.sources, 1)],
     };
-    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const fixture = createPicker();
     fixture.componentRef.setInput('selectionMode', 'constraint');
     fixture.componentRef.setInput('query', 'melanoma');
     await fixture.whenStable();
@@ -475,7 +481,7 @@ describe('CedarEmbeddableTermPicker', () => {
   });
 
   it('emits no version while the author stays on latest', async () => {
-    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const fixture = createPicker();
     fixture.componentRef.setInput('selectionMode', 'constraint');
     fixture.componentRef.setInput('query', 'melanoma');
     await fixture.whenStable();
@@ -499,7 +505,7 @@ describe('CedarEmbeddableTermPicker', () => {
 
   it('appends the next page of one tab, and keeps the sources it learns', async () => {
     client.response = fullPage(client.response);
-    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const fixture = createPicker();
     fixture.componentRef.setInput('query', 'melanoma');
     await fixture.whenStable();
     await settle();
@@ -567,7 +573,7 @@ describe('CedarEmbeddableTermPicker', () => {
   });
 
   it('narrows every tab at once, and re-asks from page one', async () => {
-    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const fixture = createPicker();
     fixture.componentRef.setInput('query', 'melanoma');
     await fixture.whenStable();
     await settle();
@@ -592,7 +598,7 @@ describe('CedarEmbeddableTermPicker', () => {
   });
 
   it('names the system of a source outside BioPortal when it narrows to one', async () => {
-    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const fixture = createPicker();
     fixture.componentRef.setInput('query', 'melanoma');
     await fixture.whenStable();
     await settle();
@@ -612,7 +618,7 @@ describe('CedarEmbeddableTermPicker', () => {
   });
 
   it('holds what is ticked in the narrowing panel as a draft until Apply', async () => {
-    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const fixture = createPicker();
     fixture.componentRef.setInput('query', 'melanoma');
     await fixture.whenStable();
     await settle();
@@ -656,7 +662,7 @@ describe('CedarEmbeddableTermPicker', () => {
         results: { ontology: { collection: batch, totalCount: 1001, countCapped: false, page, pageSize: 200 } },
       };
     });
-    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const fixture = createPicker();
     fixture.componentRef.setInput('query', 'organ');
     await fixture.whenStable();
     await settle();
@@ -703,7 +709,7 @@ describe('CedarEmbeddableTermPicker', () => {
         results: { ontology: { collection: batch, totalCount: 10_000, countCapped: true, page, pageSize: 200 } },
       };
     });
-    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const fixture = createPicker();
     fixture.componentRef.setInput('query', 'organ');
     await fixture.whenStable();
     await settle();
@@ -726,7 +732,7 @@ describe('CedarEmbeddableTermPicker', () => {
 
   it('keeps the answered rows on screen while the next search runs', async () => {
     client.response = fullPage(client.response);
-    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const fixture = createPicker();
     fixture.componentRef.setInput('query', 'melanoma');
     await fixture.whenStable();
     await settle();
@@ -758,7 +764,7 @@ describe('CedarEmbeddableTermPicker', () => {
   it('does not search the whole corpus for the characters typed on the way to a word', async () => {
     // The first few characters match most of the corpus, so they are the expensive ones and the
     // least likely to be what the author meant. Nothing is asked until the query is long enough.
-    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const fixture = createPicker();
     fixture.componentRef.setInput('query', 'ce');
     await fixture.whenStable();
     await new Promise((resolve) => setTimeout(resolve, 1000));
@@ -773,7 +779,7 @@ describe('CedarEmbeddableTermPicker', () => {
   it('searches a short query once it is narrowed to a source', async () => {
     // A scoped search reads one ontology, so the cost the floor exists for is not there. An author
     // hunting a two-letter code narrows first and types it freely.
-    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const fixture = createPicker();
     fixture.componentRef.setInput('query', 'melanoma');
     await fixture.whenStable();
     await settle();
@@ -792,7 +798,7 @@ describe('CedarEmbeddableTermPicker', () => {
     client.response = fullPage(client.response);
     // The stub answers instantly, so the interleaving this guards against cannot arise by timing.
     // Drive it directly: ask for more, change the query underneath, and let the answer arrive.
-    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const fixture = createPicker();
     fixture.componentRef.setInput('query', 'melanoma');
     await fixture.whenStable();
     await settle();
@@ -813,7 +819,7 @@ describe('CedarEmbeddableTermPicker', () => {
 
   it("an aborted page fetch is not reported as the new query's failure", async () => {
     client.response = fullPage(client.response);
-    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const fixture = createPicker();
     fixture.componentRef.setInput('query', 'melanoma');
     await fixture.whenStable();
     await settle();
@@ -838,7 +844,7 @@ describe('CedarEmbeddableTermPicker', () => {
   });
 
   it('an aborted candidate load is swallowed rather than left to reject unhandled', async () => {
-    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const fixture = createPicker();
     fixture.componentRef.setInput('query', 'melanoma');
     await fixture.whenStable();
     await settle();
@@ -858,7 +864,7 @@ describe('CedarEmbeddableTermPicker', () => {
   });
 
   it('tells the host when the author closes without choosing', async () => {
-    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const fixture = createPicker();
     await fixture.whenStable();
     let cancelled = 0;
     fixture.componentInstance.cancelled.subscribe(() => (cancelled += 1));
@@ -869,7 +875,7 @@ describe('CedarEmbeddableTermPicker', () => {
   });
 
   it('stops saying it is searching once the query is too short to send', async () => {
-    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const fixture = createPicker();
     const release = client.holdAnswers();
     fixture.componentRef.setInput('query', 'melanoma');
     await fixture.whenStable();
@@ -886,7 +892,7 @@ describe('CedarEmbeddableTermPicker', () => {
   });
 
   it('closes the narrowing panel when a fixed scope replaces its chip', async () => {
-    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const fixture = createPicker();
     fixture.componentRef.setInput('query', 'melanoma');
     await fixture.whenStable();
     await settle();
@@ -903,7 +909,7 @@ describe('CedarEmbeddableTermPicker', () => {
   });
 
   it('leaves Escape to an input method that is composing, and to a control that handled it', async () => {
-    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const fixture = createPicker();
     await fixture.whenStable();
     let cancelled = 0;
     fixture.componentInstance.cancelled.subscribe(() => (cancelled += 1));
@@ -920,7 +926,7 @@ describe('CedarEmbeddableTermPicker', () => {
   });
 
   it('keeps the query when Escape leaves the picker, by preventing the search field from erasing it', async () => {
-    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const fixture = createPicker();
     await fixture.whenStable();
     let cancelled = 0;
     fixture.componentInstance.cancelled.subscribe(() => (cancelled += 1));
@@ -932,7 +938,7 @@ describe('CedarEmbeddableTermPicker', () => {
   });
 
   it('closes an open constraint before leaving the picker on Escape, and returns focus to its summary', async () => {
-    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const fixture = createPicker();
     fixture.componentRef.setInput('selectionMode', 'constraints');
     fixture.componentRef.setInput('constraintSet', {
       constraints: [
@@ -959,7 +965,7 @@ describe('CedarEmbeddableTermPicker', () => {
   });
 
   it('marks a refused depth invalid and describes it with the message under the table', async () => {
-    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const fixture = createPicker();
     const branch = {
       sourceType: 'ontology-branch',
       sourceId: 'NCIT',
@@ -984,7 +990,7 @@ describe('CedarEmbeddableTermPicker', () => {
   });
 
   it('says what the table gained and lost, which the table shows without saying', async () => {
-    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const fixture = createPicker();
     fixture.componentRef.setInput('selectionMode', 'constraints');
     fixture.componentRef.setInput('constraintSet', {
       constraints: [],
@@ -1017,7 +1023,7 @@ describe('CedarEmbeddableTermPicker', () => {
   });
 
   it('sets each term name the server wrote in its own direction', async () => {
-    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const fixture = createPicker();
     fixture.componentRef.setInput('query', 'melanoma');
     await fixture.whenStable();
     await settle();
@@ -1028,7 +1034,7 @@ describe('CedarEmbeddableTermPicker', () => {
   });
 
   it('asks nothing again when a host assigns an equal copy of its sources or term types', async () => {
-    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const fixture = createPicker();
     const searches = vi.spyOn(client, 'search');
     fixture.componentRef.setInput('selectionMode', 'constraints');
     fixture.componentRef.setInput('sources', [{ sourceAcronym: 'NCIT' }]);
@@ -1046,7 +1052,7 @@ describe('CedarEmbeddableTermPicker', () => {
   });
 
   it("keeps a row's open details with that row when a row above it is removed", async () => {
-    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const fixture = createPicker();
     const branch = {
       sourceType: 'ontology-branch',
       sourceId: 'NCIT',
@@ -1070,7 +1076,7 @@ describe('CedarEmbeddableTermPicker', () => {
 
   it('keeps apart two rows naming one branch at two depths, and each keeps its details through an edit', async () => {
     const warnings = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const fixture = createPicker();
     const branch = {
       sourceType: 'ontology-branch',
       sourceId: 'NCIT',
@@ -1110,7 +1116,7 @@ describe('CedarEmbeddableTermPicker', () => {
 
   it('keeps apart two rows naming one property of two kinds when the set is given again', async () => {
     const warnings = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const fixture = createPicker();
     const property = { sourceType: 'ontology-property', ontologyId: 'RO', sourceId: 'urn:part', sourceName: 'part of' };
     const object = { ...property, propertyKind: 'object' };
     const annotation = { ...property, propertyKind: 'annotation' };
@@ -1125,7 +1131,7 @@ describe('CedarEmbeddableTermPicker', () => {
   });
 
   it('reads a stored version of "latest" as the latest release, not as a pin', async () => {
-    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const fixture = createPicker();
     fixture.componentRef.setInput('selectionMode', 'constraints');
     fixture.componentRef.setInput('constraintSet', {
       constraints: [{ sourceType: 'ontology', ontologyId: 'NCIT', version: 'latest' }],
@@ -1138,7 +1144,7 @@ describe('CedarEmbeddableTermPicker', () => {
   });
 
   it('names its tab list, and leaves no tab panel where no tab names one', async () => {
-    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const fixture = createPicker();
     fixture.componentRef.setInput('query', 'melanoma');
     await fixture.whenStable();
     await settle();
@@ -1155,7 +1161,7 @@ describe('CedarEmbeddableTermPicker', () => {
   });
 
   it('assembles and applies a set while targeted changes preserve unrelated entries and actions', async () => {
-    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const fixture = createPicker();
     const action = {
       action: 'delete',
       termUri: 'urn:old',
@@ -1236,7 +1242,7 @@ describe('CedarEmbeddableTermPicker', () => {
           return value !== null && typeof value === 'object' ? reactive(value) : value;
         },
       });
-    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const fixture = createPicker();
     fixture.componentRef.setInput('selectionMode', 'constraints');
     fixture.componentRef.setInput('constraintSet', reactive(seed));
     await fixture.whenStable();
@@ -1248,7 +1254,7 @@ describe('CedarEmbeddableTermPicker', () => {
   });
 
   it('keeps a browsed term’s own links without inheriting the parent’s links', async () => {
-    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const fixture = createPicker();
     fixture.componentRef.setInput('selectionMode', 'constraints');
     fixture.componentRef.setInput('constraintSet', { constraints: [], actions: [] });
     await fixture.whenStable();
@@ -1279,7 +1285,7 @@ describe('CedarEmbeddableTermPicker', () => {
   });
 
   it('authors exclusions and term positions separately from constraint order', async () => {
-    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const fixture = createPicker();
     const seed = {
       constraints: [
         {
@@ -1328,7 +1334,7 @@ describe('CedarEmbeddableTermPicker', () => {
   });
 
   it('searches distinct version pins of the same vocabulary without conflating them', async () => {
-    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const fixture = createPicker();
     const sources = [
       { sourceAcronym: 'NCIT', version: { id: 'old' } },
       { sourceAcronym: 'NCIT', version: { id: 'new' } },
@@ -1347,7 +1353,7 @@ describe('CedarEmbeddableTermPicker', () => {
     expect(client.lastQuery?.sources).toEqual([sources[1]]);
   });
   it('rejects duplicate table additions and edits while retaining distinct sources and releases', async () => {
-    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const fixture = createPicker();
     fixture.componentRef.setInput('selectionMode', 'constraints');
     await fixture.whenStable();
     const picker = fixture.componentInstance;
@@ -1398,7 +1404,7 @@ describe('CedarEmbeddableTermPicker', () => {
   });
 
   it('restricts multiple enabled types and rejects a mixed selection beyond the shared limit until removal', async () => {
-    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const fixture = createPicker();
     fixture.componentRef.setInput('termTypes', ['ontology', 'property']);
     fixture.componentRef.setInput('maximumTerms', 2);
     await fixture.whenStable();
@@ -1443,7 +1449,7 @@ describe('CedarEmbeddableTermPicker', () => {
   });
 
   it('blames a row whose links it cannot read on that row, and still adds to the table', async () => {
-    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const fixture = createPicker();
     fixture.componentRef.setInput('constraintSet', {
       constraints: [{ sourceType: 'ontology', ontologyId: 'DOID', links: { icon: 'bioportal' } }],
       actions: [],
@@ -1463,7 +1469,7 @@ describe('CedarEmbeddableTermPicker', () => {
   });
 
   it('records the date and declared version of the release a property was chosen at', async () => {
-    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const fixture = createPicker();
     fixture.componentRef.setInput('termTypes', ['property']);
     await fixture.whenStable();
     const picker = fixture.componentInstance;
@@ -1506,7 +1512,7 @@ describe('CedarEmbeddableTermPicker', () => {
         },
       ],
     };
-    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const fixture = createPicker();
     fixture.componentRef.setInput('selectionMode', 'constraint');
     fixture.componentRef.setInput('sources', [{ sourceAcronym: 'NCIT', version: { id: 'pin' } }]);
     fixture.componentRef.setInput('query', 'melanoma');
@@ -1527,7 +1533,7 @@ describe('CedarEmbeddableTermPicker', () => {
   });
 
   it("announces the author's edits to the draft, and not the drafts the host sets", async () => {
-    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const fixture = createPicker();
     const picker = fixture.componentInstance;
     const changed = vi.fn();
     picker.constraintsChanged.subscribe(changed);
@@ -1546,7 +1552,7 @@ describe('CedarEmbeddableTermPicker', () => {
   });
 
   it('reads a mode it does not know as the default, and never shows the table in term mode', async () => {
-    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const fixture = createPicker();
     const picker = fixture.componentInstance;
     for (const mode of ['invalid', null, undefined, 3]) {
       fixture.componentRef.setInput('selectionMode', mode);
@@ -1565,7 +1571,7 @@ describe('CedarEmbeddableTermPicker', () => {
   });
 
   it('states a maximum the host got wrong once, without also faulting the draft against it', async () => {
-    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const fixture = createPicker();
     fixture.componentRef.setInput('constraintSet', {
       constraints: [{ sourceType: 'ontology', ontologyId: 'DOID' }],
       actions: [],
@@ -1578,7 +1584,7 @@ describe('CedarEmbeddableTermPicker', () => {
   });
 
   it('defaults to an unlimited table and retains over-limit initial entries for the author to remove', async () => {
-    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const fixture = createPicker();
     await fixture.whenStable();
     const picker = fixture.componentInstance;
     for (let i = 0; i < 30; i++)
@@ -1600,8 +1606,10 @@ describe('CedarEmbeddableTermPicker', () => {
     expect(picker['tabs']()).toEqual([]);
   });
 
-  it('refuses a terminology base it cannot address, and searches nothing while it stands', async () => {
+  it('refuses a terminology base it cannot address, fails closed when unset, and emits diagnostics', async () => {
     const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const diagnostics: Array<{ severity: string; code: string; message: string }> = [];
+    fixture.componentInstance.diagnostic.subscribe((event) => diagnostics.push(event));
     fixture.componentRef.setInput('terminologyBaseUrl', 'javascript:alert(1)');
     fixture.componentRef.setInput('query', 'melanoma');
     await fixture.whenStable();
@@ -1609,16 +1617,34 @@ describe('CedarEmbeddableTermPicker', () => {
     const picker = fixture.componentInstance;
     expect(picker['configurationError']()).toEqual({ key: 'errors.terminologyBaseUrl' });
     expect(client.lastQuery).toBeNull();
-    // Unset by a host that assigns `undefined`, the base is the page's own origin again.
+    expect(diagnostics.at(-1)).toMatchObject({ severity: 'error', code: 'errors.terminologyBaseUrl' });
+    // Unset by a host that assigns `undefined`, the picker fails closed without contacting the host origin.
     fixture.componentRef.setInput('terminologyBaseUrl', undefined);
     await fixture.whenStable();
     await settle();
     expect(picker['configurationError']()).toBeNull();
+    expect(client.lastQuery).toBeNull();
+    expect(picker['error']()).toEqual({ key: 'errors.terminologyNotConfigured' });
+    expect(diagnostics.at(-1)).toMatchObject({ severity: 'warning', code: 'errors.terminologyNotConfigured' });
+    // Explicitly opting into the same-origin proxy ("/") resumes searching.
+    fixture.componentRef.setInput('terminologyBaseUrl', '/');
+    await fixture.whenStable();
+    await settle();
     expect(client.lastQuery?.query).toBe('melanoma');
   });
 
+  it('exposes a unified validationReport shape via currentValidationReport', async () => {
+    const fixture = createPicker();
+    await fixture.whenStable();
+    expect(fixture.componentInstance.currentValidationReport).toEqual({ valid: true, issues: [] });
+    fixture.componentRef.setInput('constraintSet', null as never);
+    await fixture.whenStable();
+    expect(fixture.componentInstance.currentValidationReport.valid).toBe(false);
+    expect(fixture.componentInstance.currentValidationReport.issues.length).toBeGreaterThan(0);
+  });
+
   it('reads a removed query attribute as no query rather than failing', async () => {
-    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const fixture = createPicker();
     fixture.componentRef.setInput('query', 'melanoma');
     await fixture.whenStable();
     await settle();
@@ -1632,7 +1658,7 @@ describe('CedarEmbeddableTermPicker', () => {
   });
 
   it('isolates selected emissions and host input arrays from in-place host mutation', async () => {
-    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const fixture = createPicker();
     const sources = [{ sourceAcronym: 'DOID', version: { id: 'v1' } }];
     const termTypes: ('class' | 'branch')[] = ['class'];
     fixture.componentRef.setInput('selectionMode', 'constraint');
@@ -1648,7 +1674,7 @@ describe('CedarEmbeddableTermPicker', () => {
     expect(picker['termTypes']()).toEqual(['class']);
 
     // Mutating the payload received from `selected` must not mutate internal response hits.
-    const singleFixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const singleFixture = createPicker();
     singleFixture.componentRef.setInput('selectionMode', 'constraint');
     const received: unknown[] = [];
     singleFixture.componentInstance.selected.subscribe((detail) => received.push(detail));
@@ -1663,7 +1689,7 @@ describe('CedarEmbeddableTermPicker', () => {
   });
 
   it('counts graphemes and CEDAR blankness for the corpus-wide minimum query length', async () => {
-    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const fixture = createPicker();
     const picker = fixture.componentInstance;
     // NFD "éa" (3 UTF-16 code units, 2 graphemes) must be refused just like NFC "éa".
     fixture.componentRef.setInput('query', 'e\u0301a');
@@ -1679,7 +1705,7 @@ describe('CedarEmbeddableTermPicker', () => {
   });
 
   it('keeps coded-label groups distinct from uncoded groups sharing the same display title', async () => {
-    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const fixture = createPicker();
     const picker = fixture.componentInstance;
     client.response = {
       query: 'hiv',
@@ -1729,7 +1755,7 @@ describe('CedarEmbeddableTermPicker', () => {
   });
 
   it('cancels the narrowing show timer when destroyed before it fires', async () => {
-    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const fixture = createPicker();
     const picker = fixture.componentInstance;
     const addSpy = vi.spyOn(document, 'addEventListener');
     void picker['openNarrowing']();
@@ -1740,7 +1766,7 @@ describe('CedarEmbeddableTermPicker', () => {
   });
 
   it('chooses the stepped property release when double-clicking a marked property row', async () => {
-    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const fixture = createPicker();
     fixture.componentRef.setInput('termTypes', ['property']);
     const picker = fixture.componentInstance;
     const initial = {
@@ -1759,6 +1785,22 @@ describe('CedarEmbeddableTermPicker', () => {
     picker['setPick'](stepped);
     picker['choosePropertyRow'](initial);
     expect(picker['draft']().constraints[0]?.version?.id).toBe('v-older');
+  });
+
+  it('coerces numeric maximumTerms HTML attributes while rejecting non-numeric strings', () => {
+    const fixture = createPicker();
+    const picker = fixture.componentInstance;
+
+    fixture.componentRef.setInput('maximumTerms', '5');
+    expect(picker.maximumTerms()).toBe(5);
+    expect(picker['configurationError']()).toBeNull();
+
+    fixture.componentRef.setInput('maximumTerms', '');
+    expect(picker.maximumTerms()).toBeUndefined();
+    expect(picker['configurationError']()).toBeNull();
+
+    fixture.componentRef.setInput('maximumTerms', 'nope');
+    expect(picker['configurationError']()).not.toBeNull();
   });
 });
 
