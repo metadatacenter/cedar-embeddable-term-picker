@@ -237,7 +237,7 @@ test('branches fold across and within ontologies, and open onto their parents', 
     termIri: query.get('term_iri'),
     termLabel: 'Melanoma',
     path: [{ termIri: 'http://rh-mesh/parent', termLabel: 'Neuroendocrine Tumors' }],
-    childCount: 0,
+    totalCount: 0,
     descendantCount: 13,
   }));
   await children.nth(0).click();
@@ -561,7 +561,7 @@ test('a term picked from the tree becomes what the tree is about, ancestors kept
           children: [
             { termIri: 'http://ncit/Spitzoid', termLabel: 'Spitzoid Melanoma', hasChildren: false, descendantCount: 0 },
           ],
-          childCount: 1,
+          totalCount: 1,
           descendantCount: 4,
         }
       : {
@@ -569,7 +569,7 @@ test('a term picked from the tree becomes what the tree is about, ancestors kept
           termIri: query.get('term_iri'),
           termLabel: 'Melanoma',
           children: [{ termIri: amelanotic, termLabel: 'Amelanotic Melanoma', hasChildren: true, descendantCount: 4 }],
-          childCount: 1,
+          totalCount: 1,
           descendantCount: 321,
         },
   );
@@ -634,7 +634,7 @@ test('a term selected in one release is looked for in the next, and falls back w
         termIri: iri,
         termLabel: iri === inBoth ? 'In Both' : 'Gone Later',
         path: [{ termIri: 'http://ncit/Melanoma', termLabel: 'Melanoma' }],
-        childCount: 0,
+        totalCount: 0,
         descendantCount: 0,
       };
     }
@@ -648,7 +648,7 @@ test('a term selected in one release is looked for in the next, and falls back w
             { termIri: goneLater, termLabel: 'Gone Later', hasChildren: false, descendantCount: 0 },
           ]
         : [{ termIri: inBoth, termLabel: 'In Both', hasChildren: false, descendantCount: 0 }],
-      childCount: old ? 2 : 1,
+      totalCount: old ? 2 : 1,
       descendantCount: 2,
     };
   });
@@ -732,8 +732,8 @@ test('a node bigger than one read scrolls on rather than ending early', async ({
       termIri: query.get('term_iri'),
       termLabel: 'Melanoma',
       children: ALL.slice(offset, offset + 50),
-      childCount: ALL.length,
-      offset,
+      totalCount: ALL.length,
+      currentOffset: offset,
       descendantCount: ALL.length,
     };
   });
@@ -798,7 +798,7 @@ test('a marked term shows what it is offering', async ({ page }) => {
               descendantCount: 0,
             },
           ],
-      childCount: 4,
+      totalCount: 4,
       descendantCount: 321,
     };
   });
@@ -1162,7 +1162,7 @@ test('the release count opens the whole history, and choosing from it pins', asy
     sourceAcronym: query.get('source_acronym'),
     termIri: query.get('term_iri'),
     termLabel: `Melanoma at ${query.get('version_id') ?? 'latest'}`,
-    childCount: 0,
+    totalCount: 0,
     descendantCount: 0,
   }));
   await openPicker(page);
@@ -1326,7 +1326,7 @@ test('a capped list of children says how much of itself is on screen', async ({ 
       { termIri: 'http://ncit/B', termLabel: 'Balloon Cell Melanoma', hasChildren: false, descendantCount: 0 },
       { termIri: 'http://ncit/C', termLabel: 'Cutaneous Melanoma', hasChildren: false, descendantCount: 0 },
     ],
-    childCount: 194,
+    totalCount: 194,
     descendantCount: 321,
   }));
   await openPicker(page);
@@ -1367,7 +1367,7 @@ test('a term the pinned release does not hold cannot be recorded', async ({ page
           termIri: query.get('term_iri'),
           termLabel: 'Melanoma',
           children: [],
-          childCount: 0,
+          totalCount: 0,
           descendantCount: 0,
         },
   );
@@ -1447,7 +1447,7 @@ test('a value set the pinned release does not hold cannot be recorded', async ({
               sourceAcronym: 'CEDARVS',
               termIri: iri,
               termLabel: 'Study Type',
-              childCount: 4,
+              totalCount: 4,
               descendantCount: 4,
             },
           },
@@ -1477,7 +1477,7 @@ test('a value set the pinned release does not hold cannot be recorded', async ({
   await picker.locator('.release').nth(2).click();
   const chosen = picker.locator('.chosen');
   await expect(chosen.locator('.blocked')).toHaveText('Checking whether this release contains the term.');
-  expect(asked.map((query) => [query.get('term_iri'), query.get('version_id'), query.get('type')])).toEqual([
+  expect(asked.map((query) => [query.get('term_iri'), query.get('version_id'), query.get('kind')])).toEqual([
     [iri, 'hash-old', 'valueSet'],
   ]);
   answer();
@@ -1822,7 +1822,7 @@ async function stubReleasesAndTree(page: import('@playwright/test').Page): Promi
       { termIri: 'http://ncit/Acral', termLabel: 'Acral Melanoma', hasChildren: true, descendantCount: 3 },
       { termIri: 'http://ncit/Nodular', termLabel: 'Nodular Melanoma', hasChildren: false, descendantCount: 0 },
     ],
-    childCount: 2,
+    totalCount: 2,
     descendantCount: 321,
   }));
 }

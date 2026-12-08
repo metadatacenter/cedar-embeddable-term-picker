@@ -44,7 +44,7 @@ export function integratedSearchRequest(query: string, set: ControlledTermSet, l
     const wire = wireConstraint(constraint);
     if (wire !== null) valueConstraints[wire.list].push(wire.entry);
   }
-  return { parameterObject: { valueConstraints, inputText: query }, limit, offset };
+  return { valueConstraints, inputText: query, limit, offset };
 }
 
 type WireList = 'ontologies' | 'branches' | 'classes' | 'valueSets';

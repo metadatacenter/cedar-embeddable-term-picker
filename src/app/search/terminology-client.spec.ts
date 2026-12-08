@@ -483,7 +483,7 @@ const partTree = {
   },
   ancestors: [{ iri: 'urn:overlaps', kind: 'object', label: 'overlaps', obsolete: false, parents: [], literals: [] }],
   children: [{ iri: 'urn:member', kind: 'object', label: 'member part of', obsolete: false, hasChildren: false }],
-  offset: 0,
+  currentOffset: 0,
 };
 
 it('reads property trees, a stated page of children at a time, and releases from the property routes', async () => {
@@ -522,14 +522,14 @@ it('refuses a property tree it cannot show, or one about another property', asyn
     { ...partTree, children: [{ ...partTree.children[0], label: null }] },
     { ...partTree, children: [{ ...partTree.children[0], iri: 'not an iri' }] },
     { ...partTree, children: undefined },
-    { ...partTree, offset: -1 },
+    { ...partTree, currentOffset: -1 },
   ];
   for (const tree of trees) {
     recorder(() => tree);
     expect(await outcome(configured().propertyHierarchy(partHit))).toEqual(unusable);
   }
   recorder(() => partTree);
-  expect(await outcome(configured().propertyHierarchy(partHit))).toEqual(partTree);
+  expect(await outcome(configured().propertyHierarchy(partHit))).toEqual({ ...partTree, offset: 0 });
 });
 
 it('refuses a property search whose page it cannot read, rather than showing part of it', async () => {
@@ -572,7 +572,7 @@ it('asks for a term tree by source and IRI, adding a release, an offset and a ki
     sourceAcronym: 'DOID',
     termIri: url.includes('DOID_4') ? 'urn:DOID_4' : 'other',
     termLabel: 'disease',
-    childCount: 0,
+    totalCount: 0,
   }));
   const client = configured();
   expect(await client.hierarchy('DOID', 'urn:DOID_4')).toMatchObject({ kind: 'found' });
@@ -580,13 +580,13 @@ it('asks for a term tree by source and IRI, adding a release, an offset and a ki
   await client.hierarchy('DOID', 'urn:DOID_4', '', undefined, 0);
   expect(sent.map((request) => request.url)).toEqual([
     '/search/hierarchy?source_acronym=DOID&term_iri=urn%3ADOID_4',
-    '/search/hierarchy?source_acronym=DOID&term_iri=urn%3ADOID_4&version_id=pin&offset=50&type=valueSet',
+    '/search/hierarchy?source_acronym=DOID&term_iri=urn%3ADOID_4&version_id=pin&offset=50&kind=valueSet',
     '/search/hierarchy?source_acronym=DOID&term_iri=urn%3ADOID_4',
   ]);
 });
 
 it('refuses a term tree that is about another term', async () => {
-  recorder(() => ({ sourceAcronym: 'DOID', termIri: 'urn:other', termLabel: 'other', childCount: 0 }));
+  recorder(() => ({ sourceAcronym: 'DOID', termIri: 'urn:other', termLabel: 'other', totalCount: 0 }));
   expect(await configured().hierarchy('DOID', 'urn:DOID_4')).toEqual({
     kind: 'failed',
     reason: phrase('errors.invalidResponse'),
@@ -669,7 +669,7 @@ it("reports a refused field search in the server's words, or by its status", asy
 it("passes the caller's cancellation to every tree and release request", async () => {
   const sent = recorder((url) =>
     url.includes('/search/hierarchy')
-      ? { sourceAcronym: 'DOID', termIri: 'urn:t', termLabel: 't', childCount: 0 }
+      ? { sourceAcronym: 'DOID', termIri: 'urn:t', termLabel: 't', totalCount: 0 }
       : url.includes('/properties/hierarchy')
         ? partTree
         : [],

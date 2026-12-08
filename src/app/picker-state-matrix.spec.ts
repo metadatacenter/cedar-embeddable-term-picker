@@ -491,17 +491,18 @@ describe('picker state transition matrix', () => {
       expect(validSearchResponse(response('valid'))).toBe(true);
     });
   }
+  const wireTree = { sourceAcronym: 'TEST', termIri: 'urn:term', termLabel: 'term', totalCount: 0 };
   for (const bad of [
     null,
     {},
-    { ...tree, sourceAcronym: 'OTHER' },
-    { ...tree, termIri: 'urn:other' },
-    { ...tree, path: [null] },
-    { ...tree, children: [null] },
+    { ...wireTree, sourceAcronym: 'OTHER' },
+    { ...wireTree, termIri: 'urn:other' },
+    { ...wireTree, path: [null] },
+    { ...wireTree, children: [null] },
   ]) {
     it(`rejects malformed or misaddressed tree ${JSON.stringify(bad)}`, () => {
       expect(validHierarchy(bad, 'TEST', 'urn:term')).toBe(false);
-      expect(validHierarchy(tree, 'TEST', 'urn:term')).toBe(true);
+      expect(validHierarchy(wireTree, 'TEST', 'urn:term')).toBe(true);
     });
   }
   for (const iri of ['', 'bare', '/relative', 'http://bad iri', 'urn:bad%ZZ', 'urn:bad<value>'])

@@ -194,7 +194,7 @@ describe('the links a search answer carries', () => {
   });
 
   it.each(refusedLinks)('refuse a tree that carries %j for its term or a child', (refused) => {
-    const tree = { sourceAcronym: 'DOID', termIri: 'urn:term', termLabel: 'term', childCount: 1 };
+    const tree = { sourceAcronym: 'DOID', termIri: 'urn:term', termLabel: 'term', totalCount: 1 };
     const child = { termIri: 'urn:child', termLabel: 'child', hasChildren: false, descendantCount: 0 };
     const valid = (value: unknown) => validHierarchy(value, 'DOID', 'urn:term');
     expect(valid({ ...tree, links: goodLinks, children: [{ ...child, links: goodLinks }] })).toBe(true);
@@ -204,15 +204,15 @@ describe('the links a search answer carries', () => {
 });
 
 describe('a hierarchy answer', () => {
-  const tree = { sourceAcronym: 'DOID', termIri: 'urn:term', termLabel: 'term', childCount: 0 };
+  const tree = { sourceAcronym: 'DOID', termIri: 'urn:term', termLabel: 'term', totalCount: 0 };
   const valid = (value: unknown) => validHierarchy(value, 'DOID', 'urn:term');
 
   it('is about the term and source it was asked for, with a label and a count of children', () => {
     expect(valid(tree)).toBe(true);
     expect(valid({ ...tree, path: [{ termIri: 'urn:root', termLabel: 'root' }], children: [] })).toBe(true);
     expect(valid({ ...tree, termLabel: undefined })).toBe(false);
-    expect(valid({ ...tree, childCount: -1 })).toBe(false);
-    expect(valid({ ...tree, childCount: undefined })).toBe(false);
+    expect(valid({ ...tree, totalCount: -1 })).toBe(false);
+    expect(valid({ ...tree, totalCount: undefined })).toBe(false);
     expect(valid({ ...tree, path: [{ termIri: 'bare' }] })).toBe(false);
     expect(valid({ ...tree, children: [{ termIri: 'urn:child', termLabel: false }] })).toBe(false);
   });

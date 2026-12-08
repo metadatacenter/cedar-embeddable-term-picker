@@ -152,11 +152,22 @@ export function validHierarchy(value: unknown, acronym: string, iri: string): va
     value['sourceAcronym'] === acronym &&
     value['termIri'] === iri &&
     text(value['termLabel']) &&
-    count(value['childCount']) &&
+    count(value['totalCount']) &&
     links(value['links']) &&
     refs(value['path']) &&
     refs(value['children'])
   );
+}
+
+/** Reads a validated hierarchy response into the picker's internal model. */
+export function readHierarchy(value: unknown, acronym: string, iri: string): Hierarchy | null {
+  if (!validHierarchy(value, acronym, iri)) return null;
+  const raw = value as unknown as RecordValue;
+  return {
+    ...(raw as unknown as Hierarchy),
+    childCount: raw['totalCount'] as number,
+    ...(typeof raw['currentOffset'] === 'number' ? { offset: raw['currentOffset'] } : {}),
+  };
 }
 
 /**
@@ -218,8 +229,18 @@ export function validPropertyHierarchy(value: unknown, hit: PropertyHit): value 
     value['ancestors'].every(detail) &&
     Array.isArray(value['children']) &&
     value['children'].every(summary) &&
-    count(value['offset'])
+    count(value['currentOffset'])
   );
+}
+
+/** Reads a validated property hierarchy response into the picker's internal model. */
+export function readPropertyHierarchy(value: unknown, hit: PropertyHit): PropertyHierarchy | null {
+  if (!validPropertyHierarchy(value, hit)) return null;
+  const raw = value as unknown as RecordValue;
+  return {
+    ...(raw as unknown as PropertyHierarchy),
+    offset: raw['currentOffset'] as number,
+  };
 }
 
 /**

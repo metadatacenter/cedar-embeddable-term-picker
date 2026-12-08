@@ -49,32 +49,30 @@ describe('searching within a field', () => {
   it('sends each constraint as the server takes it, and leaves a property out', () => {
     const body = integratedSearchRequest('asthma', field, 20, 20);
     expect(body).toEqual({
-      parameterObject: {
-        inputText: 'asthma',
-        valueConstraints: {
-          branches: [
-            {
-              uri: `${DOID}DOID_4`,
-              acronym: 'DOID',
-              source: 'Human Disease Ontology (DOID)',
-              name: 'disease',
-              maxDepth: 0,
-              version: { id: 'hash-2025', declaredVersion: '2025-12-23' },
-            },
-          ],
-          classes: [{ uri: 'http://ncit/C2926', prefLabel: 'Lung Carcinoma', type: 'OntologyClass', source: 'NCIT' }],
-          ontologies: [{ acronym: 'HP', name: 'Human Phenotype Ontology', sourceSystem: 'bioportal' }],
-          valueSets: [{ uri: 'http://vs/sex', vsCollection: 'CEDARVS', name: 'Sex', numTerms: 3 }],
-          actions: [
-            {
-              action: 'delete',
-              termUri: `${DOID}DOID_2841`,
-              type: 'OntologyClass',
-              source: 'DOID',
-              sourceUri: `${DOID}DOID_4`,
-            },
-          ],
-        },
+      inputText: 'asthma',
+      valueConstraints: {
+        branches: [
+          {
+            uri: `${DOID}DOID_4`,
+            acronym: 'DOID',
+            source: 'Human Disease Ontology (DOID)',
+            name: 'disease',
+            maxDepth: 0,
+            version: { id: 'hash-2025', declaredVersion: '2025-12-23' },
+          },
+        ],
+        classes: [{ uri: 'http://ncit/C2926', prefLabel: 'Lung Carcinoma', type: 'OntologyClass', source: 'NCIT' }],
+        ontologies: [{ acronym: 'HP', name: 'Human Phenotype Ontology', sourceSystem: 'bioportal' }],
+        valueSets: [{ uri: 'http://vs/sex', vsCollection: 'CEDARVS', name: 'Sex', numTerms: 3 }],
+        actions: [
+          {
+            action: 'delete',
+            termUri: `${DOID}DOID_2841`,
+            type: 'OntologyClass',
+            source: 'DOID',
+            sourceUri: `${DOID}DOID_4`,
+          },
+        ],
       },
       limit: 20,
       offset: 20,
@@ -87,7 +85,7 @@ describe('searching within a field', () => {
     if (branch.sourceType !== 'ontology-branch') throw new Error('the fixture leads with its branch');
     const { searchDepth: _depth, ...withoutDepth } = branch;
     const body = integratedSearchRequest('x', { constraints: [withoutDepth], actions: [] }, 20, 0);
-    expect(body.parameterObject.valueConstraints.branches[0]).not.toHaveProperty('maxDepth');
+    expect(body.valueConstraints.branches[0]).not.toHaveProperty('maxDepth');
   });
 
   it('reads the answer as terms, keeping each one the picker can use', () => {
@@ -175,7 +173,7 @@ describe('searching within a field', () => {
 
 describe('stating a constraint as the integrated search takes it', () => {
   const request = (constraints: ControlledTermSet['constraints'], actions: ControlledTermSet['actions'] = []) =>
-    integratedSearchRequest('q', { constraints, actions }, 20, 0).parameterObject.valueConstraints;
+    integratedSearchRequest('q', { constraints, actions }, 20, 0).valueConstraints;
 
   it('carries the identity, system and release every kind shares, and leaves out what is empty', () => {
     const links = { landingPage: 'https://example.org/hp' };
@@ -304,7 +302,7 @@ describe('stating a constraint as the integrated search takes it', () => {
       25,
       0,
     );
-    expect(request.parameterObject.valueConstraints.classes).toEqual([
+    expect(request.valueConstraints.classes).toEqual([
       {
         uri: 'http://purl.obolibrary.org/obo/DOID_1909',
         prefLabel: 'melanoma',

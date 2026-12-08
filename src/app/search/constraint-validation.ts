@@ -85,6 +85,7 @@ export function validateConstraints(
     if (
       (c['sourceType'] === 'ontology' || c['sourceType'] === 'value-set') &&
       c['numTerms'] !== undefined &&
+      c['numTerms'] !== null &&
       !position(c['numTerms'])
     )
       add('identifier');

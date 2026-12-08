@@ -10,10 +10,10 @@ import {
 } from './search-types';
 import { Message, MessageError, messageOf, phrase } from '../i18n/localization';
 import {
+  readHierarchy,
+  readPropertyHierarchy,
   readPropertyVersions,
   readSearchResponse,
-  validHierarchy,
-  validPropertyHierarchy,
   validPropertySearch,
 } from './response-validation';
 import type { ControlledTermSet } from './constraint-set';
@@ -243,7 +243,7 @@ export class TerminologyClient {
         offset: String(offset),
         limit: String(PROPERTY_CHILD_PAGE),
       })}`,
-      (body) => (validPropertyHierarchy(body, hit) ? body : null),
+      (body) => readPropertyHierarchy(body, hit),
       { signal: signal ?? null },
     );
   }
@@ -289,7 +289,7 @@ export class TerminologyClient {
       query.set('offset', String(offset));
     }
     if (type) {
-      query.set('type', type);
+      query.set('kind', type);
     }
     if (this.endpoint === null) {
       return { kind: 'failed', reason: phrase('errors.terminologyNotConfigured') };
@@ -308,9 +308,9 @@ export class TerminologyClient {
         reason: refusalMessage(body) ?? phrase('errors.serverAnswered', { status: response.status }),
       };
     }
-    if (!validHierarchy(body, sourceAcronym, termIri))
-      return { kind: 'failed', reason: phrase('errors.invalidResponse') };
-    return { kind: 'found', hierarchy: body };
+    const hierarchy = readHierarchy(body, sourceAcronym, termIri);
+    if (!hierarchy) return { kind: 'failed', reason: phrase('errors.invalidResponse') };
+    return { kind: 'found', hierarchy };
   }
 }
 

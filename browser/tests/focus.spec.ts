@@ -325,7 +325,7 @@ test("choosing a property's release, or reading more of its children, keeps focu
         selected: { sourceAcronym: 'RO', versionId: query.get('version_id'), property: { ...selected, literals: [] } },
         ancestors: iri === property.iri ? [parent] : [{ ...property, literals: [] }],
         children: iri === property.iri ? children(offset, Math.max(0, Math.min(limit, 53 - offset))) : [],
-        offset,
+        currentOffset: offset,
       },
     });
   });
@@ -376,7 +376,7 @@ test('picking a term in the tree puts focus on it once the tree is about it', as
           termLabel: 'Amelanotic Melanoma',
           path: [{ termIri: 'http://ncit/Melanoma', termLabel: 'Melanoma' }],
           children: [],
-          childCount: 0,
+          totalCount: 0,
           descendantCount: 0,
         }
       : {
@@ -384,7 +384,7 @@ test('picking a term in the tree puts focus on it once the tree is about it', as
           termIri: query.get('term_iri'),
           termLabel: 'Melanoma',
           children: [{ termIri: amelanotic, termLabel: 'Amelanotic Melanoma', hasChildren: false, descendantCount: 0 }],
-          childCount: 1,
+          totalCount: 1,
           descendantCount: 321,
         },
   );

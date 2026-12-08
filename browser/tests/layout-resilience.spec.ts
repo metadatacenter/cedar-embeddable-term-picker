@@ -205,7 +205,7 @@ async function stubAll(page: Page, answer: Answer = ANSWER, propertySource = 'RO
       { termIri: 'http://ncit/Acral', termLabel: 'Acral Lentiginous Melanoma', hasChildren: true, descendantCount: 3 },
       { termIri: 'http://ncit/Nodular', termLabel: 'Nodular Melanoma', hasChildren: false, descendantCount: 0 },
     ],
-    childCount: 40,
+    totalCount: 40,
     descendantCount: 321,
   }));
   // Registered after the search stub, so these answer first.
@@ -255,7 +255,7 @@ async function stubAll(page: Page, answer: Answer = ANSWER, propertySource = 'RO
         },
         ancestors: [{ ...PROPERTY, iri: 'urn:related', label: 'overlaps', parents: [], literals: [] }],
         children: [{ ...PROPERTY, iri: 'urn:sub', label: 'has component', parents: ['urn:part'], hasChildren: true }],
-        offset: 0,
+        currentOffset: 0,
       },
     }),
   );

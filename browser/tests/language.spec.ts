@@ -159,7 +159,7 @@ test('a property description is read in the language its literal carries', async
         },
         ancestors: [],
         children: [],
-        offset: 0,
+        currentOffset: 0,
       },
     }),
   );
@@ -314,7 +314,7 @@ test('a release that lacks the term says why in English', async ({ page }) => {
   await stubHierarchy(page, (query) =>
     query.get('version_id') === 'hash-old'
       ? { status: 404, message: 'Release hash-old of NCIT does not contain http://ncit/Melanoma.' }
-      : { sourceAcronym: 'NCIT', termIri: query.get('term_iri'), termLabel: 'Melanoma', childCount: 0 },
+      : { sourceAcronym: 'NCIT', termIri: query.get('term_iri'), termLabel: 'Melanoma', totalCount: 0 },
   );
   const picker = await openHungarian(page);
   await search(page, 'melanoma');

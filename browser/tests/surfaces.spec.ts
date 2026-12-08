@@ -91,7 +91,7 @@ async function propertyDetail(page: Page): Promise<() => Promise<void>> {
       json: {
         selected,
         ancestors: [],
-        offset: 0,
+        currentOffset: 0,
         children: Array.from({ length: 50 }, (_, i) => ({
           ...property,
           iri: `urn:child:${i}`,
@@ -115,7 +115,7 @@ async function propertyDetail(page: Page): Promise<() => Promise<void>> {
   await expect(picker(page).locator('cetp-property-detail .use')).toBeEnabled();
   return async () => {
     await expect.poll(() => !!pending).toBe(true);
-    await pending!.fulfill({ json: { selected, ancestors: [], children: [], offset: 50 } });
+    await pending!.fulfill({ json: { selected, ancestors: [], children: [], currentOffset: 50 } });
   };
 }
 
@@ -150,7 +150,7 @@ const scenarios: Record<string, (page: Page) => Promise<void>> = {
       termIri: query.get('term_iri'),
       termLabel: 'Melanoma',
       path: [{ termIri: 'http://ncit.example/parent', termLabel: 'Melanocytic Neoplasm' }],
-      childCount: 0,
+      totalCount: 0,
       descendantCount: 321,
     }));
     await searched(page);
@@ -287,6 +287,12 @@ for (const scenario of ['ontologies', 'term-detail']) {
     await picker(page).evaluate((element) => {
       (element as HTMLElement).style.setProperty('--cetp-color-primary', '#65258e');
     });
-    await checkSurface(page, surface, 'open', expect, testInfo);
+    await checkSurface(
+      page,
+      { ...surface, selector: 'cedar-embeddable-term-picker .picker' },
+      'open',
+      expect,
+      testInfo,
+    );
   });
 }

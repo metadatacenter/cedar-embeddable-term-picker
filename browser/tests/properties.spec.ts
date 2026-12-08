@@ -58,7 +58,7 @@ test('property-only table enforces the maximum and browses parents at the select
         selected: { sourceAcronym: 'RO', versionId: query.get('version_id'), property: isParent ? parent : child },
         ancestors: isParent ? [] : [parent],
         children: isParent ? [{ ...child, hasChildren: false }] : [],
-        offset: 0,
+        currentOffset: 0,
       },
     });
   });

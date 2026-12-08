@@ -489,7 +489,7 @@ async function stubTree(page: Page): Promise<void> {
       { termIri: 'http://ncit/Acral', termLabel: 'Acral Melanoma', hasChildren: true, descendantCount: 3 },
       { termIri: 'http://ncit/Nodular', termLabel: 'Nodular Melanoma', hasChildren: false, descendantCount: 0 },
     ],
-    childCount: 2,
+    totalCount: 2,
     descendantCount: 321,
   }));
 }
@@ -717,7 +717,7 @@ async function propertyDetail(page: Page, releases = false): Promise<void> {
             hasChildren: true,
           },
         ],
-        offset: 0,
+        currentOffset: 0,
       },
     }),
   );
