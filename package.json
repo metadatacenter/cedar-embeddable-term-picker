@@ -1,7 +1,7 @@
 {
   "name": "cedar-embeddable-term-picker",
   "description": "CEDAR Embeddable Term Picker (CETP), a reusable Web Component for choosing what constrains a CEDAR field.",
-  "version": "1.0.3",
+  "version": "1.0.4-dev.20261208.bc2c2ec",
   "engines": {
     "node": "^24.15.0"
   },
@@ -39,7 +39,7 @@
     "@angular/elements": "^22.3.0",
     "@angular/platform-browser": "^22.3.0",
     "@ngx-translate/core": "~18.1.0",
-    "cedar-model-typescript-library": "1.0.34",
+    "cedar-model-typescript-library": "npm:@org.metadatacenter/cedar-model-typescript-library@1.0.34-dev.20261207.d9e6d6e",
     "rxjs": "~7.8.0",
     "tslib": "^2.8.1"
   },
