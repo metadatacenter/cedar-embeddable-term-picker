@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { ControlledTermConfig } from './constraint-set';
-import { constraintAcronym, constraintIdentity, constraintLabel, constraintUri } from './constraint-presentation';
+import {
+  constraintAcronym,
+  constraintIdentity,
+  constraintLabel,
+  constraintUri,
+  servedAcronym,
+} from './constraint-presentation';
 
 describe('what a constraint row reads', () => {
   it('labels each kind by its own name, then by its identifier, then by its kind', () => {
@@ -107,5 +113,22 @@ describe('when two constraints say the same thing', () => {
         { sourceType: 'ontology-term', sourceId: 'urn:x', ontologyId: 'A' },
       ),
     ).toBe(false);
+  });
+
+  it('normalizes legacy URL and display-string acronyms for identity matching', () => {
+    expect(servedAcronym('Human Disease Ontology (DOID)')).toBe('DOID');
+    expect(servedAcronym('https://data.bioontology.org/ontologies/DOID')).toBe('DOID');
+    expect(
+      same(
+        { sourceType: 'ontology-term', sourceId: 'urn:t', ontologyId: 'DOID' },
+        { sourceType: 'ontology-term', sourceId: 'urn:t', source: 'Human Disease Ontology (DOID)' },
+      ),
+    ).toBe(true);
+    expect(
+      same(
+        { sourceType: 'ontology-term', sourceId: 'urn:t', ontologyId: 'DOID' },
+        { sourceType: 'ontology-term', sourceId: 'urn:t', ontologyId: 'https://data.bioontology.org/ontologies/DOID' },
+      ),
+    ).toBe(true);
   });
 });

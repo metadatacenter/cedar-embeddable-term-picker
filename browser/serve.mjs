@@ -10,10 +10,10 @@
  */
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { extname, join, normalize } from 'node:path';
+import { extname, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const root = fileURLToPath(new URL('../dist/cedar-embeddable-term-picker/browser/', import.meta.url));
+const root = resolve(fileURLToPath(new URL('../dist/cedar-embeddable-term-picker/browser/', import.meta.url)));
 const types = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -32,8 +32,13 @@ createServer(async (request, response) => {
     return;
   }
   const file = path === '/' ? 'index.html' : path.replace(/^\/+/, '');
+  const target = resolve(root, file);
+  if (target !== root && !target.startsWith(`${root}/`) && !target.startsWith(`${root}\\`)) {
+    response.writeHead(404).end('not found');
+    return;
+  }
   try {
-    const body = await readFile(join(root, file));
+    const body = await readFile(target);
     // No caching: a test run straight after a rebuild must not be served the previous build.
     response.writeHead(200, {
       'Content-Type': types[extname(file)] ?? 'application/octet-stream',

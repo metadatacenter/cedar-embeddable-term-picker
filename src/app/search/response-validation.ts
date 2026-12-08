@@ -27,6 +27,8 @@ const release = (value: unknown): boolean =>
   absentOr(value['effectiveDate'], 'string') &&
   absentOr(value['declaredVersion'], 'string') &&
   absentOr(value['superseded'], 'boolean');
+/** Each entry of a release history names the snapshot it pins to. */
+const versionEntry = (value: unknown): boolean => release(value) && text((value as RecordValue)['id']);
 /**
  * Links as the model library reads them: an optional landing page and icon, each an HTTP(S) URL. The
  * server writes them only for providers it knows, so anything else is a misbehaving server's, and
@@ -97,7 +99,8 @@ export function validSearchResponse(value: unknown): value is SearchResponse {
         text(source['sourceSystem']) &&
         links(source['links']) &&
         (source['version'] === undefined || release(source['version'])) &&
-        (source['versions'] === undefined || (Array.isArray(source['versions']) && source['versions'].every(release))),
+        (source['versions'] === undefined ||
+          (Array.isArray(source['versions']) && source['versions'].every(versionEntry))),
     )
   )
     return false;

@@ -24,6 +24,9 @@ p {
   margin-bottom: var(--cedar-space-1);
 }
 .release-toggle {
+  display: inline-flex;
+  align-items: center;
+  min-height: spacing.$target-size-minimum;
   border: 0;
   background: transparent;
   color: var(--_cetp-color-primary);
@@ -36,8 +39,10 @@ p {
 .release {
   display: flex;
   justify-content: space-between;
+  align-items: center;
   gap: var(--cedar-space-3);
   width: 100%;
+  min-height: spacing.$target-size-minimum;
   padding: var(--cedar-space-1) var(--cedar-space-2);
   border: 0;
   background: transparent;

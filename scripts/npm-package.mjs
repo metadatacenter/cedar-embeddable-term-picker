@@ -89,6 +89,16 @@ export function packageMetadata(rootPackage = readJson(join(ROOT, 'package.json'
     // entry that makes `document.querySelector('cedar-embeddable-term-picker')` typed.
     main: 'cedar-embeddable-term-picker.js',
     types: PACKAGE_TYPES,
+    sideEffects: ['./cedar-embeddable-term-picker.js', './cedar-embeddable-term-picker.host-fonts.js'],
+    exports: {
+      '.': {
+        types: `./${PACKAGE_TYPES}`,
+        default: './cedar-embeddable-term-picker.js',
+      },
+      './host-fonts': './cedar-embeddable-term-picker.host-fonts.js',
+      './integration': './integration.mjs',
+      './package.json': './package.json',
+    },
     files: [
       'integration.mjs',
       'integration-manifest.json',

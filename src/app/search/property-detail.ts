@@ -40,7 +40,12 @@ import { PropertyHit, PropertyHierarchy, PropertySummary, VersionInfo } from './
           </button>
         </div>
         @if (showReleases()) {
-          <div class="releases" role="group" [attr.aria-label]="'property.releases' | translate">
+          <div
+            class="releases"
+            role="group"
+            [attr.aria-label]="'property.releases' | translate"
+            (keydown.escape)="closeReleases($event)"
+          >
             @for (version of versions(); track version.id) {
               <button
                 type="button"
@@ -214,7 +219,7 @@ export class PropertyDetailComponent {
    * since, it goes to the property the detail is now about.
    */
   protected async navigate(property: Pick<PropertySummary, 'iri' | 'label' | 'kind' | 'obsolete'>): Promise<void> {
-    await this.read({
+    const completed = await this.read({
       ...this.current(),
       termIri: property.iri,
       termLabel: property.label,
@@ -222,7 +227,7 @@ export class PropertyDetailComponent {
       obsolete: property.obsolete,
     });
     // Not for a detail that closed, nor for one another click has since moved on.
-    if (this.attempt?.signal.aborted || this.current().termIri !== property.iri) return;
+    if (!completed || this.current().termIri !== property.iri) return;
     afterNextRender(
       () => {
         if (document.activeElement !== null && document.activeElement !== document.body) return;
@@ -230,6 +235,14 @@ export class PropertyDetailComponent {
       },
       { injector: this.injector },
     );
+  }
+  protected closeReleases(event: Event): void {
+    const key = event as KeyboardEvent;
+    if (key.isComposing) return;
+    key.preventDefault();
+    key.stopPropagation();
+    this.showReleases.set(false);
+    this.host.nativeElement.querySelector<HTMLElement>('.release-toggle')?.focus();
   }
   /**
    * Reads the chosen release. The list closes and takes the pressed button with it, so focus moves
@@ -249,9 +262,9 @@ export class PropertyDetailComponent {
    */
   protected async loadMore(): Promise<void> {
     const shown = this.hierarchy()?.children.length ?? 0;
-    await this.read(this.current(), shown);
-    // A detail that closed while the page was read has nothing left to put focus in.
-    if (this.attempt?.signal.aborted) return;
+    const completed = await this.read(this.current(), shown);
+    // A detail that closed or moved on while the page was read has nothing left to put focus in.
+    if (!completed) return;
     afterNextRender(
       () => {
         const detail = this.host.nativeElement;
@@ -264,32 +277,45 @@ export class PropertyDetailComponent {
       { injector: this.injector },
     );
   }
-  private async read(hit: PropertyHit, offset = 0): Promise<void> {
+  private async read(hit: PropertyHit, offset = 0): Promise<boolean> {
     this.attempt?.abort();
     const attempt = new AbortController();
     this.attempt = attempt;
     this.current.set(hit);
     this.loading.set(true);
     this.error.set(null);
-    this.focused.emit(null);
-    if (!offset) this.hierarchy.set(null);
+    if (!offset) {
+      this.focused.emit(null);
+      this.hierarchy.set(null);
+    }
     try {
       const result = await this.client.propertyHierarchy(hit, attempt.signal, offset);
-      if (attempt.signal.aborted) return;
+      if (attempt.signal.aborted) return false;
       const selected = {
         ...hit,
         termLabel: result.selected.property.label,
         obsolete: result.selected.property.obsolete,
       };
       this.current.set(selected);
-      this.hierarchy.update((previous) => ({
-        ...result,
-        children: [...(offset ? (previous?.children ?? []) : []), ...result.children],
-      }));
+      this.hierarchy.update((previous) => {
+        const existing = offset ? (previous?.children ?? []) : [];
+        const seen = new Set(existing.map((child) => child.iri));
+        const added = result.children.filter((child) => {
+          if (seen.has(child.iri)) return false;
+          seen.add(child.iri);
+          return true;
+        });
+        return {
+          ...result,
+          children: [...existing, ...added],
+        };
+      });
       this.more.set(result.children.length >= PROPERTY_CHILD_PAGE);
       this.focused.emit(selected);
+      return true;
     } catch (error) {
       if (!attempt.signal.aborted) this.error.set(messageOf(error, phrase('errors.propertyUnreadable')));
+      return false;
     } finally {
       if (!attempt.signal.aborted) this.loading.set(false);
     }

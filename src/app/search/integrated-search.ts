@@ -93,7 +93,7 @@ function wireConstraint(c: ControlledTermConfig): { list: WireList; entry: objec
         : null;
     }
     case 'ontology-term': {
-      const source = c.source || c.ontologyId;
+      const source = constraintAcronym(c);
       return c.sourceId && source
         ? {
             list: 'classes',

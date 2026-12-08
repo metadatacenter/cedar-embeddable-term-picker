@@ -183,6 +183,16 @@ describe('the links a search answer carries', () => {
     expect(validSearchResponse({ ...answer, sources: [{ ...base, links: refused }] })).toBe(false);
   });
 
+  it('refuses a source release history entry that omits its version id', () => {
+    const answer = envelope('class', hits.class);
+    expect(
+      validSearchResponse({ ...answer, sources: [{ ...base, versions: [{ id: 'h1', declaredVersion: '1.0' }] }] }),
+    ).toBe(true);
+    expect(validSearchResponse({ ...answer, sources: [{ ...base, versions: [{ declaredVersion: '1.0' }] }] })).toBe(
+      false,
+    );
+  });
+
   it.each(refusedLinks)('refuse a tree that carries %j for its term or a child', (refused) => {
     const tree = { sourceAcronym: 'DOID', termIri: 'urn:term', termLabel: 'term', childCount: 1 };
     const child = { termIri: 'urn:child', termLabel: 'child', hasChildren: false, descendantCount: 0 };

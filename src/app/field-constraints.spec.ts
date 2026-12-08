@@ -340,4 +340,55 @@ describe('choosing a term within a field', () => {
     expect(client.search).not.toHaveBeenCalled();
     expect(client.searchWithin).not.toHaveBeenCalled();
   });
+
+  it('refuses malformed fieldConstraints entries such as legacy latest versions, bad links, or non-string acronyms', async () => {
+    for (const bad of [
+      { constraints: [{ sourceType: 'ontology', ontologyId: 'DOID', version: 'latest' }], actions: [] },
+      {
+        constraints: [{ sourceType: 'ontology', ontologyId: 'DOID', links: { landingPage: 'javascript:alert(1)' } }],
+        actions: [],
+      },
+      { constraints: [{ sourceType: 'ontology', ontologyId: 123 }], actions: [] },
+      { constraints: [], actions: [{ action: 'move', termUri: 'urn:t', sourceUri: 'urn:s', source: 'DOID' }] },
+    ]) {
+      const { picker } = setup('term', bad);
+      expect(picker['configurationError']()).toEqual({ key: 'errors.fieldConstraints' });
+      await picker['run']('asthma');
+    }
+    expect(client.search).not.toHaveBeenCalled();
+    expect(client.searchWithin).not.toHaveBeenCalled();
+  });
+
+  it('changes question identity when fieldConstraints changes branches within the same ontology', () => {
+    const { fixture, picker } = setup('term', {
+      constraints: [{ sourceType: 'ontology-branch', branchRootId: `${DOID}DOID_4`, sourceId: 'DOID', searchDepth: 0 }],
+      actions: [],
+    });
+    const first = picker['question']();
+    fixture.componentRef.setInput('fieldConstraints', {
+      constraints: [
+        { sourceType: 'ontology-branch', branchRootId: `${DOID}DOID_162`, sourceId: 'DOID', searchDepth: 0 },
+      ],
+      actions: [],
+    });
+    fixture.detectChanges();
+    expect(picker['question']()).not.toBe(first);
+  });
+
+  it('resolves pinOf to the release that actually holds a term when a field pins two releases', async () => {
+    const [branch] = field.constraints;
+    const hit = at(answer.results.class!.collection.filter(isClassHit), 0);
+    client.hierarchy
+      .mockResolvedValueOnce({ kind: 'absent', reason: { key: 'errors.termAbsent' } })
+      .mockResolvedValueOnce({
+        kind: 'found',
+        hierarchy: { sourceAcronym: 'DOID', termIri: hit.termIri, termLabel: hit.termLabel, childCount: 0 },
+      });
+    const { picker } = setup('term', {
+      constraints: [branch, { ...branch, version: { id: 'hash-2026', declaredVersion: '2026-06-30' } }],
+      actions: [],
+    });
+    await picker['readHierarchy'](hit);
+    expect(picker['pinOf'](hit)?.id).toBe('hash-2026');
+  });
 });

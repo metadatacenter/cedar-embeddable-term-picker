@@ -172,4 +172,49 @@ describe('the property panel', () => {
     expect(client.propertyVersions).not.toHaveBeenCalled();
     expect(releases).not.toHaveBeenCalled();
   });
+
+  it('deduplicates repeated child IRIs when appending another page', async () => {
+    const first = Array.from({ length: PROPERTY_CHILD_PAGE }, (_, i) => ({
+      iri: `urn:child${i}`,
+      kind: 'object' as const,
+      label: `child ${i}`,
+      obsolete: false,
+      hasChildren: false,
+    }));
+    const overlap = [
+      first[0]!,
+      { iri: 'urn:child-new', kind: 'object' as const, label: 'new child', obsolete: false, hasChildren: false },
+    ];
+    const client = {
+      propertyHierarchy: vi
+        .fn()
+        .mockResolvedValueOnce({ ...hierarchy, children: first })
+        .mockResolvedValueOnce({ ...hierarchy, children: overlap }),
+      propertyVersions: vi.fn().mockResolvedValue([]),
+    };
+    const { fixture, shown } = await panel(client);
+    shown().querySelector<HTMLButtonElement>('.more button')?.click();
+    await fixture.whenStable();
+    expect(shown().querySelectorAll('.node.self ~ .node')).toHaveLength(PROPERTY_CHILD_PAGE + 1);
+  });
+
+  it('closes the release list on Escape without cancelling the picker', async () => {
+    const client = {
+      propertyHierarchy: vi.fn().mockResolvedValue(hierarchy),
+      propertyVersions: vi.fn().mockResolvedValue([
+        { id: 'current', effectiveDate: '2026-11-01', declaredVersion: '2026-11', propertiesAvailable: true },
+        { id: 'older', effectiveDate: '2025-01-01', declaredVersion: '2025-01', propertiesAvailable: true },
+      ]),
+    };
+    const { fixture, shown } = await panel(client);
+    shown().querySelector<HTMLButtonElement>('.release-toggle')?.click();
+    fixture.detectChanges();
+    const list = shown().querySelector<HTMLElement>('.releases');
+    expect(list).not.toBeNull();
+    const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    list!.dispatchEvent(escape);
+    fixture.detectChanges();
+    expect(escape.defaultPrevented).toBe(true);
+    expect(shown().querySelector('.releases')).toBeNull();
+  });
 });

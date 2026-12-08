@@ -70,11 +70,15 @@ export function constraintUri(c: ControlledTermConfig): string {
  *
  * The server names a term's source by the address of its ontology, which ends in the acronym. A
  * stored constraint may name its source the same way: 11 value sets in the 2026-11-16 production
- * snapshot name their collection by its address. The last segment is what the two forms have in
- * common.
+ * snapshot name their collection by its address, and legacy class constraints may store a display
+ * string such as `"Human Disease Ontology (DOID)"`.
  */
 export function servedAcronym(source: string): string {
-  return source.split('/').filter(Boolean).at(-1) ?? '';
+  if (typeof source !== 'string') return '';
+  const trimmed = source.trim();
+  if (trimmed.includes('/')) return trimmed.split('/').filter(Boolean).at(-1) ?? '';
+  const labelled = /\(([^()\s/]+)\)\s*$/.exec(trimmed);
+  return labelled?.[1] ?? trimmed;
 }
 
 /** The acronym of the ontology a constraint belongs to, where it belongs to one. */
@@ -97,11 +101,12 @@ export function constraintAcronym(c: ControlledTermConfig): string {
 
 /** Semantic identity excludes labels and other display metadata. */
 export function constraintIdentity(c: ControlledTermConfig): string {
+  const acronym = servedAcronym(constraintAcronym(c));
   return JSON.stringify([
     c.sourceType,
     systemOf(c.sourceSystem),
-    constraintAcronym(c),
-    c.sourceType === 'ontology' ? c.ontologyId : constraintUri(c),
+    acronym,
+    c.sourceType === 'ontology' ? acronym : constraintUri(c),
     c.version?.id ?? null,
     c.sourceType === 'ontology-branch' ? (c.searchDepth ?? 0) : null,
     c.sourceType === 'ontology-term' ? (c.termType ?? 'OntologyClass') : null,

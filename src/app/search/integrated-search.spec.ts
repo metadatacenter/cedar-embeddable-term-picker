@@ -285,6 +285,34 @@ describe('stating a constraint as the integrated search takes it', () => {
       { action: 'delete', termUri: 'urn:t', type: 'OntologyClass', source: 'DOID' },
     ]);
   });
+
+  it('prefers ontologyId over a legacy display string in source for class constraints', () => {
+    const request = integratedSearchRequest(
+      'melanoma',
+      {
+        constraints: [
+          {
+            sourceType: 'ontology-term',
+            sourceId: 'http://purl.obolibrary.org/obo/DOID_1909',
+            sourceName: 'melanoma',
+            ontologyId: 'DOID',
+            source: 'Human Disease Ontology (DOID)',
+          },
+        ],
+        actions: [],
+      },
+      25,
+      0,
+    );
+    expect(request.parameterObject.valueConstraints.classes).toEqual([
+      {
+        uri: 'http://purl.obolibrary.org/obo/DOID_1909',
+        prefLabel: 'melanoma',
+        type: 'OntologyClass',
+        source: 'DOID',
+      },
+    ]);
+  });
 });
 
 describe('reading the integrated search answer', () => {

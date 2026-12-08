@@ -19,8 +19,9 @@
  */
 import { gzipSync } from 'node:zlib';
 import { readFileSync } from 'node:fs';
-import { basename } from 'node:path';
-import { BUNDLES, HOST_FONTS_OUT, OUT, readManifest } from './make-bundle.mjs';
+import { basename, join } from 'node:path';
+import { ROOT } from './build-output.mjs';
+import { BUNDLES, HOST_FONTS_OUT, OUT, readManifest, sha256 } from './make-bundle.mjs';
 
 // 2026-09-18: shared semantic SVG registry and adapters bring the Angular output
 // to about 480k raw bytes including the distribution wrapper. Keep the compressed ceiling unchanged (230k); this replaces
@@ -58,7 +59,25 @@ const LIMITS = {
 
 const format = (bytes) => `${bytes.toLocaleString('en-US')} bytes`;
 
+const angular = JSON.parse(readFileSync(join(ROOT, 'angular.json'), 'utf8'));
+const configurations = angular.projects['cedar-embeddable-term-picker'].architect.build.configurations;
+const initialBudget = (name) =>
+  Number(configurations[name].budgets.find((budget) => budget.type === 'initial')?.maximumError);
+
 let failed = false;
+
+for (const [name, expected] of [
+  ['production', RAW_LIMIT],
+  ['host-fonts', HOST_FONTS_RAW_LIMIT],
+]) {
+  const configured = initialBudget(name);
+  if (configured !== expected) {
+    console.error(
+      `  angular.json ${name} initial budget (${format(configured)}) disagrees with check-bundle-size.mjs (${format(expected)}).`,
+    );
+    failed = true;
+  }
+}
 
 for (const { out, manifest: manifestPath } of BUNDLES) {
   console.log(`  ${basename(out)}`);
@@ -67,6 +86,11 @@ for (const { out, manifest: manifestPath } of BUNDLES) {
 
   if (bundle.length !== manifest.bytes) {
     console.error(`  bundle is ${format(bundle.length)} but its manifest says ${format(manifest.bytes)}.`);
+    console.error('  Run: npm run bundle');
+    process.exit(1);
+  }
+  if (sha256(bundle) !== manifest.sha256) {
+    console.error(`  bundle digest differs from ${basename(manifestPath)}.`);
     console.error('  Run: npm run bundle');
     process.exit(1);
   }

@@ -210,6 +210,12 @@ describe('the constraint each kind of pick becomes', () => {
       sourceName: 'Yes or no',
     });
   });
+
+  it.each(['', '   '])('ignores a blank sourceIri (%j) and falls back for an ontology URI', (sourceIri) => {
+    const config = toControlledTermConfig({ type: 'ontology', sourceAcronym: 'DOID', sourceIri });
+    expect(config).toMatchObject({ uri: 'https://data.bioontology.org/ontologies/DOID' });
+    expect(config).not.toHaveProperty('iri');
+  });
 });
 
 describe('the release a pick records', () => {

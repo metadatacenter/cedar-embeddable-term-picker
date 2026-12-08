@@ -16,9 +16,12 @@ export function serverBase(value: unknown): string | null | undefined {
   if (typeof value !== 'string') return undefined;
   const trimmed = value.trim();
   if (trimmed === '') return null;
-  if (/[?#]/.test(trimmed)) return undefined;
+  if (/[?#\\]/.test(trimmed)) return undefined;
   const slashed = `${trimmed.replace(/\/+$/, '')}/`;
-  if (/^(\/(?!\/)|\.\.?\/)/.test(trimmed)) return slashed;
+  if (/^(\/(?!\/)|\.\.?\/)/.test(trimmed)) {
+    return /\s/.test(trimmed) || [...trimmed].some((ch) => ch.charCodeAt(0) < 0x20) ? undefined : slashed;
+  }
+  if (!/^https?:\/\//i.test(trimmed) || /^https?:\/\/[^/]*@/i.test(trimmed)) return undefined;
   let parsed: URL;
   try {
     parsed = new URL(trimmed);
@@ -27,5 +30,5 @@ export function serverBase(value: unknown): string | null | undefined {
   }
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return undefined;
   if (parsed.username !== '' || parsed.password !== '') return undefined;
-  return slashed;
+  return `${parsed.href.replace(/\/+$/, '')}/`;
 }

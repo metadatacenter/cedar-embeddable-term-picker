@@ -29,6 +29,10 @@ it('refuses a base no request could be addressed to', () => {
     'https://terms.example/api?key=1',
     'https://terms.example/api#top',
     'terms.example/api',
+    '/\\evil.com',
+    '/api foo',
+    'http:evil.com',
+    'https://@terms.example/',
   ]) {
     expect(serverBase(value), String(value)).toBeUndefined();
   }

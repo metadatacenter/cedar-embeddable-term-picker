@@ -1630,6 +1630,136 @@ describe('CedarEmbeddableTermPicker', () => {
     expect(picker['text']()).toBe('');
     expect(picker['response']()).toBeNull();
   });
+
+  it('isolates selected emissions and host input arrays from in-place host mutation', async () => {
+    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const sources = [{ sourceAcronym: 'DOID', version: { id: 'v1' } }];
+    const termTypes: ('class' | 'branch')[] = ['class'];
+    fixture.componentRef.setInput('selectionMode', 'constraint');
+    fixture.componentRef.setInput('sources', sources);
+    fixture.componentRef.setInput('termTypes', termTypes);
+    await fixture.whenStable();
+    // Mutating the host's own arrays after assignment must not corrupt the picker's inputs.
+    sources[0]!.sourceAcronym = 'MUTATED';
+    sources[0]!.version!.id = 'v2';
+    termTypes.push('branch');
+    const picker = fixture.componentInstance;
+    expect(picker['sources']()[0]).toEqual({ sourceAcronym: 'DOID', version: { id: 'v1' } });
+    expect(picker['termTypes']()).toEqual(['class']);
+
+    // Mutating the payload received from `selected` must not mutate internal response hits.
+    const singleFixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    singleFixture.componentRef.setInput('selectionMode', 'constraint');
+    const received: unknown[] = [];
+    singleFixture.componentInstance.selected.subscribe((detail) => received.push(detail));
+    singleFixture.componentRef.setInput('query', 'melanoma');
+    await singleFixture.whenStable();
+    await settle();
+    const hit = singleFixture.componentInstance['response']()!.results.class!.collection[0]!;
+    singleFixture.componentInstance['choose'](hit);
+    const emitted = received[0] as { termLabel: string; matchedLabels?: { label: string }[] };
+    emitted.termLabel = 'MUTATED';
+    expect((hit as { termLabel: string }).termLabel).not.toBe('MUTATED');
+  });
+
+  it('counts graphemes and CEDAR blankness for the corpus-wide minimum query length', async () => {
+    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const picker = fixture.componentInstance;
+    // NFD "éa" (3 UTF-16 code units, 2 graphemes) must be refused just like NFC "éa".
+    fixture.componentRef.setInput('query', 'e\u0301a');
+    await fixture.whenStable();
+    await new Promise((r) => setTimeout(r, 950));
+    expect(client.lastQuery).toBeNull();
+    expect(picker['error']()).toEqual({ key: 'errors.corpusQueryTooShort.many', params: { count: 3 } });
+    // Control-separator characters are blank under TextPolicy and must not dispatch a search.
+    fixture.componentRef.setInput('query', '\u001c\u001d\u001e');
+    await fixture.whenStable();
+    await settle();
+    expect(client.lastQuery).toBeNull();
+  });
+
+  it('keeps coded-label groups distinct from uncoded groups sharing the same display title', async () => {
+    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const picker = fixture.componentInstance;
+    client.response = {
+      query: 'hiv',
+      sources: [{ sourceSystem: 'bioportal', sourceAcronym: 'DOID', served: 'local', pinnable: false }],
+      results: {
+        class: {
+          totalCount: 2,
+          countCapped: false,
+          page: 1,
+          pageSize: 25,
+          collection: [
+            {
+              type: 'class',
+              sourceSystem: 'bioportal',
+              sourceAcronym: 'DOID',
+              termIri: 'urn:code',
+              termType: 'class',
+              termLabel: '6188',
+              matchedLabels: [{ label: 'HIV disease', language: 'en' }],
+              obsolete: false,
+              hasChildren: false,
+              descendantCount: 0,
+            },
+            {
+              type: 'class',
+              sourceSystem: 'bioportal',
+              sourceAcronym: 'DOID',
+              termIri: 'urn:named',
+              termType: 'class',
+              termLabel: 'HIV disease',
+              obsolete: false,
+              hasChildren: false,
+              descendantCount: 0,
+            },
+          ],
+        },
+      },
+    };
+    fixture.componentRef.setInput('query', 'hiv');
+    await fixture.whenStable();
+    await settle();
+    const groups = picker['labelGroups']();
+    expect(groups).toHaveLength(2);
+    expect(groups[0]!.label).toBe('HIV disease');
+    expect(groups[1]!.label).toBe('HIV disease');
+    expect(groups[0]!.key).not.toBe(groups[1]!.key);
+  });
+
+  it('cancels the narrowing show timer when destroyed before it fires', async () => {
+    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const picker = fixture.componentInstance;
+    const addSpy = vi.spyOn(document, 'addEventListener');
+    void picker['openNarrowing']();
+    fixture.destroy();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(addSpy.mock.calls.filter(([type]) => type === 'scroll')).toHaveLength(0);
+    addSpy.mockRestore();
+  });
+
+  it('chooses the stepped property release when double-clicking a marked property row', async () => {
+    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    fixture.componentRef.setInput('termTypes', ['property']);
+    const picker = fixture.componentInstance;
+    const initial = {
+      type: 'property' as const,
+      sourceSystem: 'bioportal',
+      sourceAcronym: 'RO',
+      versionId: 'v-initial',
+      termIri: 'urn:part_of',
+      termLabel: 'part of',
+      propertyKind: 'object' as const,
+      obsolete: false,
+      hasChildren: false,
+    };
+    const stepped = { ...initial, versionId: 'v-older' };
+    picker['marked'].set(initial);
+    picker['setPick'](stepped);
+    picker['choosePropertyRow'](initial);
+    expect(picker['draft']().constraints[0]?.version?.id).toBe('v-older');
+  });
 });
 
 function tabsLabel(kind: string): string {

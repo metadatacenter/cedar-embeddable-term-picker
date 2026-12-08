@@ -211,6 +211,16 @@ describe('validating a constraint draft', () => {
       expect(codes([], [null])).toEqual(['action']);
     });
   });
+
+  it('refuses unknown version keys and invalid optional constraint fields', () => {
+    expect(codes([{ ...ontology, version: { id: 'h', superseded: true } }])).toEqual(['version']);
+    expect(codes([{ ...ontology, iri: 'not an iri' }])).toEqual(['identifier']);
+    expect(codes([{ ...ontology, uri: 'not an iri' }])).toEqual(['identifier']);
+    expect(codes([{ ...ontology, numTerms: -1 }])).toEqual(['identifier']);
+    expect(codes([{ ...ontology, numTerms: 2147483648 }])).toEqual(['identifier']);
+    expect(codes([{ ...valueSet, numTerms: 1.5 }])).toEqual(['identifier']);
+    expect(codes([{ ...term, termType: 'Class' }])).toEqual(['identifier']);
+  });
 });
 
 describe('the draft as the table shows it', () => {

@@ -211,7 +211,7 @@
           A name the source tagged with a language is read in that language, and set in its own
           direction, so a right-to-left name does not reorder the punctuation beside it.
         -->
-        @for (name of hit.matchedLabels; track name.label) {
+        @for (name of hit.matchedLabels; track name.label + '\u0000' + (name.language ?? '') + '\u0000' + $index) {
         <span class="chip match"
           ><span dir="auto" [attr.lang]="languageTag(name.language)">{{ name.label }}</span>@if (name.language) { · {{
           name.language }}}</span
@@ -221,7 +221,7 @@
       } @if (namesOf(hit); as names) {
       <dt>{{ 'detail.alsoCalled' | translate }}</dt>
       <dd>
-        @for (name of names; track name.label) {
+        @for (name of names; track name.label + '\u0000' + (name.language ?? '') + '\u0000' + $index) {
         <span class="alias"
           ><span dir="auto" [attr.lang]="languageTag(name.language)">{{ elide(name.label, 44, 12) }}</span>@if
           (name.language) { · {{ name.language }}}</span
@@ -684,16 +684,16 @@
       button that opens its detail and is the row's Tab stop. A click anywhere on the row does the
       same and moves focus to that button, so a key pressed next acts on the row clicked.
     -->
-    @switch (activeTab()) { @case ('class') { @for (group of labelGroups(); track group.label) {
-    <div class="row group" [class.open]="expanded() === group.label">
+    @switch (activeTab()) { @case ('class') { @for (group of labelGroups(); track group.key) {
+    <div class="row group" [class.open]="expanded() === group.key">
       <button
         type="button"
         class="rowhead oneline"
-        [attr.aria-expanded]="expanded() === group.label"
-        (click)="toggle(group.label, group.hits)"
+        [attr.aria-expanded]="expanded() === group.key"
+        (click)="toggle(group.key, group.hits)"
       >
         <span class="twist"
-          ><cetp-icon size="small" [name]="expanded() === group.label ? 'chevron-down' : 'chevron-right'"
+          ><cetp-icon size="small" [name]="expanded() === group.key ? 'chevron-down' : 'chevron-right'"
         /></span>
         <span class="grow result-name">
           <span
@@ -722,10 +722,10 @@
         </span>
         <span class="meta inline"> {{ localizer.plural('counts.inOntologies', group.hits.length) }} </span>
       </button>
-      @if (expanded() === group.label) {
+      @if (expanded() === group.key) {
       <div class="children terms">
         <ul class="hits">
-          @for (hit of group.hits; track hit.termIri) {
+          @for (hit of group.hits; track keyOf(hit) + '\u0000' + $index) {
           <li class="hit">
             <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -- the row's name is its keyboard route, and a click on the row does what a click on the name does -->
             <div
@@ -803,7 +803,7 @@
       @if (expanded() === group.label) {
       <div class="children branches">
         <ul class="hits">
-          @for (hit of group.hits; track hit.termBaseIri) {
+          @for (hit of group.hits; track keyOf(hit) + '\u0000' + $index) {
           <li class="hit">
             <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -- the row's name is its keyboard route, and a click on the row does what a click on the name does -->
             <div
@@ -923,7 +923,7 @@
               class="child oneline pick"
               [class.marked]="isSelected(hit)"
               (click)="mark(hit); opens.focus({ preventScroll: true })"
-              (dblclick)="choose(hit)"
+              (dblclick)="choosePropertyRow(hit)"
             >
               <!-- As on the terms tab, the button's title holds the whole line and the name keeps its own. -->
               <button
@@ -973,7 +973,7 @@
     <p class="empty">{{ 'results.noProperties' | translate }}</p>
     } } } } @case ('valueSet') { @if (valueSets().length) {
     <ul class="hits" [style.--_cetp-grid-rows]="gridRowsOf(valueSets())">
-      @for (hit of valueSets(); track hit.termBaseIri) {
+      @for (hit of valueSets(); track keyOf(hit) + '\u0000' + $index) {
       <li class="hit" [style.--_cetp-grid-rows]="gridRowsOf([hit])">
         <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -- the row's name is its keyboard route, and a click on the row does what a click on the name does -->
         <div

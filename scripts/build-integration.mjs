@@ -22,8 +22,12 @@ function fingerprint(base, paths) {
       hash.update('missing\0');
       return;
     }
-    if (statSync(path).isDirectory()) for (const name of readdirSync(path).sort()) visit(resolve(path, name));
-    else hash.update(readFileSync(path));
+    if (statSync(path).isDirectory()) {
+      for (const name of readdirSync(path).sort()) {
+        if (name === 'node_modules' || name === '.git') continue;
+        visit(resolve(path, name));
+      }
+    } else hash.update(readFileSync(path));
     hash.update('\0');
   }
   for (const path of paths) visit(resolve(base, path));

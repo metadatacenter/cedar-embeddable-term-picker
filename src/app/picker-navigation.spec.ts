@@ -1359,5 +1359,65 @@ describe('picker selection and browsing', () => {
       expect(picker['error']()).not.toBeNull();
       expect(picker['actionMode']()).toBe('move');
     });
+
+    it('closes an unread opened node when a release step supersedes its read', async () => {
+      const { picker } = setup();
+      await vi.advanceTimersByTimeAsync(1000);
+      const nodeTree = { sourceAcronym: 'DOID', termIri: 'urn:anc', termLabel: 'ancestor', childCount: 0 };
+      let finish!: (outcome: { kind: 'found'; hierarchy: typeof nodeTree }) => void;
+      client.hierarchy.mockReturnValueOnce(
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+      );
+      const key = picker['nodeKey']('DOID', 'urn:anc');
+      const opening = picker['openNode']('DOID', 'urn:anc');
+      expect(picker['openNodes']().has(key)).toBe(true);
+      // Step to another release before the read returns, superseding the operation.
+      picker['pinned'].set(new Map([['DOID', { id: 'older' }]]));
+      finish({ kind: 'found', hierarchy: nodeTree });
+      await opening;
+      expect(picker['openNodes']().has(key)).toBe(false);
+    });
+
+    it('loads narrowing candidates even after an earlier query aborted inFlight during debounce', async () => {
+      const { picker } = setup();
+      await vi.advanceTimersByTimeAsync(1000);
+      picker['text'].set('melanoma');
+      picker['inFlight']?.abort();
+      client.search.mockResolvedValueOnce({
+        query: 'melanoma',
+        sources: [{ sourceSystem: 'bioportal', sourceAcronym: 'DOID', served: 'local', pinnable: true }],
+        results: {
+          ontology: { totalCount: 1, countCapped: false, page: 1, pageSize: 200, collection: [ontology] },
+        },
+      });
+      await picker['loadCandidates']();
+      expect(picker['candidates']()).toHaveLength(1);
+    });
+
+    it('deduplicates overlapping hits when appending the next page and marks failed page operations', async () => {
+      const firstPage = Array.from({ length: 25 }, (_, i) => ({ ...melanoma, termIri: `urn:m${i}` }));
+      client.search.mockResolvedValueOnce({
+        ...answer,
+        results: { class: { ...answer.results.class!, collection: firstPage, pageSize: 25 } },
+      });
+      const { picker } = setup();
+      await vi.advanceTimersByTimeAsync(1000);
+      client.search.mockResolvedValueOnce({
+        ...answer,
+        results: {
+          class: {
+            ...answer.results.class!,
+            page: 2,
+            pageSize: 25,
+            collection: [firstPage[24]!, { ...melanoma, termIri: 'urn:m25' }],
+          },
+        },
+      });
+      await picker['loadMore']('class');
+      const collected = picker['response']()!.results.class!.collection;
+      expect(collected).toHaveLength(26);
+    });
   });
 });

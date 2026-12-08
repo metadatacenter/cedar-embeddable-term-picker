@@ -116,10 +116,12 @@ export function toControlledTermConfig(picked: PickedConstraint): ControlledTerm
    * `Object.keys`, or to a host compiled with `exactOptionalPropertyTypes`.
    */
   const links = readConstraintLinks(picked.links) ?? undefined;
+  const sourceIri =
+    picked.sourceIri !== undefined && !TextPolicy.isBlank(picked.sourceIri) ? picked.sourceIri : undefined;
   const recorded = {
     ...(picked.sourceSystem === undefined ? {} : { sourceSystem: picked.sourceSystem }),
     ...(links === undefined ? {} : { links }),
-    ...(picked.sourceIri === undefined ? {} : { iri: picked.sourceIri }),
+    ...(sourceIri === undefined ? {} : { iri: sourceIri }),
     ...(version === undefined ? {} : { version }),
   };
 
@@ -168,7 +170,7 @@ export function toControlledTermConfig(picked: PickedConstraint): ControlledTerm
     case 'ontology':
       return {
         sourceType: 'ontology',
-        uri: picked.sourceIri ?? `https://data.bioontology.org/ontologies/${encodeURIComponent(picked.sourceAcronym)}`,
+        uri: sourceIri ?? `https://data.bioontology.org/ontologies/${encodeURIComponent(picked.sourceAcronym)}`,
         sourceId: picked.sourceAcronym,
         ontologyId: picked.sourceAcronym,
         ontologyName: sourceName,

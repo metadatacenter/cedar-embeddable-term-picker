@@ -193,7 +193,31 @@ function mergeSources(current: readonly SourceBlock[], incoming: readonly Source
   return [...merged.values()];
 }
 
+/** Maximum entries kept in each within-session hierarchy cache before evicting the oldest. */
+const MAX_CACHED_TREES = 200;
+
+/** Inserts into a map copy, keeping its size within `limit` by dropping the oldest entry first. */
+function boundedSet<K, V>(map: ReadonlyMap<K, V>, key: K, value: V, limit = MAX_CACHED_TREES): Map<K, V> {
+  const next = new Map(map);
+  next.delete(key);
+  next.set(key, value);
+  while (next.size > limit) {
+    const oldest = next.keys().next().value;
+    if (oldest === undefined) break;
+    next.delete(oldest);
+  }
+  return next;
+}
+
+/** Trims a search query under CEDAR blankness rules so control-only padding counts as empty. */
+const trimmedQuery = (value: string): string => (TextPolicy.isBlank(value) ? '' : value.trim());
+
+/** Whether `value` has fewer displayed graphemes than `minimum`, independent of NFC/NFD or astral pairs. */
+const hasFewerGraphemes = (value: string, minimum: number): boolean => DisplayText.take(value, minimum - 1) === value;
+
 export interface LabelGroup {
+  /** Stable key of the group's underlying term label, distinct from a coded term's matched title. */
+  readonly key: string;
   /** What the row is titled: the term's label, or the name that matched when the label is a code. */
   readonly label: string;
   /** The label the ontology gave, when it is a code and the title came from a matched name. */
@@ -275,7 +299,9 @@ export class CedarEmbeddableTermPicker {
    * Any subset of the five selectable kinds. When it is omitted, the mode decides: `constraints`
    * enables all five, `constraint` every kind but `property`, and `term` `class` alone.
    */
-  readonly termTypes = input<readonly SearchKind[] | undefined>();
+  readonly termTypes = input<readonly SearchKind[] | undefined, readonly SearchKind[] | undefined>(undefined, {
+    transform: plainCopy,
+  });
   /** Maximum number of selected table entries; omitted means unlimited. */
   readonly maximumTerms = input<number | undefined>();
   /** Why the last attempt to add to or apply the table was refused, kept as a message so it can be redrawn. */
@@ -302,7 +328,8 @@ export class CedarEmbeddableTermPicker {
     if (
       fieldConstraints !== undefined &&
       fieldConstraints !== null &&
-      !CedarEmbeddableTermPicker.isConstraintSet(fieldConstraints)
+      (!CedarEmbeddableTermPicker.isConstraintSet(fieldConstraints) ||
+        validateConstraints(fieldConstraints).some((issue) => issue.code !== 'duplicate'))
     )
       return phrase('errors.fieldConstraints');
     // Constraints the search can take none of would otherwise leave term mode to the host's sources,
@@ -474,11 +501,11 @@ export class CedarEmbeddableTermPicker {
 
   protected applyConstraints(): void {
     if (!this.state.active || this.configurationError() || this.validationReport().length) return;
-    this.constraintsSelected.emit(structuredClone(this.draft()));
+    this.constraintsSelected.emit(plainCopy(this.draft()));
   }
 
   /** Optional fixed search scope supplied by a host's field constraint. */
-  readonly sources = input<readonly SourceSelector[]>([]);
+  readonly sources = input<readonly SourceSelector[], readonly SourceSelector[]>([], { transform: plainCopy });
 
   /**
    * The constraints a chosen term must satisfy, for a picker choosing one term for a field.
@@ -489,7 +516,9 @@ export class CedarEmbeddableTermPicker {
    * constraints leaves the search to `sources`. A set whose constraints the search can take none
    * of is refused, as a malformed one is.
    */
-  readonly fieldConstraints = input<ControlledTermSet | undefined>(undefined);
+  readonly fieldConstraints = input<ControlledTermSet | undefined, ControlledTermSet | undefined>(undefined, {
+    transform: plainCopy,
+  });
   protected readonly fieldScope = computed<ControlledTermSet | null>(() => {
     const set = this.fieldConstraints();
     if (this.selectionMode() !== 'term' || !CedarEmbeddableTermPicker.isConstraintSet(set)) return null;
@@ -499,7 +528,7 @@ export class CedarEmbeddableTermPicker {
   });
 
   private static isConstraintSet(value: unknown): value is ControlledTermSet {
-    const entry = (candidate: unknown) => !!candidate && typeof candidate === 'object';
+    const entry = (candidate: unknown) => !!candidate && typeof candidate === 'object' && !Array.isArray(candidate);
     if (!entry(value)) return false;
     const { constraints, actions } = value as { constraints?: unknown; actions?: unknown };
     // An entry that is not an object, such as a `null` left by a host's own editing, would fail
@@ -780,7 +809,7 @@ export class CedarEmbeddableTermPicker {
   private candidatesFor: string | null = null;
 
   private candidateKey(): string {
-    return JSON.stringify([this.text().trim(), this.terminologyBaseUrl() ?? null]);
+    return JSON.stringify([trimmedQuery(this.text()), serverBase(this.terminologyBaseUrl()) ?? null]);
   }
 
   /** The candidates' source blocks by the pair that addresses each, which name them. */
@@ -897,7 +926,12 @@ export class CedarEmbeddableTermPicker {
   );
 
   private debounce?: ReturnType<typeof setTimeout>;
+  private narrowingTimer?: ReturnType<typeof setTimeout>;
+  private topUpTimer?: ReturnType<typeof setTimeout>;
   private inFlight?: AbortController;
+  private candidatesInFlight?: AbortController;
+  /** Whether a release step is currently re-checking a browsed term across releases. */
+  private readonly following = signal<string | null>(null);
   /**
    * The reads a question's rows make of where terms sit: a tree, a value set, a node opened on it.
    *
@@ -912,8 +946,8 @@ export class CedarEmbeddableTermPicker {
    * server's, so the map starts again when the picker is pointed at another one, and holds at most
    * one entry for each source that server serves.
    */
-  private readonly observedHashes = linkedSignal<string | null | undefined, Map<string, string>>({
-    source: () => this.terminologyBaseUrl(),
+  private readonly observedHashes = linkedSignal<string | null, Map<string, string>>({
+    source: () => serverBase(this.terminologyBaseUrl()) ?? null,
     computation: () => new Map(),
   });
 
@@ -924,7 +958,10 @@ export class CedarEmbeddableTermPicker {
   constructor() {
     inject(DestroyRef).onDestroy(() => {
       clearTimeout(this.debounce);
+      clearTimeout(this.narrowingTimer);
+      clearTimeout(this.topUpTimer);
       this.inFlight?.abort();
+      this.candidatesInFlight?.abort();
       this.stopFollowingScrolls();
       this.state.dispose();
       for (const request of this.nodeInFlight.values()) request.abort();
@@ -958,6 +995,8 @@ export class CedarEmbeddableTermPicker {
       this.treeReads.abort();
       this.treeReads = new AbortController();
       this.inFlight?.abort();
+      this.candidatesInFlight?.abort();
+      this.following.set(null);
       this.appendingTo.set(null);
     });
 
@@ -981,7 +1020,7 @@ export class CedarEmbeddableTermPicker {
         tab === 'branch'
           ? (this.branchGroups().find((candidate) => candidate.label === label)?.hits ?? [])
           : tab === 'class'
-            ? (this.labelGroups().find((candidate) => candidate.label === label)?.hits ?? [])
+            ? (this.labelGroups().find((candidate) => candidate.key === label)?.hits ?? [])
             : [];
       untracked(() => {
         for (const hit of hits) {
@@ -1021,14 +1060,17 @@ export class CedarEmbeddableTermPicker {
       this.narrowedTo();
       const tabs = this.tabs();
       if (!tabs.includes(untracked(() => this.activeTab()))) this.activeTab.set(tabs[0] ?? 'class');
-      const query = this.text().trim();
+      const query = trimmedQuery(this.text());
       const sources = this.effectiveSources();
       const belowFloor =
-        query.length > 0 && query.length < MIN_CORPUS_QUERY && this.narrowedTo().length === 0 && sources.length === 0;
+        query.length > 0 &&
+        hasFewerGraphemes(query, MIN_CORPUS_QUERY) &&
+        this.narrowedTo().length === 0 &&
+        sources.length === 0;
       clearTimeout(this.debounce);
-      // A query too short to send is declined rather than searched, so nothing is under way while
+      // A query too short to send or empty is not searched, so nothing is under way while
       // the picker waits to say so. The search the last query had in the air was cancelled with it.
-      if (belowFloor) untracked(() => this.searching.set(false));
+      if (query.length === 0 || belowFloor) untracked(() => this.searching.set(false));
       this.debounce = setTimeout(
         () => (belowFloor ? this.declineCorpusWide() : void this.run(query)),
         belowFloor ? SHORT_QUERY_MS : DEBOUNCE_MS,
@@ -1045,9 +1087,17 @@ export class CedarEmbeddableTermPicker {
    */
   private declineCorpusWide(): void {
     this.inFlight?.abort();
+    this.clearCandidates();
     this.settle(null);
     this.searching.set(false);
     this.error.set(phrase(countKey('errors.corpusQueryTooShort', MIN_CORPUS_QUERY), { count: MIN_CORPUS_QUERY }));
+  }
+
+  private clearCandidates(): void {
+    this.candidatesInFlight?.abort();
+    this.candidates.set([]);
+    this.candidateSources.set(new Map());
+    this.candidatesFor = null;
   }
 
   /**
@@ -1104,13 +1154,15 @@ export class CedarEmbeddableTermPicker {
 
   /** Whether the query a request was made for is still the one on screen. */
   private stale(query: string): boolean {
-    return this.text().trim() !== query;
+    return trimmedQuery(this.text()) !== query;
   }
 
   private question(): string {
     return JSON.stringify([
-      this.text().trim(),
-      this.terminologyBaseUrl(),
+      trimmedQuery(this.text()),
+      serverBase(this.terminologyBaseUrl()) ?? null,
+      this.selectionMode(),
+      this.fieldScope(),
       this.effectiveSources(),
       this.tabs(),
       this.narrowedTo(),
@@ -1132,6 +1184,7 @@ export class CedarEmbeddableTermPicker {
     const operation = this.state.begin('search', () => this.question());
     this.appendingTo.set(null);
     if (query.length === 0 || this.configurationError() || !this.tabs().length) {
+      if (query.length === 0) this.clearCandidates();
       this.settle(null);
       this.error.set(null);
       this.searching.set(false);
@@ -1280,6 +1333,7 @@ export class CedarEmbeddableTermPicker {
       const matched = first.matchedLabels?.[0];
       const coded = CedarEmbeddableTermPicker.isCode(first.termLabel) && matched !== undefined;
       return {
+        key: coded ? `${matched.label}\u0000${first.termLabel}` : first.termLabel,
         label: coded ? matched.label : first.termLabel,
         code: coded ? first.termLabel : undefined,
         language: coded ? languageTag(matched.language) : undefined,
@@ -1475,7 +1529,8 @@ export class CedarEmbeddableTermPicker {
     this.narrowingDraft.set(this.narrowedTo());
     this.narrowingFilter.set('');
     this.choosingNarrowing.set(true);
-    setTimeout(() => this.showNarrowing());
+    clearTimeout(this.narrowingTimer);
+    this.narrowingTimer = setTimeout(() => this.showNarrowing());
     if (this.candidatesFor === this.candidateKey()) {
       return;
     }
@@ -1486,6 +1541,7 @@ export class CedarEmbeddableTermPicker {
 
   /** Closes the panel without applying its choice, and returns focus to the chip unless a click elsewhere took it. */
   protected closeNarrowing(restoreFocus = true): void {
+    clearTimeout(this.narrowingTimer);
     if (!this.choosingNarrowing()) return;
     this.choosingNarrowing.set(false);
     this.stopFollowingScrolls();
@@ -1499,8 +1555,9 @@ export class CedarEmbeddableTermPicker {
    * picker's own inline-size containment would otherwise hold a fixed-position panel inside it.
    */
   private showNarrowing(): void {
+    if (!this.state.active || !this.choosingNarrowing()) return;
     const popover = this.narrowingPopover()?.nativeElement;
-    if (!popover) return;
+    if (!popover || !popover.isConnected) return;
     if (typeof popover.showPopover === 'function' && !popover.matches(':popover-open')) popover.showPopover();
     this.placeNarrowing();
     this.followScrolls(popover);
@@ -1574,6 +1631,7 @@ export class CedarEmbeddableTermPicker {
   /** Escape closes the panel and nothing else, and Tab stays inside it, as Workspace's filters do. */
   protected onNarrowingKeydown(event: KeyboardEvent): void {
     if (event.key === 'Escape') {
+      if (event.isComposing) return;
       event.preventDefault();
       event.stopPropagation();
       this.closeNarrowing();
@@ -1607,7 +1665,8 @@ export class CedarEmbeddableTermPicker {
 
   /** Whether the query is long enough for the narrowing panel to rank ontologies against. */
   protected rankable(): boolean {
-    return this.text().trim().length >= MIN_RANKING_QUERY;
+    const query = trimmedQuery(this.text());
+    return query.length > 0 && !hasFewerGraphemes(query, MIN_RANKING_QUERY);
   }
 
   /** What the narrowing panel calls an ontology, from the ranking that offered it. */
@@ -1625,7 +1684,7 @@ export class CedarEmbeddableTermPicker {
    * author watch it collapse to one line and say no ontology held a match, in the middle of a search.
    */
   private async loadCandidates(): Promise<void> {
-    const query = this.text().trim();
+    const query = trimmedQuery(this.text());
     const key = this.candidateKey();
     if (!this.rankable()) {
       this.candidates.set([]);
@@ -1636,10 +1695,13 @@ export class CedarEmbeddableTermPicker {
     // panel, and a filter over the first page could not find the ontology ranked just past it. The
     // server serves at most 200 a page, so this asks for pages until the list is complete — three
     // requests for a query reaching 448 — and an ontology hit is an acronym and two counts.
+    this.candidatesInFlight?.abort();
+    const controller = new AbortController();
+    this.candidatesInFlight = controller;
     const operation = this.state.begin('candidates', () => this.question());
     const found: OntologyHit[] = [];
     const named = new Map<string, SourceBlock>();
-    const signal = this.alongside();
+    const signal = controller.signal;
     const ticket = ++this.candidateTicket;
     this.loadingCandidates.set(true);
     try {
@@ -1716,7 +1778,8 @@ export class CedarEmbeddableTermPicker {
    * way in is still a full page, and ending the list there cut off every page after it.
    */
   private static endsList(results: TypeResults | undefined): boolean {
-    return (results?.receivedCount ?? results?.collection.length ?? 0) < PAGE_SIZE;
+    const pageSize = results?.pageSize ?? PAGE_SIZE;
+    return (results?.receivedCount ?? results?.collection.length ?? 0) < pageSize;
   }
 
   /** Switches tabs, and fills the new one if its first page does not reach the bottom of the box. */
@@ -1771,7 +1834,8 @@ export class CedarEmbeddableTermPicker {
    * author has left measured a box its pages never reach, and fetched that tab to its end.
    */
   private topUp(kind: SearchKind): void {
-    setTimeout(() => {
+    clearTimeout(this.topUpTimer);
+    this.topUpTimer = setTimeout(() => {
       if (!this.state.active || kind !== this.activeTab()) return;
       const list = this.list()?.nativeElement;
       // A box of no height is one that has not been laid out — a test environment, or a picker in a
@@ -1795,7 +1859,7 @@ export class CedarEmbeddableTermPicker {
    */
   protected async loadMore(kind: SearchKind, asked = false): Promise<void> {
     const current = this.response();
-    const query = this.text().trim();
+    const query = trimmedQuery(this.text());
     if (
       !current ||
       !this.answerIsCurrent() ||
@@ -1829,13 +1893,23 @@ export class CedarEmbeddableTermPicker {
       }
       const results = next.results[kind];
       const arrived = results?.collection ?? [];
-      if (CedarEmbeddableTermPicker.endsList(results)) {
+      const ended = CedarEmbeddableTermPicker.endsList(results);
+      if (ended) {
         this.exhausted.update((done) => ({ ...done, [kind]: true }));
       }
-      if (!results || arrived.length === 0) {
+      if (!results) {
         return;
       }
+      if (arrived.length === 0) {
+        if (!ended) this.pages.update((pages) => ({ ...pages, [kind]: page }));
+        return;
+      }
+      this.pages.update((pages) => ({ ...pages, [kind]: page }));
       const held = current.results[kind];
+      const existing = held?.collection ?? [];
+      // Drop entries already held from earlier pages without collapsing same-page branch placements.
+      const seen = new Set(existing.map((hit) => this.keyOf(hit)));
+      const fresh = arrived.filter((hit) => !seen.has(this.keyOf(hit)));
       // A later page names ontologies the first did not, and a row reads its source from the
       // envelope, so the blocks accumulate rather than being replaced. So do the hits: the list is
       // one list an author scrolls, not a page that replaces the page before it.
@@ -1844,10 +1918,9 @@ export class CedarEmbeddableTermPicker {
         sources: mergeSources(current.sources, next.sources),
         results: {
           ...current.results,
-          [kind]: { ...results, collection: [...(held?.collection ?? []), ...arrived] },
+          [kind]: { ...results, collection: [...existing, ...fresh] },
         },
       });
-      this.pages.update((pages) => ({ ...pages, [kind]: page }));
     } catch (failure: unknown) {
       // An aborted page died with its query, and its rejection is not this query's error.
       if (!operation.current() || signal?.aborted) {
@@ -1860,7 +1933,8 @@ export class CedarEmbeddableTermPicker {
       // The superseding search set `searching` for its own query and owns it now; clearing it here
       // would blank the indicator in the middle of that search.
       if (operation.current() && !signal?.aborted) {
-        operation.finish();
+        if (failed) operation.fail();
+        else operation.finish();
         this.searching.set(false);
         if (this.isExhausted(kind) && this.pageOf(kind) > 1 && kind === this.activeTab()) {
           this.announcement.set([passage(this.localizer.t('status.noMore'))]);
@@ -2175,6 +2249,12 @@ export class CedarEmbeddableTermPicker {
     if (this.isShowing(acronym, version, index) && this.isMarked(hit)) {
       this.marked.set(null);
       return;
+    }
+    for (const [key, request] of this.nodeInFlight) {
+      if (key.startsWith(`${acronym}\u0000`)) {
+        request.abort();
+        this.nodeInFlight.delete(key);
+      }
     }
     this.pinned.update((map) => {
       const updated = new Map(map);
@@ -2714,15 +2794,16 @@ export class CedarEmbeddableTermPicker {
     }
     if (!operation.current()) return;
     operation.finish();
-    this.hierarchies.update((held) => new Map(held).set(key, outcome));
+    this.hierarchies.update((held) => boundedSet(held, key, outcome));
     // A release the field pins that lacks the term sends the read on to the next one.
     if (outcome.kind === 'absent' && this.releaseOf(hit) !== release) return this.readHierarchy(hit);
+    const marked = this.marked();
+    const focus = marked === null ? null : this.treeFocus(marked);
+    const isFocused = focus !== null && this.heldKey(focus, this.releaseOf(focus)) === key;
     if (outcome.kind !== 'found') {
       // The row says why there is no tree where the tree would have been, which an author listening
       // for the tree would not otherwise hear.
-      const marked = this.marked();
-      const focus = marked === null ? null : this.treeFocus(marked);
-      if (focus !== null && this.heldKey(focus, this.releaseOf(focus)) === key)
+      if (isFocused)
         this.announcement.set(this.refusalPassages({ answered: outcome.kind === 'absent', reason: outcome.reason }));
       return;
     }
@@ -2730,13 +2811,15 @@ export class CedarEmbeddableTermPicker {
     // ancestors stay closed: opening one shows what else is beside the path, which is a question
     // asked of one ancestor at a time and not of all of them at once.
     this.openNodes.update((nodes) => new Set(nodes).add(nodeKey));
-    this.nodes.update((held) => new Map(held).set(nodeKey, outcome.hierarchy));
-    afterNextRender(
-      () => {
-        if (operation.current()) this.revealTreeTerm();
-      },
-      { injector: this.injector },
-    );
+    this.nodes.update((held) => boundedSet(held, nodeKey, outcome.hierarchy));
+    if (isFocused) {
+      afterNextRender(
+        () => {
+          if (operation.current()) this.revealTreeTerm();
+        },
+        { injector: this.injector },
+      );
+    }
   }
 
   /**
@@ -2918,17 +3001,33 @@ export class CedarEmbeddableTermPicker {
       return;
     }
     const operation = this.state.begin(`node:${key}`, () => this.treeQuestion(acronym));
+    const closeIfUnread = () => {
+      if (!this.nodes().has(key)) {
+        this.openNodes.update((nodes) => {
+          if (!nodes.has(key)) return nodes;
+          const next = new Set(nodes);
+          next.delete(key);
+          return next;
+        });
+      }
+    };
     try {
       const outcome = await this.client.hierarchy(acronym, iri, this.hierarchyVersion(acronym), this.treeReads.signal);
-      if (!operation.current()) return;
+      if (!operation.current()) {
+        closeIfUnread();
+        return;
+      }
       operation.finish();
       this.error.set(outcome.kind === 'found' ? null : outcome.reason);
-      this.nodes.update((held) => new Map(held).set(key, outcome.kind === 'found' ? outcome.hierarchy : null));
+      this.nodes.update((held) => boundedSet(held, key, outcome.kind === 'found' ? outcome.hierarchy : null));
     } catch (error) {
-      if (!operation.current()) return;
+      if (!operation.current()) {
+        closeIfUnread();
+        return;
+      }
       operation.fail();
       this.error.set(messageOf(error, phrase('errors.searchFailed')));
-      this.nodes.update((held) => new Map(held).set(key, null));
+      this.nodes.update((held) => boundedSet(held, key, null));
     }
   }
 
@@ -2956,23 +3055,29 @@ export class CedarEmbeddableTermPicker {
     // under the same key the panel looks it up by. Fetching it directly here left the re-rooted
     // panel waiting on a read that had already happened and been thrown away.
     const operation = this.state.begin('follow', () => this.treeQuestion(acronym));
-    await this.readHierarchy(picked);
-    if (!operation.current() || this.picked() !== picked || this.marked() !== marked) return;
-    const found = this.hierarchyOf(picked);
-    if (found === undefined) {
-      // The release does not hold the term, or the read failed. Either way the row's own term is
-      // the one every release of it has, so the panel falls back to where the author started.
-      if (this.hierarchyOutcomeOf(picked)?.kind === 'absent') this.setPick(marked);
-      return;
+    const trackedKey = this.keyOf(picked);
+    this.following.set(trackedKey);
+    try {
+      await this.readHierarchy(picked);
+      if (!operation.current() || this.picked() !== picked || this.marked() !== marked) return;
+      const found = this.hierarchyOf(picked);
+      if (found === undefined) {
+        // The release does not hold the term, or the read failed. Either way the row's own term is
+        // the one every release of it has, so the panel falls back to where the author started.
+        if (this.hierarchyOutcomeOf(picked)?.kind === 'absent') this.setPick(marked);
+        return;
+      }
+      // What the term links to and how it is defined are the new release's, as its label is.
+      const { links: _links, definition: _definition, ...term } = picked;
+      this.setPick({
+        ...term,
+        termLabel: found.termLabel,
+        ...(found.links === undefined ? {} : { links: found.links }),
+        ...(found.definition === undefined ? {} : { definition: found.definition }),
+      });
+    } finally {
+      if (this.following() === trackedKey) this.following.set(null);
     }
-    // What the term links to and how it is defined are the new release's, as its label is.
-    const { links: _links, definition: _definition, ...term } = picked;
-    this.setPick({
-      ...term,
-      termLabel: found.termLabel,
-      ...(found.links === undefined ? {} : { links: found.links }),
-      ...(found.definition === undefined ? {} : { definition: found.definition }),
-    });
   }
 
   /**
@@ -3109,6 +3214,9 @@ export class CedarEmbeddableTermPicker {
     if (hit === null || (hit.type !== 'class' && hit.type !== 'branch' && hit.type !== 'valueSet')) {
       return null;
     }
+    if (this.following() === this.keyOf(hit)) {
+      return phrase('errors.checkingRelease');
+    }
     if (!this.releaseOf(hit)) {
       return null;
     }
@@ -3168,6 +3276,12 @@ export class CedarEmbeddableTermPicker {
         read?.find((release) => release.id === hit.versionId),
       );
     }
+    if (this.severalReleases().has(hit.sourceAcronym)) {
+      const resolved = this.releaseOf(hit);
+      if (resolved === undefined) return undefined;
+      const served = this.sourceOf(hit)?.version;
+      return labelled(resolved, served?.id === resolved ? served : undefined);
+    }
     const fixed = this.effectiveSources().find(
       (source) => source.sourceAcronym === hit.sourceAcronym && sameSystem(source.sourceSystem, hit.sourceSystem),
     )?.version;
@@ -3176,6 +3290,11 @@ export class CedarEmbeddableTermPicker {
       return labelled(fixed.id, served?.id === fixed.id ? served : undefined);
     }
     return this.pinned().get(hit.sourceAcronym);
+  }
+
+  protected choosePropertyRow(hit: PropertyHit): void {
+    const picked = this.picked();
+    this.choose(this.isMarked(hit) && picked?.type === 'property' ? picked : hit);
   }
 
   protected noteReleases(source: SourceRef, releases: readonly VersionInfo[]): void {
@@ -3196,12 +3315,14 @@ export class CedarEmbeddableTermPicker {
     const version = hit.type !== 'property' && this.selectionMode() === 'term' ? undefined : this.pinOf(hit);
     if (!this.tableMode()) {
       const source = this.sourceOf(hit);
-      this.selected.emit({
-        ...hit,
-        ...(source?.sourceName === undefined ? {} : { sourceName: source.sourceName }),
-        ...(source?.sourceIri === undefined ? {} : { sourceIri: source.sourceIri }),
-        ...(version === undefined ? {} : { version }),
-      });
+      this.selected.emit(
+        plainCopy({
+          ...hit,
+          ...(source?.sourceName === undefined ? {} : { sourceName: source.sourceName }),
+          ...(source?.sourceIri === undefined ? {} : { sourceIri: source.sourceIri }),
+          ...(version === undefined ? {} : { version }),
+        }),
+      );
       return;
     }
     const action = this.actionMode();

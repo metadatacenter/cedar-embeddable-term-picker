@@ -18,6 +18,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { basename, relative } from 'node:path';
 import { ROOT, isEntryPoint } from './build-output.mjs';
+import { integrationFiles } from './build-integration.mjs';
 import { verifyProvenance } from './build-provenance.mjs';
 import { BUNDLES, sha256 } from './make-bundle.mjs';
 
@@ -60,5 +61,12 @@ if (isEntryPoint(import.meta.url)) {
       console.error(`  ${error.message}`);
       process.exit(1);
     }
+  }
+  try {
+    integrationFiles();
+    console.log('  integration.mjs: matches the current sources and shared runtimes.');
+  } catch (error) {
+    console.error(`  ${error.message}`);
+    process.exit(1);
   }
 }
