@@ -9,12 +9,19 @@
  * because the packaging tests run before anything is built.
  */
 import { strict as assert } from 'node:assert';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, join, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
+import ts from 'typescript';
 import { HOST_FONTS_MANIFEST, HOST_FONTS_OUT, MANIFEST, OUT } from './make-bundle.mjs';
-import { assertHostFontsBundle, packageMetadata, publicDeclarations } from './npm-package.mjs';
+import {
+  assertHostFontsBundle,
+  assertNoEmbeddedPackageMetadata,
+  packageMetadata,
+  publicDeclarations,
+} from './npm-package.mjs';
 
 test('a development snapshot goes to Nexus, under the CEDAR scope', () => {
   const metadata = packageMetadata({ version: '0.1.0-dev.20260829.abc1234', description: 'd' });
@@ -92,6 +99,51 @@ test('a host-fonts bundle no smaller than the default one is refused', () => {
   const padded = Buffer.from(ELEMENT.padEnd(standalone.length));
 
   assert.throws(() => assertHostFontsBundle(standalone, padded), /no smaller/);
+});
+
+test('a bundle that embeds only the version string is accepted', () => {
+  const clean = Buffer.from(`${ELEMENT}var v="1.0.4";`);
+  assert.doesNotThrow(() => assertNoEmbeddedPackageMetadata(clean, 'standalone', '1.0.4'));
+});
+
+test('a bundle that embeds package.json metadata or repeats the version is refused', () => {
+  assert.throws(
+    () => assertNoEmbeddedPackageMetadata(Buffer.from('var p={allowScripts:{}};'), 'standalone', '1.0.4'),
+    /embeds package\.json metadata/,
+  );
+  assert.throws(
+    () => assertNoEmbeddedPackageMetadata(Buffer.from('var a="1.0.4",b="1.0.4";'), 'standalone', '1.0.4'),
+    /reports version 1\.0\.4 2 times/,
+  );
+});
+
+test('source files import only named version from package.json', () => {
+  const srcRoot = resolve(fileURLToPath(new URL('..', import.meta.url)), 'src');
+  const walk = (dir) =>
+    readdirSync(dir).flatMap((entry) => {
+      const full = join(dir, entry);
+      return statSync(full).isDirectory() ? walk(full) : [full];
+    });
+  const violations = [];
+  for (const file of walk(srcRoot).filter((f) => f.endsWith('.ts') && !f.endsWith('.spec.ts'))) {
+    const sf = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true);
+    for (const stmt of sf.statements) {
+      if (!ts.isImportDeclaration(stmt) || !ts.isStringLiteral(stmt.moduleSpecifier)) continue;
+      const spec = stmt.moduleSpecifier.text;
+      if (!spec.endsWith('/package.json') && spec !== 'package.json') continue;
+      const clause = stmt.importClause;
+      const bindings = clause?.namedBindings;
+      const ok =
+        clause &&
+        !clause.name &&
+        bindings &&
+        ts.isNamedImports(bindings) &&
+        bindings.elements.length === 1 &&
+        (bindings.elements[0].propertyName?.text ?? bindings.elements[0].name.text) === 'version';
+      if (!ok) violations.push(relative(srcRoot, file));
+    }
+  }
+  assert.deepEqual(violations, []);
 });
 
 /** Declarations as the public build would emit them, in a directory of their own. */
