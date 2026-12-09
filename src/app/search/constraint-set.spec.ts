@@ -1,11 +1,9 @@
 /**
  * What the published constraint contract forbids.
  *
- * `ControlledTermConfig` is re-exported from `cetp-public-api.ts`, so its shape
- * is what an embedding page programs against. It was one interface with fifteen
- * optional fields, and a host had no way to learn from the compiler that a branch has
- * no `ontologyId` or that a term has no depth. Narrowing it into four variants is a
- * change to a contract, and a contract's tests are the ones that say what it refuses.
+ * `ControlledTermConfig` is re-exported from `cetp-public-api.ts` as a discriminated union of five
+ * variants so the compiler rejects cross-variant field reads (for example, `ontologyId` on a
+ * branch or `searchDepth` on a term) and missing required identifiers.
  *
  * `@ts-expect-error` is what makes that checkable: each fails the build if the error it
  * claims stops happening, so this goes red if the union is ever loosened back or if a
@@ -41,9 +39,9 @@ describe('the published constraint contract', () => {
   });
 
   /**
-   * The confusion this replaces. `sourceId` is the term's IRI on a term, the value
-   * set's IRI on a value set, and the ontology's acronym on a branch — so reaching for
-   * a field without knowing the kind was reading one of three different things.
+   * `sourceId` is the term's or property's IRI on a term or property, the value set's IRI on a
+   * value set, and the ontology's acronym on a branch, so cross-variant field access must fail to
+   * compile without narrowing on `sourceType`.
    */
   it('will not let one kind be read as another', () => {
     const term: ControlledTermConfig = { sourceType: 'ontology-term', sourceId: 'urn:melanoma' };
@@ -75,11 +73,7 @@ describe('the published constraint contract', () => {
     expect(acronyms).toEqual(['DOID']);
   });
 
-  /**
-   * Every key the contract carried before still exists on the variant that used it.
-   * Narrowing was meant to say which fields belong where, not to remove any: a host
-   * already producing valid constraints keeps compiling.
-   */
+  /** Every published value-constraint key remains valid on the variant that owns it. */
   it('keeps every key it published, on the kind that used it', () => {
     const constraints: ControlledTermConfig[] = [
       {

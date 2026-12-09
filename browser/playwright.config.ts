@@ -36,8 +36,8 @@ export default defineConfig({
   fullyParallel: true,
   workers: process.env.CEDAR_TEST_WORKERS ? Number(process.env.CEDAR_TEST_WORKERS) : undefined,
   forbidOnly: !!process.env.CI,
-  retries: 0,
   // A retry must not hide an unreliable case.
+  retries: 0,
   maxFailures: process.env.CI ? 1 : 0,
   reporter: [
     [process.env.CI ? 'line' : 'list'],

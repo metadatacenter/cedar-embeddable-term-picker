@@ -1,16 +1,8 @@
 import type { ConstraintLinks } from 'cedar-model-typescript-library';
 import { TextPolicy, readConstraintLinks } from 'cedar-model-typescript-library/policy';
 /**
- * What `<cedar-embeddable-term-picker>` emits, and what the designer stores for it.
- *
- * The picker is a sibling web component rather than a dependency: a host page
- * loads both scripts and neither bundles the other. That is what two custom
- * elements are, and it is why the shape below is declared here rather than
- * imported — the picker's package is not installed, and CED reads four fields of
- * a much larger object.
- *
- * Structural, so it is checked against what actually arrives rather than assumed:
- * the mapper narrows on `type` and reads nothing a hit of that type lacks.
+ * Structural view of a picked search hit and its conversion to the published `ControlledTermConfig`
+ * shape. The mapper narrows on `type` and reads only the fields each hit kind carries.
  */
 
 /**
@@ -87,13 +79,8 @@ export type PickedConstraint = PickedClass | PickedBranch | PickedOntology | Pic
 import { ControlledTermConfig } from './constraint-set';
 
 /**
- * The picker's choice, as the constraint the designer stores.
- *
- * The four kinds the picker searches are the four the designer already models,
- * which is not a coincidence: both are the four things a CEDAR field can be
- * constrained to. What changes is where the values come from — an author used to
- * type an ontology acronym and a branch IRI into free-text boxes from memory, and
- * nothing checked either.
+ * Converts a picked hit of any of the five searchable kinds (class, branch, ontology, valueSet,
+ * property) into the `ControlledTermConfig` shape the constraint table and host contract store.
  */
 export function toControlledTermConfig(picked: PickedConstraint): ControlledTermConfig {
   /*

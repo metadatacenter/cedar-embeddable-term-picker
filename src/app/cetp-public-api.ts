@@ -14,8 +14,9 @@ import type { ControlledTermSet } from './search/constraint-set';
 /**
  * The contract an embedding page programs against.
  *
- * Re-exported from `search/search-types` and `search/constraint-set`, which import
- * only from beside them, so every path a host's compiler follows from here is inside
+ * Re-exported from `search/search-types`, `search/constraint-set` and
+ * `search/constraint-links`, which import only from beside them, so every path a host's
+ * compiler follows from here is inside
  * the published package. The package carries every declaration this reaches and
  * refuses one that imports a package, and its check compiles a host against the
  * staged package alone, so an import of anything outside fails the build rather than
@@ -24,7 +25,8 @@ import type { ControlledTermSet } from './search/constraint-set';
  * Types only, with no runtime values. The shipped bundle is a script that
  * registers a custom element and exports nothing at all, so a `const` declared
  * here would satisfy a host's compiler and then be `undefined` at runtime — which
- * is also why the tag name below is a type rather than an exported string.
+ * is also why the tag name below appears only in `HTMLElementTagNameMap` rather than
+ * as an exported string.
  */
 export type {
   BranchHit,

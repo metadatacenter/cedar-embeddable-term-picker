@@ -326,20 +326,10 @@
     <ng-container [ngTemplateOutlet]="narrowingRow" />
     }
     <!--
-      Dismissal, not an answer. It emits `cancelled` and nothing else, so a host that closes on it
-      closes with the field's constraints as they were. The label is the glyph, so it carries the
-      words for anyone who cannot see it.
-    -->
-    <!--
       What the marked row would put on the field. Half the bar, opposite the search, because the two
       are the two halves of one act: the search is what an author is looking through and this is
-      what they have found. Absent until something is marked, rather than an empty frame.
-    -->
-    <!--
-      Always laid out, shown only once there is something to say. Rendering it into existence on the
-      first selection grew the bar by the height of its three lines and dropped everything below it
-      by 17 pixels, at the moment an author was reading a row — so the space is held from the start
-      and the content is what appears.
+      what they have found. Always laid out (with hidden placeholder lines until something is
+      selected) so marking a row does not grow the bar and shift everything below it.
     -->
     <div class="chosen" [class.awaiting]="!selection()">
       @if (selection(); as chosen) {
@@ -416,7 +406,7 @@
         ><code class="local">{{ localNameOf(chosen.iri ?? '') }}</code>
       </p>
       <!--
-          What the source says the term means, last of the four and often nothing at all: half the
+          What the source says the term means, last in the summary and often nothing at all: half the
           corpus asserts no definition, and a blank line reads as the end of the bar rather than as a
           gap in the middle of it. One line, with the whole of it on hover.
         -->
@@ -1017,8 +1007,9 @@
     } } }
     <!--
       What the bottom of the list is doing. Only while it is growing: a first search has nothing yet
-      to be more of, and the tab strip already says that one is running. Inside the list rather than
-      under it, so the line that comes and goes lengthens what scrolls rather than the box around it.
+      to be more of, and the status line above the list already says that one is running. Inside the
+      list rather than under it, so the line that comes and goes lengthens what scrolls rather than
+      the box around it.
     -->
     <p class="tail">
       @if (appendingTo() === activeTab()) { {{ 'status.readingMore' | translate }} } @else if (isExhausted(activeTab())

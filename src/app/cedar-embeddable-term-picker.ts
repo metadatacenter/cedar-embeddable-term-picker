@@ -135,14 +135,6 @@ const NARROWING_ROWS = 10;
 const NAME_LIMIT = 8;
 
 /**
- * One label, and the ontologies that offer it.
- *
- * A query for a common term returns the same string from a hundred ontologies, so the flat list is
- * one word repeated. The author's question at that point is which ontology, and collapsing asks it
- * directly. The count is exact rather than a property of the page: the terms results are paged by
- * distinct label and carry every hit of the labels on the page, so a fold here sees the whole group.
- */
-/**
  * One branch label, and every place the corpus offers it.
  *
  * Folded across ontologies as well as within one, so "melanoma" is a row rather than a hundred.
@@ -160,7 +152,6 @@ export interface BranchGroup {
 type SelectionMode = 'constraint' | 'constraints' | 'term';
 const SELECTION_MODES: readonly SelectionMode[] = ['constraint', 'constraints', 'term'];
 
-/** A mode as the input reads it, with anything that is not one of the three read as the default. */
 /**
  * Whether two lists hold equal entries in the same order.
  *
@@ -172,6 +163,7 @@ function sameEntries<T>(a: readonly T[], b: readonly T[]): boolean {
   return a.length === b.length && JSON.stringify(a) === JSON.stringify(b);
 }
 
+/** A mode as the input reads it, with anything that is not one of the three read as the default. */
 function selectionModeOf(value: unknown): SelectionMode {
   return SELECTION_MODES.find((mode) => mode === value) ?? 'constraints';
 }
@@ -216,6 +208,14 @@ const trimmedQuery = (value: string): string => (TextPolicy.isBlank(value) ? '' 
 /** Whether `value` has fewer displayed graphemes than `minimum`, independent of NFC/NFD or astral pairs. */
 const hasFewerGraphemes = (value: string, minimum: number): boolean => DisplayText.take(value, minimum - 1) === value;
 
+/**
+ * One label, and the ontologies that offer it.
+ *
+ * A query for a common term returns the same string from a hundred ontologies, so the flat list is
+ * one word repeated. The author's question at that point is which ontology, and collapsing asks it
+ * directly. The count is exact rather than a property of the page: the terms results are paged by
+ * distinct label and carry every hit of the labels on the page, so a fold here sees the whole group.
+ */
 export interface LabelGroup {
   /** Stable key of the group's underlying term label, distinct from a coded term's matched title. */
   readonly key: string;
@@ -651,11 +651,10 @@ export class CedarEmbeddableTermPicker {
   });
 
   /**
-   * Where the terminology server is, for a host that is not on its origin.
+   * Where the terminology server is.
    *
-   * Unset, the picker asks its own origin for `/search`, which is what the
-   * development server's proxy answers. A page embedding the picker has no such
-   * proxy, so it names the base and the picker hangs its own path off it.
+   * Unset or blank, the picker fails closed without sending requests to the host page's origin
+   * (pass `"/"` to target a same-origin proxy).
    */
   readonly terminologyBaseUrl = input<string | null | undefined>(null);
 
@@ -736,8 +735,8 @@ export class CedarEmbeddableTermPicker {
    * The tab a page is being appended to, as against a search being run, or null where none is.
    *
    * Its own signal because the two read differently at the bottom of the list: appending is "more
-   * of what you are looking at", and a first search has nothing yet to be more of. The tab strip
-   * says a search is running; this says the list is growing. Which list, because the tail is the
+   * of what you are looking at", and a first search has nothing yet to be more of. The status line
+   * under the tabs says a search is running; this says the list is growing. Which list, because the tail is the
    * foot of the tab on screen: a page read for the tab an author had left said it was reading more
    * of the one they had moved to.
    */
@@ -2145,9 +2144,9 @@ export class CedarEmbeddableTermPicker {
    *
    * Declared, and therefore arbitrary: `owl:versionInfo` is free text, and some ontologies put a
    * changelog in it. Of the 998 snapshots that declare a version, 915 are 20 characters or fewer,
-   * and the longest is 782 characters of prose with newlines and a table of HTML. The row elides
-   * from the middle at 20 and carries the whole string in its title, so a version that is prose
-   * costs a hover rather than the layout.
+   * and the longest is 782 characters of prose with newlines and a table of HTML. The row bounds
+   * the version column with CSS ellipsis (`max-width: 24ch`) and carries the whole string in its
+   * title, so a version that is prose costs a hover rather than the layout.
    */
   private nameOf(version: VersionInfo | undefined): string {
     if (version === undefined) {
@@ -2167,15 +2166,9 @@ export class CedarEmbeddableTermPicker {
   }
 
   /**
-   * This ontology's releases, newest first, fetched once.
-   *
-   * Not fetched with the search: a corpus-wide query touches a hundred ontologies and an author
-   * opens one.
-   */
-  /**
-   * Reads a source's releases, or answers null where a newer question took the read's place.
-   *
-   * An answer with no releases is not kept, so opening the history again asks again.
+   * Reads a source's releases, newest first, fetched once per ontology rather than with every
+   * search. Returns null where a newer question superseded the read. An answer with no releases is
+   * not kept, so opening the history again asks again.
    */
   private async loadHistory(acronym: string): Promise<readonly VersionInfo[] | null> {
     const held = this.histories().get(acronym);
@@ -2343,7 +2336,6 @@ export class CedarEmbeddableTermPicker {
     }
   }
 
-  /** Enough of a content hash to tell two releases apart, with the whole of it on hover. */
   protected constraintHash(constraint: ControlledTermConfig): string | undefined {
     if (typeof constraint.version?.id === 'string') return constraint.version.id;
     const acronym = this.constraintAcronym(constraint);
@@ -2355,8 +2347,14 @@ export class CedarEmbeddableTermPicker {
     this.displayedDraft().constraints.map((c) => this.constraintHash(c)),
   );
 
+  /** Enough of a content hash to tell two releases apart, with the whole of it on hover. */
   protected shortHash(id: string | undefined): string {
     return id === undefined ? '' : id.slice(0, 12);
+  }
+
+  /** The acronym around the query, so an ontology found by its acronym shows why. */
+  protected splitAcronym(acronym: string): readonly [string, string, string] {
+    return CedarEmbeddableTermPicker.split(acronym, this.text().trim());
   }
 
   /**
@@ -2366,11 +2364,6 @@ export class CedarEmbeddableTermPicker {
    * appeared on, which is a line of vertical space carrying no information; showing which characters
    * matched says it in the name itself.
    */
-  /** The acronym around the query, so an ontology found by its acronym shows why. */
-  protected splitAcronym(acronym: string): readonly [string, string, string] {
-    return CedarEmbeddableTermPicker.split(acronym, this.text().trim());
-  }
-
   protected splitName(source: SourceRef): readonly [string, string, string] {
     return CedarEmbeddableTermPicker.split(this.sourceName(source), this.text().trim());
   }
@@ -2470,7 +2463,7 @@ export class CedarEmbeddableTermPicker {
     }
   }
 
-  /** Identifies a row across the four kinds, which have no one identifier between them. */
+  /** Identifies a row across the five kinds, which have no one identifier between them. */
   protected keyOf(hit: Hit): string {
     const source = sourceKey(hit);
     if (hit.type === 'ontology') {
@@ -3135,8 +3128,8 @@ export class CedarEmbeddableTermPicker {
       if (!operation.current() || this.picked() !== picked || this.marked() !== marked) return;
       const found = this.hierarchyOf(picked);
       if (found === undefined) {
-        // The release does not hold the term, or the read failed. Either way the row's own term is
-        // the one every release of it has, so the panel falls back to where the author started.
+        // If the release does not hold the term, fall back to the row's own term. A failed read
+        // keeps the pick so the failure stays visible rather than silently resetting the selection.
         if (this.hierarchyOutcomeOf(picked)?.kind === 'absent') this.setPick(marked);
         return;
       }

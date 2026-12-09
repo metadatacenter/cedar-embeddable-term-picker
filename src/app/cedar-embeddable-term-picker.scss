@@ -499,7 +499,7 @@ button {
   }
 }
 
-// One set of columns for every row of a tab, so the counts, the versions and the step arrows line
+// One set of columns for every row of a tab, so the counts, the versions and the release counts line
 // up down the list instead of each row packing its own trailing cells against the right edge. The
 // rows are their own boxes — they tint when marked and rule off from each other — so they take the
 // columns through `subgrid` rather than by dissolving into the grid with `display: contents`.
@@ -677,8 +677,6 @@ button.of {
   line-height: var(--cedar-line-height-tight);
 }
 
-// What the marked row is offering, under the row itself. A definition list rather than a table:
-// the fields are few, they are labelled, and half of them are absent on any given term.
 // Where the term sits, drawn as the ontology draws it, and walkable from there. The indent is the
 // structure; the spine is the chain the search landed on, and everything else is what an author
 // opened to see beside it.
@@ -770,9 +768,8 @@ button.of {
   }
 }
 
-// One ontology's tree, standing in for the folded rows. It takes the whole width of the results
-// grid and scrolls with it rather than inside a box of its own.
-
+// What the marked row is offering, under the row itself. A definition list rather than a table:
+// the fields are few, they are labelled, and half of them are absent on any given term.
 .detail {
   grid-column: 1 / -1;
   display: grid;
@@ -1487,7 +1484,7 @@ $release-count-frame: 3 * tokens.$space-1 + tokens.$icon-size-small;
   .under:has(> .bare-parent)::before {
     content: '· ' / '';
   }
-  // A tighter gap keeps the four tabs on one row while few of them carry a count. A count on every
+  // A tighter gap keeps the tabs on one row while few of them carry a count. A count on every
   // tab still wraps the row at phone width, at any gap.
   .tabs {
     flex-wrap: wrap;

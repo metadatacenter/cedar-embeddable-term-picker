@@ -876,7 +876,6 @@ test('a click marks a row and a second act chooses it', async ({ page }) => {
   expect(chosen).toHaveLength(1);
   expect((chosen[0] as { sourceAcronym: string }).sourceAcronym).toBe('NCIT');
 
-  // Enter reaches the same decision, because a double click has no keyboard equivalent.
   // Enter opens the row rather than committing it: a keyboard gets the look a double click gave a
   // mouse for free, and the panel it opens carries the control that writes the constraint.
   await rows.first().locator('.opens').press('Enter');
@@ -1220,7 +1219,6 @@ test('the release count opens the whole history, and choosing from it pins', asy
   await expect(bar).toContainText('hash-b-01234');
   // The tree is of a release, so stepping to another one reads it again rather than waiting for a
   // read that was never started.
-  // Read again at the release chosen, rather than waiting on a read that was never started.
   await expect(page.locator('cedar-embeddable-term-picker .tree .node.self')).toContainText(
     'Melanoma at hash-b-0123456789abcdef',
   );
@@ -1969,7 +1967,7 @@ test("the selection's source line and a value set's line each carry their whole 
   await search(page, 'melanoma');
   const picker = page.locator('cedar-embeddable-term-picker');
 
-  // A source whose name says more than its acronym, then one known by its acronym alone.
+  // Sources whose names say more than their acronyms show "Name (ACRONYM)" in full as their title.
   await picker.locator('.tab').nth(2).click();
   await picker.locator('.row.pick', { hasText: 'NCIT' }).click();
   const about = picker.locator('.chosen .about');

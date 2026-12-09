@@ -1,7 +1,7 @@
 // Every picker message that carries a count, at zero, one and two, in English and Hungarian.
 //
 // A number before a noun needs a singular in English: "1 values", "1 saved term actions" and
-// "1 branches in 2 ontologies" were what one meant. A counted phrase keeps a form per count, one
+// "1 branches in 2 ontologies" are what naive interpolation produces. A counted phrase keeps a form per count, one
 // segment for each: `<key>.one` and `<key>.many`, or `<key>.one.many` for a phrase counting two
 // things. `countKey` in localization.ts is the one place that chooses. Hungarian keeps a noun
 // singular after any number, so its forms read alike. This fails when a message counting a plural
