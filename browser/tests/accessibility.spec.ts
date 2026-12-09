@@ -455,9 +455,9 @@ test('a control that shows a value is named by that value, then by what it is fo
 });
 
 const VERSIONS = [
-  { id: 'hash-c-0123456789abcdef', effectiveDate: '2026-07-01T00:00:00.000-07:00', declaredVersion: '26.07d' },
-  { id: 'hash-b-0123456789abcdef', effectiveDate: '2026-06-03T00:00:00.000-07:00', declaredVersion: '26.06e' },
-  { id: 'hash-a-0123456789abcdef', effectiveDate: '2026-05-06T00:00:00.000-07:00' },
+  { id: 'hash-c-0123456789abcdef', effectiveDate: '2026-07-01', declaredVersion: '26.07d' },
+  { id: 'hash-b-0123456789abcdef', effectiveDate: '2026-06-03', declaredVersion: '26.06e' },
+  { id: 'hash-a-0123456789abcdef', effectiveDate: '2026-05-06' },
 ];
 
 /**

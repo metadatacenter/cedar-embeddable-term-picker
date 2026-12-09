@@ -1508,7 +1508,7 @@ describe('CedarEmbeddableTermPicker', () => {
           sourceAcronym: 'NCIT',
           served: 'local',
           pinnable: true,
-          version: { id: 'pin', effectiveDate: '2025-03-04T00:00:00Z', declaredVersion: '25.03d' },
+          version: { id: 'pin', effectiveDate: '2025-03-04', declaredVersion: '25.03d' },
         },
       ],
     };
@@ -1528,7 +1528,7 @@ describe('CedarEmbeddableTermPicker', () => {
     picker['choose'](ontology);
     expect(selected).toHaveBeenCalledWith({
       ...ontology,
-      version: { id: 'pin', effectiveDate: '2025-03-04T00:00:00Z', declaredVersion: '25.03d' },
+      version: { id: 'pin', effectiveDate: '2025-03-04', declaredVersion: '25.03d' },
     });
   });
 

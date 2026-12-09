@@ -170,8 +170,8 @@ test('Escape inside a release history closes it and returns to its count, leavin
               versionCount: 2,
               declaredVersion: '1.0',
               versions: [
-                { id: 'hash-b', declaredVersion: '1.0', effectiveDate: '2026-06-01T00:00:00.000Z' },
-                { id: 'hash-a', declaredVersion: '0.9', effectiveDate: '2026-01-01T00:00:00.000Z' },
+                { id: 'hash-b', declaredVersion: '1.0', effectiveDate: '2026-06-01' },
+                { id: 'hash-a', declaredVersion: '0.9', effectiveDate: '2026-01-01' },
               ],
             }),
           ],
