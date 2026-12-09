@@ -36,9 +36,9 @@ const EXCEPTIONS: readonly Exception[] = [];
 const PICKER_SELECTED = ['.picked > .term', '.on', '.pick.marked'];
 
 const VERSIONS = [
-  { id: 'hash-c-0123456789abcdef', effectiveDate: '2026-07-01T00:00:00.000-07:00', declaredVersion: '26.07d' },
-  { id: 'hash-b-0123456789abcdef', effectiveDate: '2026-06-03T00:00:00.000-07:00', declaredVersion: '26.06e' },
-  { id: 'hash-a-0123456789abcdef', effectiveDate: '2026-05-06T00:00:00.000-07:00' },
+  { id: 'hash-c-0123456789abcdef', effectiveDate: '2026-07-01', declaredVersion: '26.07d' },
+  { id: 'hash-b-0123456789abcdef', effectiveDate: '2026-06-03', declaredVersion: '26.06e' },
+  { id: 'hash-a-0123456789abcdef', effectiveDate: '2026-05-06' },
 ];
 
 /** An answer with something on every tab, long names included, and a source that was not searched. */

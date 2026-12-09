@@ -2159,7 +2159,7 @@ export class CedarEmbeddableTermPicker {
     // of a fact, where a blank says the same and reads as blank. Calling it "latest" would be
     // worse still, saying a release was unpinned when the row is reading a particular one; the
     // history panel is where its hash identifies it.
-    return version.declaredVersion ?? version.effectiveDate?.slice(0, 10) ?? '';
+    return version.declaredVersion ?? version.effectiveDate ?? '';
   }
 
   protected isPinned(acronym: string): boolean {
@@ -2279,7 +2279,7 @@ export class CedarEmbeddableTermPicker {
    * release's description, so its name stays the text the button shows.
    */
   protected releaseColumns(release: VersionInfo): string {
-    const date = (release.effectiveDate ?? '').slice(0, 10);
+    const date = release.effectiveDate ?? '';
     return [
       ...(date ? [`${this.localizer.t('history.effectiveDate')} ${date}`] : []),
       `${this.localizer.t('history.contentHash')} ${this.shortHash(release.id)}`,
@@ -2706,7 +2706,7 @@ export class CedarEmbeddableTermPicker {
     // The date and the hash only where one was chosen: they are what a pinned constraint records
     // beside the declared version, and an unpinned one records none of the three.
     const of = {
-      effectiveDate: pinned?.effectiveDate?.slice(0, 10),
+      effectiveDate: pinned?.effectiveDate,
       id: pinned?.id,
       definition: hit.type === 'class' ? hit.definition : undefined,
       iri: this.iriOf(hit),
