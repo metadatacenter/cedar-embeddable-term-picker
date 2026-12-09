@@ -159,13 +159,56 @@ export function assertHostFontsBundle(bundle, hostFontsBundle) {
   }
 }
 
+const FORBIDDEN_PACKAGE_METADATA_MARKERS = [
+  '"devDependencies"',
+  'devDependencies:',
+  '"publishConfig"',
+  'publishConfig:',
+  '"allowScripts"',
+  'allowScripts:',
+  '"test:ci"',
+  'nexus.bmir.stanford.edu',
+  '@org.metadatacenter/cedar-design-tokens',
+];
+
+/**
+ * Refuse a compiled bundle that embeds `package.json` metadata or repeats the package version
+ * literal, which breaks platform-release byte-equivalence verification.
+ */
+export function assertNoEmbeddedPackageMetadata(bundle, label, version) {
+  for (const marker of FORBIDDEN_PACKAGE_METADATA_MARKERS) {
+    if (bundle.includes(Buffer.from(marker))) {
+      throw new Error(
+        `the ${label} bundle embeds package.json metadata (${marker}). Import only \`{ version }\` from package.json.`,
+      );
+    }
+  }
+  if (version) {
+    const literal = Buffer.from(JSON.stringify(version));
+    let count = 0;
+    let offset = 0;
+    while ((offset = bundle.indexOf(literal, offset)) !== -1) {
+      count++;
+      offset += literal.length;
+    }
+    if (count > 1) {
+      throw new Error(
+        `the ${label} bundle reports version ${version} ${count} times (maximum 1). Import only \`{ version }\` from package.json.`,
+      );
+    }
+  }
+}
+
 /**
  * Both bundles and their manifests, refused if a pair disagrees, if either is stale, or if the
  * host-fonts bundle declares a face.
  */
 export function assertSourceBundles() {
+  const { version } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
   const [standalone, hostFonts] = BUNDLES.map(readBundle);
   assertHostFontsBundle(standalone.bundle, hostFonts.bundle);
+  assertNoEmbeddedPackageMetadata(standalone.bundle, 'standalone', version);
+  assertNoEmbeddedPackageMetadata(hostFonts.bundle, 'host-fonts', version);
   if (!existsSync(TYPES)) {
     throw new Error('the published declarations are missing.\n  Run: npm run types:public');
   }
@@ -176,9 +219,14 @@ const manifestBytes = (manifest) => Buffer.from(`${JSON.stringify(manifest, null
 
 /** Every file the staged package should contain, by name. */
 export function expectedFiles() {
+  const { version } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
   const { standalone, hostFonts } = assertSourceBundles();
+  const integration = integrationFiles();
+  if (integration['integration.mjs']) {
+    assertNoEmbeddedPackageMetadata(integration['integration.mjs'], 'integration', version);
+  }
   return {
-    ...integrationFiles(),
+    ...integration,
     'cedar-embeddable-term-picker.js': standalone.bundle,
     'cedar-embeddable-term-picker.host-fonts.js': hostFonts.bundle,
     ...publicDeclarations(),
