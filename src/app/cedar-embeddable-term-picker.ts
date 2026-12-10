@@ -183,13 +183,29 @@ function sameSourceBlock(a: SourceBlock, b: SourceBlock): boolean {
     a === b ||
     (a.served === b.served &&
       a.sourceName === b.sourceName &&
+      a.sourceIri === b.sourceIri &&
+      a.reason === b.reason &&
+      a.links?.landingPage === b.links?.landingPage &&
+      a.links?.icon === b.links?.icon &&
       a.authority === b.authority &&
       a.authorityLabel === b.authorityLabel &&
       a.versionCount === b.versionCount &&
       a.pinnable === b.pinnable &&
       a.version?.id === b.version?.id &&
       a.version?.effectiveDate === b.version?.effectiveDate &&
-      a.version?.declaredVersion === b.version?.declaredVersion)
+      a.version?.declaredVersion === b.version?.declaredVersion &&
+      a.version?.superseded === b.version?.superseded &&
+      (a.versions === b.versions ||
+        (a.versions?.length === b.versions?.length &&
+          (a.versions ?? []).every((version, index) => {
+            const other = b.versions?.[index];
+            return (
+              version.id === other?.id &&
+              version.effectiveDate === other?.effectiveDate &&
+              version.declaredVersion === other?.declaredVersion &&
+              version.superseded === other?.superseded
+            );
+          }))))
   );
 }
 
@@ -2807,6 +2823,8 @@ export class CedarEmbeddableTermPicker {
   private static readonly twinIndex = new WeakMap<readonly Hit[], ReadonlyMap<string, readonly Hit[]>>();
 
   private readonly byParentCache = computed(() => {
+    this.marked();
+    this.effectiveSources();
     this.hierarchies();
     this.pinned();
     this.fieldScope();
@@ -2846,6 +2864,8 @@ export class CedarEmbeddableTermPicker {
   }
 
   private readonly childGroupCache = computed(() => {
+    this.marked();
+    this.effectiveSources();
     this.sourceIndex();
     this.hierarchies();
     this.pinned();
