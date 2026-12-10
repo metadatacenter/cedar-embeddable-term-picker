@@ -1,4 +1,4 @@
-import { Injectable, Provider, computed, inject } from '@angular/core';
+import { DestroyRef, Injectable, Provider, computed, inject, signal } from '@angular/core';
 import {
   InterpolationParameters,
   TranslateLoader,
@@ -62,7 +62,7 @@ const LANGUAGE_TAG_CACHE_LIMIT = 512;
 const languageTagCache = new Map<string, string | null>();
 
 export function languageTag(tag: string | undefined): string | null {
-  if (!tag) return null;
+  if (typeof tag !== 'string' || !tag) return null;
   const cached = languageTagCache.get(tag);
   if (cached !== undefined) return cached;
   let resolved: string | null;
@@ -178,6 +178,17 @@ class BundledTranslationLoader implements TranslateLoader {
 @Injectable()
 export class Localizer {
   private readonly translations = inject(TranslateService);
+  private readonly translationRevision = signal(0);
+
+  constructor() {
+    const bump = () => this.translationRevision.update((v) => v + 1);
+    const sub1 = this.translations.onTranslationChange.subscribe(bump);
+    const sub2 = this.translations.onFallbackLangChange.subscribe(bump);
+    inject(DestroyRef).onDestroy(() => {
+      sub1.unsubscribe();
+      sub2.unsubscribe();
+    });
+  }
 
   readonly language = computed(() => languageOf(this.translations.currentLang()));
 
@@ -197,6 +208,7 @@ export class Localizer {
       if (hit !== undefined) return hit;
       const text: unknown = this.translations.instant(key);
       const resolved = typeof text === 'string' ? text : key;
+      if (cache.size >= 1024) cache.clear();
       cache.set(key, resolved);
       return resolved;
     }
@@ -237,10 +249,12 @@ export class Localizer {
   /** A count, grouped the way the active language groups digits. */
   number(value: number): string {
     const cache = this.numberCache();
-    const hit = cache.get(value);
+    const key: number | string = Object.is(value, -0) ? '-0' : value;
+    const hit = cache.get(key);
     if (hit !== undefined) return hit;
     const formatted = this.numbers().format(value);
-    if (cache.size < 2048) cache.set(value, formatted);
+    if (cache.size >= 2048) cache.clear();
+    cache.set(key, formatted);
     return formatted;
   }
 
@@ -251,11 +265,12 @@ export class Localizer {
   private readonly numbers = computed(() => new Intl.NumberFormat(NUMBER_LOCALES[this.language()]));
   private readonly staticCache = computed(() => {
     this.language();
+    this.translationRevision();
     return new Map<string, string>();
   });
   private readonly numberCache = computed(() => {
     this.language();
-    return new Map<number, string>();
+    return new Map<number | string, string>();
   });
 }
 

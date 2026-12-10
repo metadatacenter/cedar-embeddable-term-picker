@@ -35,7 +35,7 @@ export function sameSystem(a: string | null | undefined, b: string | null | unde
 
 /** The pair that addresses a source, as one key. */
 export function sourceKey(source: SourceRef): string {
-  return `${systemOf(source.sourceSystem)}\u0000${source.sourceAcronym}`;
+  return JSON.stringify([systemOf(source.sourceSystem), source.sourceAcronym]);
 }
 
 /**

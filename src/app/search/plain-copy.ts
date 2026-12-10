@@ -30,7 +30,14 @@ export function plainCopy<T>(value: T): T {
     const fields: Record<string, unknown> = {};
     copies.set(item, fields);
     for (const key in item) {
-      if (Object.hasOwn(item, key)) fields[key] = copy(item[key]);
+      if (Object.hasOwn(item, key)) {
+        Object.defineProperty(fields, key, {
+          value: copy(item[key]),
+          enumerable: true,
+          writable: true,
+          configurable: true,
+        });
+      }
     }
     return fields;
   };

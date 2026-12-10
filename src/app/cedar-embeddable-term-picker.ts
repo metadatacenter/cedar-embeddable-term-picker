@@ -238,7 +238,13 @@ function mergeSources(
 const MAX_CACHED_TREES = 200;
 
 /** Inserts into a map copy, keeping its size within `limit` by dropping the oldest entry first. */
-function boundedSet<K, V>(map: ReadonlyMap<K, V>, key: K, value: V, limit = MAX_CACHED_TREES): Map<K, V> {
+function boundedSet<K, V>(
+  map: ReadonlyMap<K, V>,
+  key: K,
+  value: V,
+  limit = MAX_CACHED_TREES,
+  onEvict?: (evicted: K) => void,
+): Map<K, V> {
   const next = new Map(map);
   next.delete(key);
   next.set(key, value);
@@ -246,6 +252,7 @@ function boundedSet<K, V>(map: ReadonlyMap<K, V>, key: K, value: V, limit = MAX_
     const oldest = next.keys().next().value;
     if (oldest === undefined) break;
     next.delete(oldest);
+    onEvict?.(oldest);
   }
   return next;
 }
@@ -978,10 +985,14 @@ export class CedarEmbeddableTermPicker {
   protected readonly candidateVMs = computed<readonly CandidateVM[]>(() => {
     this.localizer.language();
     const sources = this.candidateSources();
-    const fallback = this.sourceIndex().bySource;
+    let fallback: ReadonlyMap<string, SourceBlock> | undefined;
     return this.candidates().map((candidate) => {
       const key = sourceKey(candidate);
-      const rawName = sources.get(key)?.sourceName ?? fallback.get(key)?.sourceName;
+      let rawName = sources.get(key)?.sourceName;
+      if (rawName === undefined) {
+        fallback ??= this.sourceIndex().bySource;
+        rawName = fallback.get(key)?.sourceName;
+      }
       const name = rawName === undefined || rawName === candidate.sourceAcronym ? '' : rawName;
       return {
         candidate,
@@ -1064,7 +1075,7 @@ export class CedarEmbeddableTermPicker {
   private readonly hierarchies = signal<ReadonlyMap<string, HierarchyOutcome>>(new Map());
 
   /** The hierarchy reads in the air, by term, release and the question each was asked for. */
-  private readonly hierarchyReads = new Map<string, Promise<void>>();
+  private readonly hierarchyReads = new Map<string, { readonly acronym: string; readonly read: Promise<void> }>();
 
   /** What each opened node of a tree holds, read as it opens. */
   private readonly nodes = signal<ReadonlyMap<string, Hierarchy | null>>(new Map());
@@ -1128,7 +1139,7 @@ export class CedarEmbeddableTermPicker {
   });
 
   private hashKey(system: string | undefined, acronym: string): string {
-    return `${systemOf(system)}|${acronym}`;
+    return JSON.stringify([systemOf(system), acronym]);
   }
 
   constructor() {
@@ -1152,11 +1163,16 @@ export class CedarEmbeddableTermPicker {
     effect(() => {
       const sources = this.response()?.sources ?? [];
       this.observedHashes.update((previous) => {
-        const next = new Map(previous);
+        let next: Map<string, string> | null = null;
         for (const source of sources) {
-          if (source.version?.id) next.set(this.hashKey(source.sourceSystem, source.sourceAcronym), source.version.id);
+          const hash = source.version?.id;
+          if (!hash) continue;
+          const key = this.hashKey(source.sourceSystem, source.sourceAcronym);
+          if ((next ?? previous).get(key) === hash) continue;
+          next ??= new Map(previous);
+          next.set(key, hash);
         }
-        return next;
+        return next ?? previous;
       });
     });
     // A new question cancels whatever the last one still has in the air, and nothing more. What
@@ -1171,6 +1187,7 @@ export class CedarEmbeddableTermPicker {
       this.treeReads.abort();
       this.treeReads = new AbortController();
       this.releaseReads.clear();
+      this.hierarchyReads.clear();
       this.inFlight?.abort();
       this.candidatesInFlight?.abort();
       this.following.set(null);
@@ -1183,6 +1200,7 @@ export class CedarEmbeddableTermPicker {
     effect(() => {
       this.client.setBaseUrl(this.terminologyBaseUrl());
       this.pinned.set(new Map());
+      this.propertyReleases.set(new Map());
     });
     // A row names its source's release, and some of what it shows belongs to that release: a branch
     // counts what lies under it there (`descendantsOf`), and a row with a twin from its own ontology
@@ -1308,6 +1326,8 @@ export class CedarEmbeddableTermPicker {
     delete this.pageSeenKeys.valueSet;
     this.histories.set(new Map());
     this.hierarchies.set(new Map());
+    this.hierarchyReads.clear();
+    this.propertyReleases.set(new Map());
     this.nodes.set(new Map());
     this.drainedNodes.clear();
     this.openNodes.set(new Set());
@@ -1792,6 +1812,8 @@ export class CedarEmbeddableTermPicker {
     }
     // Ranked for other text, so not worth showing even for the moment the new ranking takes.
     this.candidates.set([]);
+    this.candidateSources.set(new Map());
+    this.candidatesFor = null;
     await this.loadCandidates();
   }
 
@@ -2002,8 +2024,9 @@ export class CedarEmbeddableTermPicker {
       const { more, total } = applyRankingPage(first);
       if (more) {
         if (total !== null) {
-          const lastPage = Math.min(MAX_CANDIDATE_PAGES, Math.ceil(total / NARROWING_PAGE));
+          let lastPage = Math.min(MAX_CANDIDATE_PAGES, Math.ceil(total / NARROWING_PAGE));
           let keepGoing = true;
+          let nextPage = 2;
           for (let start = 2; keepGoing && start <= lastPage; start += CANDIDATE_CONCURRENCY) {
             const end = Math.min(lastPage, start + CANDIDATE_CONCURRENCY - 1);
             const pending: Promise<SearchResponse>[] = [];
@@ -2012,11 +2035,26 @@ export class CedarEmbeddableTermPicker {
             if (!operation.current() || signal?.aborted || this.stale(query)) {
               return;
             }
+            nextPage = end + 1;
             for (const response of batchResponses) {
-              if (!applyRankingPage(response).more) {
+              const applied = applyRankingPage(response);
+              if (applied.total !== null) {
+                lastPage = Math.min(MAX_CANDIDATE_PAGES, Math.max(lastPage, Math.ceil(applied.total / NARROWING_PAGE)));
+              }
+              if (!applied.more) {
                 keepGoing = false;
                 break;
               }
+            }
+          }
+          // Page overlaps or concurrent index growth can leave further pages past the initial total estimate.
+          for (let page = nextPage; keepGoing && page <= MAX_CANDIDATE_PAGES; page++) {
+            const response = await fetchPage(page);
+            if (!operation.current() || signal?.aborted || this.stale(query)) {
+              return;
+            }
+            if (!applyRankingPage(response).more) {
+              break;
             }
           }
         } else {
@@ -2037,6 +2075,8 @@ export class CedarEmbeddableTermPicker {
       if (!operation.current() || signal?.aborted || this.stale(query)) {
         return;
       }
+      controller.abort();
+      operation.fail();
       this.error.set(messageOf(failure, phrase('errors.searchFailed')));
       return;
     } finally {
@@ -2200,8 +2240,12 @@ export class CedarEmbeddableTermPicker {
         if (!ended) this.pages.update((pages) => ({ ...pages, [kind]: page }));
         return;
       }
+      const live = this.response();
+      if (!live) {
+        return;
+      }
       this.pages.update((pages) => ({ ...pages, [kind]: page }));
-      const held = current.results[kind];
+      const held = live.results[kind];
       const existing = held?.collection ?? CedarEmbeddableTermPicker.EMPTY_HITS;
       const cachedSeen = this.pageSeenKeys[kind];
       let seen: Set<string>;
@@ -2211,24 +2255,24 @@ export class CedarEmbeddableTermPicker {
         seen = new Set<string>();
         for (const hit of existing) seen.add(this.keyOf(hit));
       }
+      // Drop items already seen on earlier pages without collapsing multiple placements on this page.
       const fresh: Hit[] = [];
       for (const hit of arrived) {
-        const key = this.keyOf(hit);
-        if (!seen.has(key)) {
-          seen.add(key);
+        if (!seen.has(this.keyOf(hit))) {
           fresh.push(hit);
         }
       }
-      const combined = [...existing, ...fresh];
+      for (const hit of fresh) seen.add(this.keyOf(hit));
+      const combined = fresh.length === 0 ? existing : [...existing, ...fresh];
       this.pageSeenKeys[kind] = { source: combined, keys: seen };
       // A later page names ontologies the first did not, and a row reads its source from the
       // envelope, so the blocks accumulate rather than being replaced. So do the hits: the list is
       // one list an author scrolls, not a page that replaces the page before it.
       this.response.set({
-        ...current,
-        sources: mergeSources(current.sources, next.sources, this.sourceIndex().bySource),
+        ...live,
+        sources: mergeSources(live.sources, next.sources, this.sourceIndex().bySource),
         results: {
-          ...current.results,
+          ...live.results,
           [kind]: { ...results, collection: combined },
         },
       });
@@ -2552,6 +2596,11 @@ export class CedarEmbeddableTermPicker {
         this.releaseReads.delete(key);
       }
     }
+    for (const [key, entry] of this.hierarchyReads) {
+      if (entry.acronym === acronym) {
+        this.hierarchyReads.delete(key);
+      }
+    }
     this.pinned.update((map) => {
       const updated = new Map(map);
       if (index === 0) {
@@ -2693,13 +2742,13 @@ export class CedarEmbeddableTermPicker {
     const source = sourceKey(hit);
     let key: string;
     if (hit.type === 'ontology') {
-      key = `ontology:${source}`;
+      key = JSON.stringify(['ontology', source]);
     } else if (hit.type === 'property') {
-      key = `property:${source}:${hit.propertyKind}:${hit.termIri}:${hit.versionId}`;
+      key = JSON.stringify(['property', source, hit.propertyKind, hit.termIri, hit.versionId]);
     } else if (hit.type === 'class') {
-      key = `class:${source}:${hit.termIri}`;
+      key = JSON.stringify(['class', source, hit.termIri]);
     } else {
-      key = `${hit.type}:${source}:${hit.termBaseIri}`;
+      key = JSON.stringify([hit.type, source, hit.termBaseIri]);
     }
     CedarEmbeddableTermPicker.hitKeys.set(hit, key);
     return key;
@@ -2823,7 +2872,7 @@ export class CedarEmbeddableTermPicker {
   private static readonly twinIndex = new WeakMap<readonly Hit[], ReadonlyMap<string, readonly Hit[]>>();
 
   private readonly byParentCache = computed(() => {
-    this.marked();
+    if (this.severalReleases().size > 0) this.marked();
     this.effectiveSources();
     this.hierarchies();
     this.pinned();
@@ -2864,7 +2913,7 @@ export class CedarEmbeddableTermPicker {
   }
 
   private readonly childGroupCache = computed(() => {
-    this.marked();
+    if (this.severalReleases().size > 0) this.marked();
     this.effectiveSources();
     this.sourceIndex();
     this.hierarchies();
@@ -3125,21 +3174,15 @@ export class CedarEmbeddableTermPicker {
     const key = this.heldKey(hit, version);
     if (this.hierarchies().has(key) && this.hierarchies().get(key)?.kind !== 'failed') return;
     const operation = this.state.begin(`valueSet:${key}`, () => this.treeQuestion(hit.sourceAcronym));
+    const signal = this.readSignal(hit.sourceAcronym, version);
     let outcome: HierarchyOutcome;
     try {
-      outcome = await this.client.hierarchy(
-        hit.sourceAcronym,
-        hit.termBaseIri,
-        version,
-        this.readSignal(hit.sourceAcronym, version),
-        undefined,
-        'valueSet',
-      );
+      outcome = await this.client.hierarchy(hit.sourceAcronym, hit.termBaseIri, version, signal, undefined, 'valueSet');
     } catch (error) {
       // As for a tree, a read that failed says nothing about the release, and the bar says so.
       outcome = { kind: 'failed', reason: messageOf(error, String(error)) };
     }
-    if (!operation.current()) return;
+    if (!operation.current() || signal.aborted) return;
     operation.finish();
     this.hierarchies.update((held) => boundedSet(held, key, outcome));
     // A release the field pins that lacks the value set sends the check on to the next one.
@@ -3172,9 +3215,11 @@ export class CedarEmbeddableTermPicker {
     // without stopping it: two reads went out, and what waited on the first went on too early.
     const question = `${key}\u0000${this.treeQuestion(hit.sourceAcronym)}`;
     const reading = this.hierarchyReads.get(question);
-    if (reading) return reading;
-    const read = this.fetchHierarchy(hit, key, release).finally(() => this.hierarchyReads.delete(question));
-    this.hierarchyReads.set(question, read);
+    if (reading) return reading.read;
+    const read = this.fetchHierarchy(hit, key, release).finally(() => {
+      if (this.hierarchyReads.get(question)?.read === read) this.hierarchyReads.delete(question);
+    });
+    this.hierarchyReads.set(question, { acronym: hit.sourceAcronym, read });
     return read;
   }
 
@@ -3182,21 +3227,17 @@ export class CedarEmbeddableTermPicker {
     const iri = this.termIriOf(hit);
     const nodeKey = this.nodeKey(hit.sourceAcronym, iri, release);
     const operation = this.state.begin(`hierarchy:${key}`, () => this.treeQuestion(hit.sourceAcronym));
+    const signal = this.readSignal(hit.sourceAcronym, release);
     let outcome: HierarchyOutcome;
     try {
-      outcome = await this.client.hierarchy(
-        hit.sourceAcronym,
-        iri,
-        release,
-        this.readSignal(hit.sourceAcronym, release),
-      );
+      outcome = await this.client.hierarchy(hit.sourceAcronym, iri, release, signal);
     } catch (error) {
       // A hierarchy is context, not the answer, so a failure leaves the panel without it rather
       // than replacing the results. What it must not do is claim the store holds nothing: nothing
       // was read, and the row says so instead.
       outcome = { kind: 'failed', reason: messageOf(error, String(error)) };
     }
-    if (!operation.current()) return;
+    if (!operation.current() || signal.aborted) return;
     operation.finish();
     this.hierarchies.update((held) => boundedSet(held, key, outcome));
     // A release the field pins that lacks the term sends the read on to the next one.
@@ -3215,7 +3256,7 @@ export class CedarEmbeddableTermPicker {
     // ancestors stay closed: opening one shows what else is beside the path, which is a question
     // asked of one ancestor at a time and not of all of them at once.
     this.openNodes.update((nodes) => new Set(nodes).add(nodeKey));
-    this.nodes.update((held) => boundedSet(held, nodeKey, outcome.hierarchy));
+    this.setCachedNode(nodeKey, outcome.hierarchy);
     if (isFocused) {
       afterNextRender(
         () => {
@@ -3380,7 +3421,9 @@ export class CedarEmbeddableTermPicker {
       this.error.set(null);
       const found = outcome.hierarchy;
       this.nodes.update((held) => {
-        const previous = held.get(key)?.children ?? [];
+        const entry = held.get(key);
+        if (!entry) return held;
+        const previous = entry.children ?? [];
         // A child is drawn once, though a page that overlaps the last names it again.
         const drawn = new Set(previous.map((child) => child.termIri));
         const added = (found.children ?? []).filter((child) => !drawn.has(child.termIri));
@@ -3388,13 +3431,33 @@ export class CedarEmbeddableTermPicker {
         return new Map(held).set(key, { ...found, children: [...previous, ...added] });
       });
     } catch (error) {
-      if (operation.current()) {
+      if (operation.current() && !attempt.signal.aborted) {
         operation.fail();
         this.error.set(messageOf(error, phrase('errors.searchFailed')));
       }
     } finally {
       if (this.nodeInFlight.get(key) === attempt) this.nodeInFlight.delete(key);
     }
+  }
+
+  private setCachedNode(key: string, value: Hierarchy | null): void {
+    const evicted: string[] = [];
+    this.nodes.update((held) => boundedSet(held, key, value, MAX_CACHED_TREES, (dropped) => evicted.push(dropped)));
+    if (evicted.length === 0) return;
+    for (const dropped of evicted) {
+      this.drainedNodes.delete(dropped);
+      this.nodeInFlight.get(dropped)?.abort();
+      this.nodeInFlight.delete(dropped);
+    }
+    this.openNodes.update((open) => {
+      let next: Set<string> | null = null;
+      for (const dropped of evicted) {
+        if (!open.has(dropped)) continue;
+        next ??= new Set(open);
+        next.delete(dropped);
+      }
+      return next ?? open;
+    });
   }
 
   /** Opens a node, reading its children the first time. Idempotent, so a path can be walked open. */
@@ -3415,24 +3478,25 @@ export class CedarEmbeddableTermPicker {
         });
       }
     };
+    const release = this.hierarchyVersion(acronym);
+    const signal = this.readSignal(acronym, release);
     try {
-      const release = this.hierarchyVersion(acronym);
-      const outcome = await this.client.hierarchy(acronym, iri, release, this.readSignal(acronym, release));
-      if (!operation.current()) {
+      const outcome = await this.client.hierarchy(acronym, iri, release, signal);
+      if (!operation.current() || signal.aborted) {
         closeIfUnread();
         return;
       }
       operation.finish();
       this.error.set(outcome.kind === 'found' ? null : outcome.reason);
-      this.nodes.update((held) => boundedSet(held, key, outcome.kind === 'found' ? outcome.hierarchy : null));
+      this.setCachedNode(key, outcome.kind === 'found' ? outcome.hierarchy : null);
     } catch (error) {
-      if (!operation.current()) {
+      if (!operation.current() || signal.aborted) {
         closeIfUnread();
         return;
       }
       operation.fail();
       this.error.set(messageOf(error, phrase('errors.searchFailed')));
-      this.nodes.update((held) => boundedSet(held, key, null));
+      this.setCachedNode(key, null);
     }
   }
 
@@ -3649,8 +3713,9 @@ export class CedarEmbeddableTermPicker {
     // and a term there is recorded only once that read finds it. It waits for the read rather than
     // being refused as still checking, which did nothing an author could see.
     if (this.releaseOf(node) && this.hierarchyOutcomeOf(node) === undefined) {
+      const asked = this.question();
       void this.readHierarchy(node).then(() => {
-        if (this.state.active) this.choose(node);
+        if (this.state.active && this.question() === asked) this.choose(node);
       });
       return;
     }
@@ -3703,7 +3768,7 @@ export class CedarEmbeddableTermPicker {
   }
 
   protected noteReleases(source: SourceRef, releases: readonly VersionInfo[]): void {
-    this.propertyReleases.update((held) => new Map(held).set(sourceKey(source), releases));
+    this.propertyReleases.update((held) => boundedSet(held, sourceKey(source), releases));
   }
 
   protected choose(hit: Hit): void {

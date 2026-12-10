@@ -588,7 +588,7 @@
       <p class="candidates-head">
         <span id="narrowing-count" class="grow">
           @if (narrowingFilter()) { {{ localizer.plural('narrowing.visibleOf', candidates().length, { shown:
-          visibleCandidates().length, total: candidates().length }) }} } @else { {{
+          visibleCandidateVMs().length, total: candidates().length }) }} } @else { {{
           localizer.plural('counts.ontologies', candidates().length) }} }
         </span>
         <span>{{ 'narrowing.matchingTerms' | translate }}</span>

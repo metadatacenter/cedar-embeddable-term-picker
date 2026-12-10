@@ -6,6 +6,9 @@ import { Localizer, languageTag, provideLocalization } from './i18n/localization
 import { ConstraintTableComponent } from './search/constraint-table';
 import type { ControlledTermConfig, ControlledTermSet } from './search/constraint-set';
 import { readSearchResponse, validHierarchy } from './search/response-validation';
+import { plainCopy } from './search/plain-copy';
+import { validateConstraints } from './search/constraint-validation';
+import { constraintKind } from './search/constraint-presentation';
 import { sourceKey } from './search/source-key';
 import type { BranchHit, ClassHit, SearchQuery, SearchResponse } from './search/search-types';
 import { TerminologyClient } from './search/terminology-client';
@@ -424,5 +427,195 @@ describe('performance caching and invalidation invariants', () => {
         'http://example.org/term/0',
       ),
     ).toBe(false);
+  });
+
+  it('preserves same-page duplicate placements and merges live sources during loadMore', async () => {
+    const page2BranchA: BranchHit = {
+      type: 'branch',
+      sourceSystem: 'bioportal',
+      sourceAcronym: 'MESH',
+      termBaseIri: 'http://example.org/branch/multi',
+      termBaseLabel: 'Poly Branch',
+      path: [{ termIri: 'http://example.org/p1', termLabel: 'Root A' }],
+      obsolete: false,
+      descendantCount: 2,
+    };
+    const page2BranchB: BranchHit = {
+      ...page2BranchA,
+      path: [{ termIri: 'http://example.org/p2', termLabel: 'Root B' }],
+    };
+    let resolvePage2!: (res: SearchResponse) => void;
+    const page2Promise = new Promise<SearchResponse>((resolve) => {
+      resolvePage2 = resolve;
+    });
+    const client = {
+      setBaseUrl() {},
+      async search(query: SearchQuery): Promise<SearchResponse> {
+        if ((query.page ?? 1) === 2) return page2Promise;
+        return {
+          query: query.query,
+          sources: [{ sourceSystem: 'bioportal', sourceAcronym: 'DOID', served: 'local', pinnable: false }],
+          results: {
+            branch: {
+              totalCount: 30,
+              countCapped: false,
+              page: 1,
+              pageSize: 25,
+              receivedCount: 25,
+              collection: [
+                {
+                  type: 'branch',
+                  sourceSystem: 'bioportal',
+                  sourceAcronym: 'DOID',
+                  termBaseIri: 'http://example.org/branch/1',
+                  termBaseLabel: 'First',
+                  obsolete: false,
+                  descendantCount: 1,
+                },
+              ],
+            },
+          },
+        };
+      },
+    };
+    TestBed.configureTestingModule({
+      imports: [CedarEmbeddableTermPicker],
+      providers: provideLocalization(),
+    }).overrideComponent(CedarEmbeddableTermPicker, {
+      set: { providers: [{ provide: TerminologyClient, useValue: client }] },
+    });
+    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    fixture.componentRef.setInput('terminologyBaseUrl', 'https://terminology.example.org/api');
+    const picker = fixture.componentInstance;
+    picker['text'].set('disease');
+    fixture.detectChanges();
+    await picker['run']('disease');
+
+    const loadMoreTask = picker['loadMore']('branch', false);
+    // Simulate loadCandidates updating live response sources while loadMore is in flight.
+    picker['response'].update((curr) =>
+      curr
+        ? {
+            ...curr,
+            sources: [
+              ...curr.sources,
+              { sourceSystem: 'bioportal', sourceAcronym: 'MID_FLIGHT', served: 'local', pinnable: false },
+            ],
+          }
+        : curr,
+    );
+    resolvePage2({
+      query: 'disease',
+      sources: [{ sourceSystem: 'bioportal', sourceAcronym: 'MESH', served: 'local', pinnable: false }],
+      results: {
+        branch: {
+          totalCount: 30,
+          countCapped: false,
+          page: 2,
+          pageSize: 25,
+          receivedCount: 2,
+          collection: [page2BranchA, page2BranchB],
+        },
+      },
+    });
+    await loadMoreTask;
+
+    const hits = picker['response']()?.results.branch?.collection ?? [];
+    expect(hits).toHaveLength(3);
+    const acronyms = (picker['response']()?.sources ?? []).map((s) => s.sourceAcronym);
+    expect(acronyms).toContain('MID_FLIGHT');
+    expect(acronyms).toContain('MESH');
+  });
+
+  it('fetches past page-1 total estimate when overlapping candidate pages shift trailing ontologies', async () => {
+    const client = new CandidatePagingClient();
+    client.totalCount = 600;
+    TestBed.configureTestingModule({
+      imports: [CedarEmbeddableTermPicker],
+      providers: provideLocalization(),
+    }).overrideComponent(CedarEmbeddableTermPicker, {
+      set: { providers: [{ provide: TerminologyClient, useValue: client }] },
+    });
+    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    fixture.componentRef.setInput('terminologyBaseUrl', 'https://terminology.example.org/api');
+    const picker = fixture.componentInstance;
+    picker['text'].set('disease');
+    fixture.detectChanges();
+
+    await picker['loadCandidates']();
+    expect(client.pagesRequested).toEqual([1, 2, 3, 4]);
+    expect(picker['candidates']().length).toBe(600);
+  });
+
+  it('guards plainCopy __proto__, constraintKind prototype keys, Localizer -0, and label language validation', () => {
+    const malicious = JSON.parse(
+      '{"constraints":[{"sourceType":"ontology","ontologyId":"DOID","version":{"id":"v1","__proto__":{"extra":1}}}],"actions":[]}',
+    ) as ControlledTermSet;
+    const copied = plainCopy(malicious);
+    expect(Object.hasOwn(at(copied.constraints, 0).version!, '__proto__')).toBe(true);
+    expect(validateConstraints(copied).some((p) => p.code === 'version')).toBe(true);
+
+    expect(constraintKind({ sourceType: 'constructor' } as unknown as ControlledTermConfig)).toBe('');
+    expect(constraintKind({ sourceType: 'toString' } as unknown as ControlledTermConfig)).toBe('');
+
+    TestBed.configureTestingModule({ providers: provideLocalization() });
+    const localizer = TestBed.inject(Localizer);
+    localizer.use('en');
+    expect(localizer.number(0)).toBe('0');
+    expect(localizer.number(-0)).toBe(new Intl.NumberFormat('en-US').format(-0));
+    expect(languageTag(['en'] as unknown as string)).toBeNull();
+
+    const badLabelLang = readSearchResponse({
+      query: 'term',
+      sources: [{ sourceSystem: 'bioportal', sourceAcronym: 'DOID', served: 'local', pinnable: false }],
+      results: {
+        class: {
+          totalCount: 1,
+          countCapped: false,
+          page: 1,
+          pageSize: 25,
+          collection: [
+            {
+              type: 'class',
+              sourceSystem: 'bioportal',
+              sourceAcronym: 'DOID',
+              termIri: 'http://example.org/term/0',
+              termType: 'class',
+              termLabel: 'Term 0',
+              matchedLabels: [{ label: 'Term 0', language: ['en'] }],
+              obsolete: false,
+              hasChildren: false,
+            },
+          ],
+        },
+      },
+    });
+    expect(badLabelLang).toBeNull();
+  });
+
+  it('does not churn childGroupCache on mark changes in single-release searches', () => {
+    TestBed.configureTestingModule({
+      imports: [CedarEmbeddableTermPicker],
+      providers: provideLocalization(),
+    });
+    const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
+    const picker = fixture.componentInstance;
+    const hitA: ClassHit = {
+      type: 'class',
+      sourceSystem: 'bioportal',
+      sourceAcronym: 'DOID',
+      termIri: 'http://example.org/term/a',
+      termType: 'class',
+      termLabel: 'Alpha',
+      obsolete: false,
+      hasChildren: false,
+      descendantCount: 0,
+    };
+    const hitB: ClassHit = { ...hitA, termIri: 'http://example.org/term/b', termLabel: 'Beta' };
+    const before = picker['childGroupCache']();
+    picker['marked'].set(hitA);
+    expect(picker['childGroupCache']()).toBe(before);
+    picker['marked'].set(hitB);
+    expect(picker['childGroupCache']()).toBe(before);
   });
 });
