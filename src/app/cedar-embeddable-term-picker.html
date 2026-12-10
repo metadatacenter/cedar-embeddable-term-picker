@@ -40,13 +40,11 @@
     recognise a `›` and then to count, and the history says both in one click.
   -->
   <!-- Empty where the source named no release, which is a cell holding nothing rather than a word. -->
-  @if (versionOf(acronym); as version) {
-  <span class="version" [class.pinned]="isPinned(acronym)" [title]="'stepper.versionTitle' | translate: { version }"
-    >{{ version }}</span
-  >
+  @let step = stepperOf(acronym); @if (step.version) {
+  <span class="version" [class.pinned]="step.pinned" [title]="step.versionTitle">{{ step.version }}</span>
   } @else {
   <span class="version"></span>
-  } @if (versionCount(acronym); as count) {
+  } @if (step.count) {
   <!--
     The button's name is the count it shows, finished by hidden words that say whose releases they
     are. The title says the same for a pointer, and an empty description keeps it from being read
@@ -56,15 +54,15 @@
   <button
     type="button"
     class="of"
-    [attr.aria-expanded]="isHistoryOpen(acronym)"
+    [attr.aria-expanded]="historyFor() === acronym"
     aria-description=""
-    [title]="localizer.plural('stepper.showAllReleases', count, { acronym })"
+    [title]="step.showAllReleasesTitle"
     (click)="openHistory(acronym); $event.stopPropagation()"
   >
-    {{ localizer.t('stepper.of', { count }) }}
-    <span class="sr-only">{{ localizer.plural('stepper.releasesOf', count, { acronym }) }}</span
+    {{ step.ofText }}
+    <span class="sr-only">{{ step.releasesOfText }}</span
     ><span class="caret"
-      ><cetp-icon size="small" [name]="isHistoryOpen(acronym) ? 'chevron-up' : 'chevron-down'"
+      ><cetp-icon size="small" [name]="historyFor() === acronym ? 'chevron-up' : 'chevron-down'"
     /></span>
   </button>
   } @else {
@@ -72,20 +70,7 @@
   }
 </ng-template>
 
-<ng-template #opener let-hit>
-  <!--
-    That the row opens onto something. A row carried no sign of it, so the panel under it was found
-    by clicking a row that looked inert; the group above has a twist and these did not. It follows
-    the row's own state rather than acting on its own, because the button it sits in is already the
-    control. A second button here would be a second way to do one thing.
-  -->
-  <span class="opener" [class.open]="isMarked(hit)" aria-hidden="true"
-    ><cetp-icon size="small" name="chevron-right"
-  /></span>
-</ng-template>
-
 <ng-template #detail let-hit>
-  @if (isMarked(hit)) {
   <!--
       What the marked row is actually offering. The rows above it are the shortlist; this is the one
       an author is deciding about, and the decision is a term IRI written into a template — so the
@@ -119,7 +104,7 @@
           -->
           <ol
             class="tree"
-            [attr.aria-label]="'detail.hierarchy' | translate"
+            [attr.aria-label]="localizer.t('detail.hierarchy')"
             (cetpNearEnd)="onTreeScroll($event, focus)"
           >
             @for (row of treeRows(focus); track row.key) {
@@ -133,13 +118,14 @@
               [attr.aria-posinset]="row.position"
               [attr.aria-setsize]="row.setSize"
             >
-              @if (row.hasChildren) {
+              @if (row.hasChildren) { @let twistLabel = localizer.t(row.open ? 'tree.collapse' : 'tree.expand', { label:
+              row.label });
               <button
                 type="button"
                 class="twist"
                 [attr.aria-expanded]="row.open"
-                [attr.aria-label]="(row.open ? 'tree.collapse' : 'tree.expand') | translate: { label: row.label }"
-                [title]="(row.open ? 'tree.collapse' : 'tree.expand') | translate: { label: row.label }"
+                [attr.aria-label]="twistLabel"
+                [title]="twistLabel"
                 (click)="toggleNode(row.acronym, row.iri)"
               >
                 <cetp-icon size="small" [name]="row.open ? 'chevron-down' : 'chevron-right'" />
@@ -156,14 +142,14 @@
                 type="button"
                 class="term"
                 [attr.aria-current]="isPicked(row) ? 'true' : null"
-                [title]="'tree.useHint' | translate: { iri: row.iri }"
+                [title]="localizer.t('tree.useHint', { iri: row.iri })"
                 (click)="pickNode(hit, row)"
                 (dblclick)="chooseNode(hit, row)"
               >
                 {{ row.label }}
               </button>
               @if (row.loading) {
-              <span class="meta inline">· {{ 'common.reading' | translate }}</span>
+              <span class="meta inline">· {{ localizer.t('common.reading') }}</span>
               }
               <!--
                     An open node says how much of itself is on screen. Without it a capped list reads
@@ -244,11 +230,10 @@
     </button>
     }
   </div>
-  }
 </ng-template>
 
 <ng-template #history let-hit>
-  @let acronym = hit.sourceAcronym; @if (isHistoryOpen(acronym)) {
+  @let acronym = hit.sourceAcronym;
   <!--
       Every release, not the one the row happens to be reading. An author stepping blind through
       eight of them cannot tell which they have reached; the hash is what makes a pin reproducible
@@ -298,7 +283,64 @@
     <p class="empty">{{ 'history.reading' | translate }}</p>
     } }
   </div>
-  }
+</ng-template>
+
+<ng-template #childGroupBlock let-hits let-branch="branch">
+  @let childGroup = childGroupOf(hits);
+  <div class="children" [class.terms]="!branch" [class.branches]="branch" [class.has-releases]="childGroup.hasReleases">
+    <ul class="hits">
+      @for (row of childGroup.rows; track row.key + '\u0000' + $index) {
+      <li class="hit">
+        <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -- the row's name is its keyboard route, and a click on the row does what a click on the name does -->
+        <div
+          class="child oneline pick"
+          [class.marked]="pickedKey() === row.key"
+          (click)="mark(row.hit); opens.focus({ preventScroll: true })"
+          (dblclick)="choose(row.hit)"
+        >
+          <button
+            #opens
+            type="button"
+            class="grow ellipsis opens"
+            [class.has-under]="row.apart !== ''"
+            [title]="row.line"
+            [attr.aria-expanded]="markedKey() === row.key"
+            [attr.aria-description]="selectedWords(row.hit, row.key)"
+          >
+            <span class="opener" [class.open]="markedKey() === row.key" aria-hidden="true"
+              ><cetp-icon size="small" name="chevron-right"
+            /></span>
+            <span class="who" [title]="row.hit.sourceAcronym">{{ row.hit.sourceAcronym }}</span>
+            <span class="dim name" [title]="row.sourceName">· {{ row.sourceName }}</span>
+            @if (row.authority) {
+            <span class="meta inline dim from">· {{ row.authority }}</span>
+            } @if (row.apart) {
+            <span class="meta inline dim under" [class.bare]="!row.byId" [title]="row.apart"
+              >@if (row.byId) {·
+              <code class="hash">{{ row.apart }}</code>
+              } @else {
+              <span class="full-parent">· <ng-container>{{ row.apart }}</ng-container></span
+              ><span class="bare-parent" aria-hidden="true">{{ row.parent }}</span>
+              }
+            </span>
+            } @if (!branch && row.replacedByText) {
+            <span class="meta inline dim"> · {{ row.replacedByText }} </span>
+            }
+          </button>
+          @if (branch) {
+          <span class="meta inline" [title]="row.descendantsText">{{ row.descendantsText }}</span>
+          }
+          <ng-container *ngTemplateOutlet="stepper; context: { $implicit: row.hit.sourceAcronym }" />
+        </div>
+        @if (historyFor() === row.hit.sourceAcronym) {
+        <ng-container *ngTemplateOutlet="history; context: { $implicit: row.hit }" />
+        } @if (markedKey() === row.key) {
+        <ng-container *ngTemplateOutlet="detail; context: { $implicit: row.hit }" />
+        }
+      </li>
+      }
+    </ul>
+  </div>
 </ng-template>
 
 <section class="picker" [class.set-mode]="tableMode()" [attr.lang]="language()">
@@ -326,20 +368,10 @@
     <ng-container [ngTemplateOutlet]="narrowingRow" />
     }
     <!--
-      Dismissal, not an answer. It emits `cancelled` and nothing else, so a host that closes on it
-      closes with the field's constraints as they were. The label is the glyph, so it carries the
-      words for anyone who cannot see it.
-    -->
-    <!--
       What the marked row would put on the field. Half the bar, opposite the search, because the two
       are the two halves of one act: the search is what an author is looking through and this is
-      what they have found. Absent until something is marked, rather than an empty frame.
-    -->
-    <!--
-      Always laid out, shown only once there is something to say. Rendering it into existence on the
-      first selection grew the bar by the height of its three lines and dropped everything below it
-      by 17 pixels, at the moment an author was reading a row — so the space is held from the start
-      and the content is what appears.
+      what they have found. Always laid out (with hidden placeholder lines until something is
+      selected) so marking a row does not grow the bar and shift everything below it.
     -->
     <div class="chosen" [class.awaiting]="!selection()">
       @if (selection(); as chosen) {
@@ -416,7 +448,7 @@
         ><code class="local">{{ localNameOf(chosen.iri ?? '') }}</code>
       </p>
       <!--
-          What the source says the term means, last of the four and often nothing at all: half the
+          What the source says the term means, last in the summary and often nothing at all: half the
           corpus asserts no definition, and a blank line reads as the end of the bar rather than as a
           gap in the middle of it. One line, with the whole of it on hover.
         -->
@@ -570,22 +602,21 @@
       the box's name, so a reader who cannot see the column does not hear a bare number.
     -->
       <div class="candidates" role="group" aria-labelledby="narrowing-count">
-        @for (candidate of visibleCandidates(); track sourceKeyOf(candidate)) {
-        <label class="candidate" [class.on]="isDrafted(candidate)">
-          <span class="who">{{ candidate.sourceAcronym }}</span>
+        @for (vm of visibleCandidateVMs(); track vm.key) {
+        <label class="candidate" [class.on]="drafted().has(vm.key)">
+          <span class="who">{{ vm.candidate.sourceAcronym }}</span>
           <!-- A long name gives way to an ellipsis, so its title holds the whole of it. -->
-          <span class="dim ellipsis" [title]="candidateName(candidate)">{{ candidateName(candidate) }}</span>
+          <span class="dim ellipsis" [title]="vm.name">{{ vm.name }}</span>
           <span class="meta inline"
-            >{{ candidate.matchCount === undefined ? '' : localizer.number(candidate.matchCount) }}@if
-            (candidate.matchCount !== undefined) {<span class="sr-only">
-              {{ 'narrowing.matchingTerms' | translate }}</span
+            >{{ vm.countText }}@if (vm.candidate.matchCount !== undefined) {<span class="sr-only">
+              {{ localizer.t('narrowing.matchingTerms') }}</span
             >}</span
           >
           <input
             type="checkbox"
             spellcheck="false"
-            [checked]="isDrafted(candidate)"
-            (change)="toggleCandidate(candidate)"
+            [checked]="drafted().has(vm.key)"
+            (change)="toggleCandidate(vm.candidate)"
           />
         </label>
         } @empty { @if (candidates().length > 0) {
@@ -709,10 +740,10 @@
           <span class="sr-only">&ngsp;</span>
           <span class="who">{{ group.code }}</span>
           } @if (group.hits[0].obsolete) {
-          <span class="chip warn">{{ 'results.obsolete' | translate }}</span>
+          <span class="chip warn">{{ localizer.t('results.obsolete') }}</span>
           } @let matched = group.hits[0].matchedLabels?.[0]; @if (!group.code && matched) {
           <!-- The phrase is in the picker's language and the name inside it in its own. -->
-          @let words = around('results.matched', 'label');
+          @let words = matchedLabelAround();
           <span class="chip attached" [title]="matched.label"
             >{{ words[0] }}<span dir="auto" [attr.lang]="languageTag(matched.language)"
               >{{ elide(matched.label, 64, 20) }}</span
@@ -723,59 +754,7 @@
         <span class="meta inline"> {{ localizer.plural('counts.inOntologies', group.hits.length) }} </span>
       </button>
       @if (expanded() === group.key) {
-      <div class="children terms">
-        <ul class="hits">
-          @for (hit of group.hits; track keyOf(hit) + '\u0000' + $index) {
-          <li class="hit">
-            <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -- the row's name is its keyboard route, and a click on the row does what a click on the name does -->
-            <div
-              class="child oneline pick"
-              [class.marked]="isSelected(hit)"
-              (click)="mark(hit); opens.focus({ preventScroll: true })"
-              (dblclick)="choose(hit)"
-            >
-              <!--
-                The source's name gives way to an ellipsis first, and at a narrow width the whole line
-                does. The button's title holds the whole line, and the name keeps its own.
-              -->
-              <button
-                #opens
-                type="button"
-                class="grow ellipsis opens"
-                [title]="childLine(group.hits, hit)"
-                [attr.aria-expanded]="isMarked(hit)"
-                [attr.aria-description]="selectedWords(hit)"
-              >
-                <ng-container *ngTemplateOutlet="opener; context: { $implicit: hit }" />
-                <span class="who" [title]="hit.sourceAcronym">{{ hit.sourceAcronym }}</span>
-                <span class="dim name" [title]="sourceName(hit)">· {{ sourceName(hit) }}</span>
-                <!-- Whose copy this is. Two vocabularies of one name are told apart by it. -->
-                @if (authorityOf(hit); as from) {
-                <span class="meta inline dim from">· {{ from }}</span>
-                } @if (distinguisher(group.hits, hit); as apart) {
-                <span class="meta inline dim under" [title]="apart"
-                  >@if (distinguishedById(group.hits, hit)) {·
-                  <code class="hash">{{ apart }}</code>
-                  } @else {
-                  <!-- The separator and the parent are separate text nodes, so a wide line draws as it always has. -->
-                  <span class="full-parent">· <ng-container>{{ apart }}</ng-container></span
-                  ><span class="bare-parent" aria-hidden="true">{{ distinguishingParent(hit) }}</span>
-                  }
-                </span>
-                } @if (hit.replacedBy) {
-                <span class="meta inline dim">
-                  · {{ 'detail.replacedBy' | translate: { term: hit.replacedBy.termLabel ?? hit.replacedBy.termIri } }}
-                </span>
-                }
-              </button>
-              <ng-container *ngTemplateOutlet="stepper; context: { $implicit: hit.sourceAcronym }" />
-            </div>
-            <ng-container *ngTemplateOutlet="history; context: { $implicit: hit }" />
-            <ng-container *ngTemplateOutlet="detail; context: { $implicit: hit }" />
-          </li>
-          }
-        </ul>
-      </div>
+      <ng-container *ngTemplateOutlet="childGroupBlock; context: { $implicit: group.hits, branch: false }" />
       }
     </div>
     } @empty { @if (response()) {
@@ -801,97 +780,60 @@
         </span>
       </button>
       @if (expanded() === group.label) {
-      <div class="children branches">
-        <ul class="hits">
-          @for (hit of group.hits; track keyOf(hit) + '\u0000' + $index) {
-          <li class="hit">
-            <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -- the row's name is its keyboard route, and a click on the row does what a click on the name does -->
-            <div
-              class="child oneline pick"
-              [class.marked]="isSelected(hit)"
-              (click)="mark(hit); opens.focus({ preventScroll: true })"
-              (dblclick)="choose(hit)"
-            >
-              <!-- As on the terms tab, the button's title holds the whole line and the name keeps its own. -->
-              <button
-                #opens
-                type="button"
-                class="grow ellipsis opens"
-                [title]="childLine(group.hits, hit)"
-                [attr.aria-expanded]="isMarked(hit)"
-                [attr.aria-description]="selectedWords(hit)"
-              >
-                <ng-container *ngTemplateOutlet="opener; context: { $implicit: hit }" />
-                <span class="who" [title]="hit.sourceAcronym">{{ hit.sourceAcronym }}</span>
-                <span class="dim name" [title]="sourceName(hit)">· {{ sourceName(hit) }}</span>
-                <!-- Whose copy this is. Two vocabularies of one name are told apart by it. -->
-                @if (authorityOf(hit); as from) {
-                <span class="meta inline dim from">· {{ from }}</span>
-                } @if (distinguisher(group.hits, hit); as apart) {
-                <span class="meta inline dim under" [title]="apart"
-                  >@if (distinguishedById(group.hits, hit)) {·
-                  <code class="hash">{{ apart }}</code>
-                  } @else {
-                  <!-- The separator and the parent are separate text nodes, so a wide line draws as it always has. -->
-                  <span class="full-parent">· <ng-container>{{ apart }}</ng-container></span
-                  ><span class="bare-parent" aria-hidden="true">{{ distinguishingParent(hit) }}</span>
-                  }
-                </span>
-                }
-              </button>
-              <!-- At a narrow width the count gives way to the row's name, so its title holds the whole. -->
-              @let descendants = localizer.plural('counts.descendants', descendantsOf(hit));
-              <span class="meta inline" [title]="descendants">{{ descendants }}</span>
-              <ng-container *ngTemplateOutlet="stepper; context: { $implicit: hit.sourceAcronym }" />
-            </div>
-            <ng-container *ngTemplateOutlet="history; context: { $implicit: hit }" />
-            <ng-container *ngTemplateOutlet="detail; context: { $implicit: hit }" />
-          </li>
-          }
-        </ul>
-      </div>
+      <ng-container *ngTemplateOutlet="childGroupBlock; context: { $implicit: group.hits, branch: true }" />
       }
     </div>
     } @empty { @if (response()) {
     <p class="empty">{{ 'results.noBranches' | translate }}</p>
-    } } } @case ('ontology') { @if (ontologies().length) {
+    } } } @case ('ontology') { @if (ontologyRows().length) {
     <ul class="hits" [style.--_cetp-grid-rows]="gridRowsOf(ontologies())">
-      @for (hit of ontologies(); track sourceKeyOf(hit)) {
-      <li class="hit" [style.--_cetp-grid-rows]="gridRowsOf([hit])">
+      @for (row of ontologyRows(); track row.sourceKey) {
+      <li
+        class="hit"
+        [style.--_cetp-grid-rows]="
+          1 +
+          (historyFor() === row.hit.sourceAcronym ? 1 : 0) +
+          (markedKey() === row.key ? (tableMode() ? 1 : 2) : 0)
+        "
+      >
         <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -- the row's name is its keyboard route, and a click on the row does what a click on the name does -->
         <div
           class="row oneline pick ontology-result"
-          [class.marked]="isSelected(hit)"
-          (click)="mark(hit); opens.focus({ preventScroll: true })"
-          (dblclick)="choose(hit)"
+          [class.marked]="pickedKey() === row.key"
+          (click)="mark(row.hit); opens.focus({ preventScroll: true })"
+          (dblclick)="choose(row.hit)"
         >
           <!-- Keep the ontology identity complete, including on narrow surfaces. -->
           <button
             #opens
             type="button"
             class="grow result-name opens"
-            [title]="ontologyLine(hit)"
-            [attr.aria-expanded]="isMarked(hit)"
-            [attr.aria-description]="selectedWords(hit)"
+            [title]="row.line"
+            [attr.aria-expanded]="markedKey() === row.key"
+            [attr.aria-description]="selectedWords(row.hit, row.key)"
           >
-            @let parts = splitName(hit);
-            <span class="title">{{ parts[0] }}@if (parts[1]) {<mark>{{ parts[1] }}</mark>}{{ parts[2] }}</span>
+            <span class="title"
+              >{{ row.nameParts[0] }}@if (row.nameParts[1]) {<mark>{{ row.nameParts[1] }}</mark>}{{ row.nameParts[2]
+              }}</span
+            >
             <!-- A margin sets the acronym apart on screen, and this unseen space sets it apart in the row's name. -->
             <span class="sr-only">&ngsp;</span>
-            @let who = splitAcronym(hit.sourceAcronym);
-            <span class="who">{{ who[0] }}@if (who[1]) {<mark>{{ who[1] }}</mark>}{{ who[2] }}</span>
-            @if (authorityOf(hit); as from) {
-            <span class="meta inline dim from">· {{ from }}</span>
+            <span class="who"
+              >{{ row.acronymParts[0] }}@if (row.acronymParts[1]) {<mark>{{ row.acronymParts[1] }}</mark>}{{
+              row.acronymParts[2] }}</span
+            >
+            @if (row.authority) {
+            <span class="meta inline dim from">· {{ row.authority }}</span>
             }
           </button>
-          <span class="meta inline">
-            @if (hit.matchCount) { {{ localizer.plural('counts.terms', hit.matchCount) }} } @else { {{
-            'results.noTermsMatch' | translate }} }
-          </span>
-          <ng-container *ngTemplateOutlet="stepper; context: { $implicit: hit.sourceAcronym }" />
+          <span class="meta inline">{{ row.countText }}</span>
+          <ng-container *ngTemplateOutlet="stepper; context: { $implicit: row.hit.sourceAcronym }" />
         </div>
-        <ng-container *ngTemplateOutlet="history; context: { $implicit: hit }" />
-        <ng-container *ngTemplateOutlet="detail; context: { $implicit: hit }" />
+        @if (historyFor() === row.hit.sourceAcronym) {
+        <ng-container *ngTemplateOutlet="history; context: { $implicit: row.hit }" />
+        } @if (markedKey() === row.key) {
+        <ng-container *ngTemplateOutlet="detail; context: { $implicit: row.hit }" />
+        }
       </li>
       }
     </ul>
@@ -916,12 +858,12 @@
       @if (expanded() === group.label) {
       <div class="children properties">
         <ul class="hits">
-          @for (hit of group.hits; track keyOf(hit)) {
+          @for (hit of group.hits; track keyOf(hit)) { @let hitKey = keyOf(hit);
           <li class="hit">
             <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -- the row's name is its keyboard route, and a click on the row does what a click on the name does -->
             <div
               class="child oneline pick"
-              [class.marked]="isSelected(hit)"
+              [class.marked]="pickedKey() === hitKey"
               (click)="mark(hit); opens.focus({ preventScroll: true })"
               (dblclick)="choosePropertyRow(hit)"
             >
@@ -932,10 +874,12 @@
                 class="grow ellipsis opens"
                 [title]="propertyLine(hit)"
                 [attr.aria-label]="propertyRowName(hit)"
-                [attr.aria-expanded]="isMarked(hit)"
-                [attr.aria-description]="selectedWords(hit)"
+                [attr.aria-expanded]="markedKey() === hitKey"
+                [attr.aria-description]="selectedWords(hit, hitKey)"
               >
-                <ng-container *ngTemplateOutlet="opener; context: { $implicit: hit }" />
+                <span class="opener" [class.open]="markedKey() === hitKey" aria-hidden="true"
+                  ><cetp-icon size="small" name="chevron-right"
+                /></span>
                 <span class="who" [title]="hit.sourceAcronym">{{ hit.sourceAcronym }}</span>
                 @if (sourceNameIfDistinct(hit); as name) {
                 <span class="dim name" [title]="name">· {{ name }}</span>
@@ -948,13 +892,13 @@
                 are apart on screen. The row is a grid, which renders a space between its cells as nothing.
                 At a narrow width the kind gives way to the row's name, so its title holds the whole.
               -->
-              @let kind = 'results.propertyKind.' + hit.propertyKind | translate; &ngsp;<span
+              @let kind = localizer.t('results.propertyKind.' + hit.propertyKind); &ngsp;<span
                 class="meta inline"
                 [title]="kind"
                 >{{ kind }}</span
               >
             </div>
-            @if (isMarked(hit)) {
+            @if (markedKey() === hitKey) {
             <cetp-property-detail
               [hit]="hit"
               [allowVersions]="!effectiveSources().length"
@@ -971,16 +915,23 @@
     </div>
     } @empty { @if (response()) { @if (!response()?.errors?.property) {
     <p class="empty">{{ 'results.noProperties' | translate }}</p>
-    } } } } @case ('valueSet') { @if (valueSets().length) {
+    } } } } @case ('valueSet') { @if (valueSetRows().length) {
     <ul class="hits" [style.--_cetp-grid-rows]="gridRowsOf(valueSets())">
-      @for (hit of valueSets(); track keyOf(hit) + '\u0000' + $index) {
-      <li class="hit" [style.--_cetp-grid-rows]="gridRowsOf([hit])">
+      @for (row of valueSetRows(); track row.key + '\u0000' + $index) {
+      <li
+        class="hit"
+        [style.--_cetp-grid-rows]="
+          1 +
+          (historyFor() === row.hit.sourceAcronym ? 1 : 0) +
+          (markedKey() === row.key ? (tableMode() ? 1 : 2) : 0)
+        "
+      >
         <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -- the row's name is its keyboard route, and a click on the row does what a click on the name does -->
         <div
           class="row oneline pick"
-          [class.marked]="isSelected(hit)"
-          (click)="mark(hit); opens.focus({ preventScroll: true })"
-          (dblclick)="choose(hit)"
+          [class.marked]="pickedKey() === row.key"
+          (click)="mark(row.hit); opens.focus({ preventScroll: true })"
+          (dblclick)="choose(row.hit)"
         >
           <!--
             The line gives way to an ellipsis, which can take the terms that matched, so its title holds
@@ -990,25 +941,28 @@
             #opens
             type="button"
             class="grow ellipsis opens"
-            [title]="valueSetLine(hit)"
-            [attr.aria-expanded]="isMarked(hit)"
-            [attr.aria-description]="selectedWords(hit)"
+            [title]="row.line"
+            [attr.aria-expanded]="markedKey() === row.key"
+            [attr.aria-description]="selectedWords(row.hit, row.key)"
           >
-            <span class="title" [title]="valueSetName(hit)">{{ elide(valueSetName(hit)) }}</span>
+            <span class="title" [title]="row.fullName">{{ row.shortName }}</span>
             <!-- As on an ontology row, an unseen space sets the acronym apart in the row's name. -->
             <span class="sr-only">&ngsp;</span>
-            <span class="who">{{ hit.sourceAcronym }}</span>
-            @if (authorityOf(hit); as from) {
-            <span class="meta inline dim from">· {{ from }}</span>
-            } @if (labelsOf(hit.matchedTerms); as matched) {
-            <span class="meta inline dim">· {{ matched }}</span>
+            <span class="who">{{ row.hit.sourceAcronym }}</span>
+            @if (row.authority) {
+            <span class="meta inline dim from">· {{ row.authority }}</span>
+            } @if (row.matched) {
+            <span class="meta inline dim">· {{ row.matched }}</span>
             }
           </button>
-          <span class="meta inline">{{ localizer.plural('counts.values', hit.termCount) }}</span>
-          <ng-container *ngTemplateOutlet="stepper; context: { $implicit: hit.sourceAcronym }" />
+          <span class="meta inline">{{ row.valuesText }}</span>
+          <ng-container *ngTemplateOutlet="stepper; context: { $implicit: row.hit.sourceAcronym }" />
         </div>
-        <ng-container *ngTemplateOutlet="history; context: { $implicit: hit }" />
-        <ng-container *ngTemplateOutlet="detail; context: { $implicit: hit }" />
+        @if (historyFor() === row.hit.sourceAcronym) {
+        <ng-container *ngTemplateOutlet="history; context: { $implicit: row.hit }" />
+        } @if (markedKey() === row.key) {
+        <ng-container *ngTemplateOutlet="detail; context: { $implicit: row.hit }" />
+        }
       </li>
       }
     </ul>
@@ -1017,8 +971,9 @@
     } } }
     <!--
       What the bottom of the list is doing. Only while it is growing: a first search has nothing yet
-      to be more of, and the tab strip already says that one is running. Inside the list rather than
-      under it, so the line that comes and goes lengthens what scrolls rather than the box around it.
+      to be more of, and the status line above the list already says that one is running. Inside the
+      list rather than under it, so the line that comes and goes lengthens what scrolls rather than
+      the box around it.
     -->
     <p class="tail">
       @if (appendingTo() === activeTab()) { {{ 'status.readingMore' | translate }} } @else if (isExhausted(activeTab())

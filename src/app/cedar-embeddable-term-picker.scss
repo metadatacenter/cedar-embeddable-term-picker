@@ -434,6 +434,8 @@ button {
   font-size: var(--_cetp-font-size-small);
   white-space: nowrap;
   cursor: pointer;
+  content-visibility: auto;
+  contain-intrinsic-size: auto var(--cedar-control-height-default);
 
   &.on {
     background: var(--_cetp-selection-surface);
@@ -499,7 +501,7 @@ button {
   }
 }
 
-// One set of columns for every row of a tab, so the counts, the versions and the step arrows line
+// One set of columns for every row of a tab, so the counts, the versions and the release counts line
 // up down the list instead of each row packing its own trailing cells against the right edge. The
 // rows are their own boxes — they tint when marked and rule off from each other — so they take the
 // columns through `subgrid` rather than by dissolving into the grid with `display: contents`.
@@ -545,6 +547,11 @@ button {
   &.group {
     display: block;
     padding: 0;
+
+    &:not(.open) {
+      content-visibility: auto;
+      contain-intrinsic-size: auto 2.25rem;
+    }
   }
 }
 
@@ -677,8 +684,6 @@ button.of {
   line-height: var(--cedar-line-height-tight);
 }
 
-// What the marked row is offering, under the row itself. A definition list rather than a table:
-// the fields are few, they are labelled, and half of them are absent on any given term.
 // Where the term sits, drawn as the ontology draws it, and walkable from there. The indent is the
 // structure; the spine is the chain the search landed on, and everything else is what an author
 // opened to see beside it.
@@ -703,6 +708,8 @@ button.of {
   gap: var(--cedar-space-1);
   color: var(--_cetp-color-muted);
   white-space: nowrap;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 1.5rem;
 
   &.spine {
     color: var(--_cetp-color-text);
@@ -770,9 +777,8 @@ button.of {
   }
 }
 
-// One ontology's tree, standing in for the folded rows. It takes the whole width of the results
-// grid and scrolls with it rather than inside a box of its own.
-
+// What the marked row is offering, under the row itself. A definition list rather than a table:
+// the fields are few, they are labelled, and half of them are absent on any given term.
 .detail {
   grid-column: 1 / -1;
   display: grid;
@@ -1154,7 +1160,7 @@ $release-count-frame: 3 * tokens.$space-1 + tokens.$icon-size-small;
 // group shows a release count, the acronym leaves that room too, so the release is not squeezed to
 // nothing. Where it shows none, the room kept for one already holds it, and the
 // acronym keeps its width.
-.children:has(.child > button.of) .child .grow:has(.under) .who {
+.children.has-releases .child .grow.has-under .who {
   max-width: max(2.5em, var(--_cetp-acronym-room) - #{tokens.$space-1} - 2.5 * var(--_cetp-font-size-small));
 }
 
@@ -1484,10 +1490,10 @@ $release-count-frame: 3 * tokens.$space-1 + tokens.$icon-size-small;
   .under .bare-parent {
     display: inline;
   }
-  .under:has(> .bare-parent)::before {
+  .under.bare::before {
     content: '· ' / '';
   }
-  // A tighter gap keeps the four tabs on one row while few of them carry a count. A count on every
+  // A tighter gap keeps the tabs on one row while few of them carry a count. A count on every
   // tab still wraps the row at phone width, at any gap.
   .tabs {
     flex-wrap: wrap;

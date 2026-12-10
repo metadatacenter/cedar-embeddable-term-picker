@@ -41,11 +41,16 @@ const position = (value: unknown): value is number =>
   Number.isSafeInteger(value) && (value as number) >= 0 && (value as number) <= JAVA_INT_MAX;
 const VERSION_KEYS = new Set(['id', 'effectiveDate', 'declaredVersion']);
 /** A version holds only the triple, with text labels wherever given, matching the Java reader. */
-const validVersion = (version: unknown): boolean =>
-  record(version) &&
-  text(version['id']) &&
-  Object.keys(version).every((key) => VERSION_KEYS.has(key)) &&
-  ['effectiveDate', 'declaredVersion'].every((key) => version[key] === undefined || typeof version[key] === 'string');
+const validVersion = (version: unknown): boolean => {
+  if (!record(version) || !text(version['id'])) return false;
+  for (const key in version) {
+    if (Object.hasOwn(version, key) && !VERSION_KEYS.has(key)) return false;
+  }
+  return (
+    (version['effectiveDate'] === undefined || typeof version['effectiveDate'] === 'string') &&
+    (version['declaredVersion'] === undefined || typeof version['declaredVersion'] === 'string')
+  );
+};
 
 export function validateConstraints(
   value: unknown,
@@ -67,10 +72,12 @@ export function validateConstraints(
     const c = constraint;
     // A row's links are that row's fault, so they are reported against it: the set as a whole is
     // still a set, and an author can remove the row.
-    try {
-      readConstraintLinks(c['links']);
-    } catch {
-      add('links');
+    if (c['links'] !== undefined) {
+      try {
+        readConstraintLinks(c['links']);
+      } catch {
+        add('links');
+      }
     }
     const kind = kinds[String(c['sourceType'])];
     if (types && (kind === undefined || !types.includes(kind))) add('disabled');

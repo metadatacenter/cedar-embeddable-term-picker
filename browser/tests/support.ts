@@ -15,7 +15,6 @@ export interface Recorded {
   readonly bodies: unknown[];
 }
 
-/** Serves a response per request, choosing by what the component asked for. */
 /**
  * Answers the hierarchy call, which the picker makes when a row is marked.
  *
@@ -55,6 +54,7 @@ function isRefusal(body: unknown): body is HierarchyRefusal {
   );
 }
 
+/** Serves a response per request, choosing by what the component asked for. */
 export async function stubSearch(page: Page, reply: (body: SearchBody) => unknown): Promise<Recorded> {
   const recorded: { bodies: unknown[] } = { bodies: [] };
   await page.route('**/search', async (route: Route) => {

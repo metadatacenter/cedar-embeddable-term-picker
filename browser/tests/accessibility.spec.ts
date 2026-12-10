@@ -114,8 +114,7 @@ async function expectAccessible(page: Page, state: string): Promise<void> {
 const picker = (page: Page) => page.locator('cedar-embeddable-term-picker');
 
 /**
- * Findings that wait on a design decision, each recorded in the frontend roadmap's accessibility
- * item. None waits now. Anything that fails these rules fails the test.
+ * Temporary rule exceptions; currently empty so any violation fails the test.
  *
  * Each exception names its elements by a selector they match. The selector axe-core reports is
  * built from whatever attribute is rarest on the page, so it changes when an unrelated attribute
@@ -622,7 +621,7 @@ test.describe('each kind of control, hovered and focused', () => {
     "a row's name": '.child.pick > .opens',
     'the search box': '.search input',
   };
-  // Each control gets the normal test deadline instead of sharing it across 52 axe scans.
+  // Each control gets the normal test deadline instead of sharing it across 26 axe scans.
   for (const [kind, selector] of Object.entries(controls)) {
     test(kind, async ({ page }) => {
       await hoveredAndFocused(page, kind, picker(page).locator(selector).first());

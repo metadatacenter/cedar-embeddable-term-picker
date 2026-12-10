@@ -35,6 +35,7 @@ const versionEntry = (value: unknown): boolean => release(value) && text((value 
  * the library would throw on it when the author picks the term.
  */
 const links = (value: unknown): boolean => {
+  if (value === undefined) return true;
   try {
     readConstraintLinks(value);
     return true;
@@ -42,16 +43,33 @@ const links = (value: unknown): boolean => {
     return false;
   }
 };
-const refs = (value: unknown): boolean =>
-  value === undefined ||
-  (Array.isArray(value) &&
-    value.every(
-      (ref) =>
-        object(ref) &&
-        validIri(ref['termIri']) &&
-        (ref['termLabel'] === undefined || text(ref['termLabel'])) &&
-        links(ref['links']),
-    ));
+const refs = (value: unknown, checkIri: (iri: unknown) => boolean): boolean => {
+  if (value === undefined) return true;
+  if (!Array.isArray(value)) return false;
+  for (let i = 0; i < value.length; i++) {
+    const ref = value[i];
+    if (
+      !object(ref) ||
+      !checkIri(ref['termIri']) ||
+      (ref['termLabel'] !== undefined && !text(ref['termLabel'])) ||
+      !links(ref['links'])
+    )
+      return false;
+  }
+  return true;
+};
+
+function iriChecker(): (value: unknown) => boolean {
+  const seen = new Map<string, boolean>();
+  return (value: unknown): boolean => {
+    if (typeof value !== 'string') return false;
+    const hit = seen.get(value);
+    if (hit !== undefined) return hit;
+    const valid = validIri(value);
+    if (seen.size < 4096) seen.set(value, valid);
+    return valid;
+  };
+}
 
 /**
  * The search answer as the picker reads it, or null when it cannot be used.
@@ -62,11 +80,13 @@ const refs = (value: unknown): boolean =>
  */
 export function readSearchResponse(value: unknown): SearchResponse | null {
   if (!object(value) || !object(value['results'])) return null;
-  const results = Object.fromEntries(
-    Object.entries(value['results'])
-      .filter(([kind]) => TAB_ORDER.includes(kind as SearchKind))
-      .map(([kind, block]) => [kind, withPage(block)]),
-  );
+  const rawResults = value['results'];
+  const results: RecordValue = {};
+  for (const kind of TAB_ORDER) {
+    if (Object.hasOwn(rawResults, kind)) {
+      results[kind] = withPage(rawResults[kind]);
+    }
+  }
   const response = { ...value, results };
   return validSearchResponse(response) ? response : null;
 }
@@ -91,62 +111,79 @@ function withPage(block: unknown): unknown {
 export function validSearchResponse(value: unknown): value is SearchResponse {
   if (!object(value) || !text(value['query']) || !Array.isArray(value['sources']) || !object(value['results']))
     return false;
-  if (
-    !value['sources'].every(
-      (source) =>
-        object(source) &&
-        text(source['sourceAcronym']) &&
-        text(source['sourceSystem']) &&
-        links(source['links']) &&
-        (source['version'] === undefined || release(source['version'])) &&
-        (source['versions'] === undefined ||
-          (Array.isArray(source['versions']) && source['versions'].every(versionEntry))),
+  const checkIri = iriChecker();
+  const sources = value['sources'];
+  for (let i = 0; i < sources.length; i++) {
+    const source = sources[i];
+    if (
+      !object(source) ||
+      !text(source['sourceAcronym']) ||
+      !text(source['sourceSystem']) ||
+      !links(source['links']) ||
+      (source['version'] !== undefined && !release(source['version'])) ||
+      (source['versions'] !== undefined &&
+        (!Array.isArray(source['versions']) || !source['versions'].every(versionEntry)))
     )
-  )
-    return false;
-  return Object.entries(value['results']).every(
-    ([kind, result]) =>
-      result === undefined ||
-      (TAB_ORDER.includes(kind as (typeof TAB_ORDER)[number]) &&
-        object(result) &&
-        count(result['totalCount']) &&
-        Array.isArray(result['collection']) &&
-        result['collection'].every((hit) => {
-          if (
-            !object(hit) ||
-            hit['type'] !== kind ||
-            !text(hit['sourceAcronym']) ||
-            !text(hit['sourceSystem']) ||
-            !links(hit['links'])
-          )
-            return false;
-          if (!refs(hit['path']) || !refs(hit['examples']) || !refs(hit['matchedTerms'])) return false;
-          for (const key of ['matchedLabels', 'names'])
-            if (
-              hit[key] !== undefined &&
-              (!Array.isArray(hit[key]) || !hit[key].every((label) => object(label) && text(label['label'])))
-            )
-              return false;
-          if (kind === 'ontology') return true;
-          if (kind === 'class' || kind === 'property')
-            return (
-              validIri(hit['termIri']) &&
-              text(hit['termLabel']) &&
-              (kind !== 'property' ||
-                (text(hit['versionId']) &&
-                  ['object', 'datatype', 'annotation'].includes(hit['propertyKind'] as string)))
-            );
-          return (
-            validIri(hit['termBaseIri']) &&
-            (kind === 'valueSet'
-              ? hit['termBaseLabel'] === undefined || text(hit['termBaseLabel'])
-              : text(hit['termBaseLabel']))
-          );
-        })),
-  );
+      return false;
+  }
+  const results = value['results'];
+  for (const kind in results) {
+    if (!Object.hasOwn(results, kind)) continue;
+    const result = results[kind];
+    if (result === undefined) continue;
+    if (
+      !TAB_ORDER.includes(kind as SearchKind) ||
+      !object(result) ||
+      !count(result['totalCount']) ||
+      !Array.isArray(result['collection'])
+    )
+      return false;
+    const collection = result['collection'];
+    for (let i = 0; i < collection.length; i++) {
+      const hit = collection[i];
+      if (
+        !object(hit) ||
+        hit['type'] !== kind ||
+        !text(hit['sourceAcronym']) ||
+        !text(hit['sourceSystem']) ||
+        !links(hit['links'])
+      )
+        return false;
+      if (!refs(hit['path'], checkIri) || !refs(hit['examples'], checkIri) || !refs(hit['matchedTerms'], checkIri))
+        return false;
+      for (const key of ['matchedLabels', 'names']) {
+        const labels = hit[key];
+        if (
+          labels !== undefined &&
+          (!Array.isArray(labels) || !labels.every((label) => object(label) && text(label['label'])))
+        )
+          return false;
+      }
+      if (kind === 'ontology') continue;
+      if (kind === 'class' || kind === 'property') {
+        if (
+          !checkIri(hit['termIri']) ||
+          !text(hit['termLabel']) ||
+          (kind === 'property' &&
+            (!text(hit['versionId']) || !['object', 'datatype', 'annotation'].includes(hit['propertyKind'] as string)))
+        )
+          return false;
+        continue;
+      }
+      if (
+        !checkIri(hit['termBaseIri']) ||
+        (kind === 'valueSet'
+          ? hit['termBaseLabel'] !== undefined && !text(hit['termBaseLabel'])
+          : !text(hit['termBaseLabel']))
+      )
+        return false;
+    }
+  }
+  return true;
 }
 
 export function validHierarchy(value: unknown, acronym: string, iri: string): value is Hierarchy {
+  const checkIri = iriChecker();
   return (
     object(value) &&
     value['sourceAcronym'] === acronym &&
@@ -154,8 +191,8 @@ export function validHierarchy(value: unknown, acronym: string, iri: string): va
     text(value['termLabel']) &&
     count(value['totalCount']) &&
     links(value['links']) &&
-    refs(value['path']) &&
-    refs(value['children'])
+    refs(value['path'], checkIri) &&
+    refs(value['children'], checkIri)
   );
 }
 

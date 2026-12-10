@@ -6,22 +6,13 @@ export interface ControlledTermVersionRef {
 }
 
 /**
- * A vocabulary constraint, as one of the five things it can actually be.
+ * A vocabulary constraint, discriminated across its five variants.
  *
- * This was one interface with fifteen optional fields, which made every field look
- * readable on every kind of constraint and left the compiler nothing to say about it.
- * The picker's own code showed what that costs: a label was chosen by
- * `branchRootName || sourceName || ontologyName || sourceId || ontologyId`, five
- * fallbacks standing in for a question nobody had written down.
- *
- * The names are kept exactly, because this is a published contract that hosts program
- * against and that crosses to the element as `constraintSet`. What changed is that each
- * variant now declares only its own fields, and the field a constraint cannot exist
- * without is required.
- *
- * The shared names are the reason this matters. `sourceId` is the term's IRI on a term,
- * the value set's IRI on a value set, and the *ontology's acronym* on a branch — three
- * meanings on one key, previously indistinguishable to a reader and to a compiler.
+ * Each variant declares only its own fields and requires the identifier it cannot exist
+ * without. Property names are part of the published `constraintSet` host contract, where
+ * `sourceId` carries different meanings by variant: the term's or property's IRI on a
+ * term or property, the value set's IRI on a value set, and the *ontology's acronym* on
+ * a branch.
  */
 interface ControlledTermCommon {
   links?: ConstraintLinks;

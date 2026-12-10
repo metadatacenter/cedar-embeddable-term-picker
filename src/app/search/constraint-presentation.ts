@@ -22,10 +22,8 @@ export function constraintKind(c: ControlledTermConfig): string {
 /**
  * What an author reads on a constraint row.
  *
- * A switch rather than five fallbacks. The old chain,
- * `branchRootName || sourceName || ontologyName || sourceId || ontologyId`, worked by
- * knowing which fields happened to be absent on which kind — so it read as a puzzle
- * and it silently picked the wrong field the moment a variant grew one.
+ * Dispatches by `sourceType` rather than a flat fallback chain so adding a field to
+ * one variant cannot silently shadow another.
  */
 export function constraintLabel(c: ControlledTermConfig): string {
   switch (c.sourceType) {
@@ -43,13 +41,7 @@ export function constraintLabel(c: ControlledTermConfig): string {
   }
 }
 
-/**
- * The identifier the constraint names: an ontology, a branch root, a term, a list.
- *
- * One question with four answers, which the template used to ask as
- * `c.uri || c.branchRootId || c.sourceId` in one place and `c.uri || c.sourceId` in
- * another — two chains that disagreed about branches.
- */
+/** The identifier the constraint names: an ontology, branch root, term, property, or value set. */
 export function constraintUri(c: ControlledTermConfig): string {
   switch (c.sourceType) {
     case 'ontology-branch':

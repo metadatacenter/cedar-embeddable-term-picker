@@ -72,16 +72,32 @@ export class ConstraintTableComponent {
   /** Gives each constraint of the set its row's id, before any row's key is read. */
   private readonly keyedRows = computed(() => {
     const rows = this.set().constraints;
-    const departed = this.shownRows.filter((row) => !rows.includes(row));
-    rows.forEach((row, index) => {
-      if (this.rowIds.has(row)) return;
-      const named = rowNames(row);
-      const same = departed.filter((gone) => rowNames(gone) === named);
-      const continued = same.find((gone) => this.shownRows.indexOf(gone) === index) ?? same[0];
-      if (continued !== undefined) departed.splice(departed.indexOf(continued), 1);
-      const id = continued === undefined ? undefined : this.rowIds.get(continued);
+    const currentSet = new Set(rows);
+    const departedByName = new Map<string, Array<{ row: ControlledTermConfig; index: number }>>();
+    for (const [oldIndex, gone] of this.shownRows.entries()) {
+      if (currentSet.has(gone)) continue;
+      const named = rowNames(gone);
+      let bucket = departedByName.get(named);
+      if (!bucket) {
+        bucket = [];
+        departedByName.set(named, bucket);
+      }
+      bucket.push({ row: gone, index: oldIndex });
+    }
+
+    for (const [index, row] of rows.entries()) {
+      if (this.rowIds.has(row)) continue;
+      let id: number | undefined;
+      if (departedByName.size > 0) {
+        const bucket = departedByName.get(rowNames(row));
+        if (bucket && bucket.length > 0) {
+          const matchPos = bucket.findIndex((entry) => entry.index === index);
+          const continued = matchPos >= 0 ? bucket.splice(matchPos, 1)[0] : bucket.shift();
+          if (continued !== undefined) id = this.rowIds.get(continued.row);
+        }
+      }
       this.rowIds.set(row, id ?? this.nextRowId++);
-    });
+    }
     this.shownRows = rows;
     return rows;
   });

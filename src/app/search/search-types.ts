@@ -148,10 +148,6 @@ export interface ValueSetHit extends HitBase {
   readonly matchedTerms?: readonly TermRef[];
 }
 
-/**
- * A hit, discriminated by `type` — a union rather than one shape with optional everything, so a
- * row that reads `termBaseIri` cannot be handed a class.
- */
 export type PropertyKind = 'object' | 'datatype' | 'annotation';
 export interface PropertyHit extends HitBase {
   readonly type: 'property';
@@ -180,6 +176,10 @@ export interface PropertyHierarchy {
   readonly children: readonly PropertySummary[];
   readonly offset: number;
 }
+/**
+ * A hit, discriminated by `type` — a union rather than one shape with optional everything, so a
+ * row that reads `termBaseIri` cannot be handed a class.
+ */
 export type Hit = ClassHit | BranchHit | OntologyHit | ValueSetHit | PropertyHit;
 
 /**
@@ -322,7 +322,7 @@ export interface Selection {
    */
   readonly noun: 'term' | 'branch' | 'ontology' | 'valueSet' | 'property';
   readonly what: string;
-  /** How much a branch or a value set brings with it. Absent for a term and for an ontology. */
+  /** How much a branch or a value set brings with it. Absent for a term, an ontology, and a property. */
   readonly descendants?: number | undefined;
   readonly acronym: string;
   /** The source the chosen thing comes from, by the system and acronym that address it. */
@@ -337,6 +337,6 @@ export interface Selection {
   readonly superseded?: boolean | undefined;
   /** What the source says the chosen term means, where it says anything. */
   readonly definition?: string | undefined;
-  /** What addresses it: the term's own IRI, a branch's root, or the ontology's. */
+  /** What addresses it: the term's or property's IRI, a branch's or value set's base IRI, or the ontology's IRI. */
   readonly iri?: string | undefined;
 }

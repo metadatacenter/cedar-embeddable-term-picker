@@ -93,7 +93,7 @@ const PROPERTY = { iri: 'urn:part', kind: 'object', label: 'part of', obsolete: 
 
 /** An acronym of 24 characters without a space, longer than a row at 320 CSS px can show whole. */
 const LONG_ACRONYM = 'OBOEXTENDEDANATOMYSUBSET';
-/** A release of 20 characters, the longest a row shows whole rather than shortened in the middle. */
+/** A 20-character release label, within the 24ch width cap of the version column. */
 const LONG_RELEASE = '2026-06-30.build.417';
 
 /**
@@ -435,8 +435,8 @@ async function answeredLong(page: Page): Promise<void> {
 }
 
 /**
- * Each kind of result row, with a group's rows unfolded under its heading, and what its release does
- * at 320 CSS px: give way to the row's other parts, show whole, or not appear.
+ * Each kind of result row, with a group's rows unfolded under its heading, and whether its release
+ * shows whole or is absent at 320 CSS px.
  */
 const LONG_STATES: Readonly<Record<string, { reach: (page: Page) => Promise<void>; release: 'whole' | 'absent' }>> = {
   'the terms tab': { reach: (page) => picker(page).locator('.rowhead').first().click(), release: 'whole' },
