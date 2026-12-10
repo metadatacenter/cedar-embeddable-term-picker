@@ -434,6 +434,8 @@ button {
   font-size: var(--_cetp-font-size-small);
   white-space: nowrap;
   cursor: pointer;
+  content-visibility: auto;
+  contain-intrinsic-size: auto var(--cedar-control-height-default);
 
   &.on {
     background: var(--_cetp-selection-surface);
@@ -545,6 +547,11 @@ button {
   &.group {
     display: block;
     padding: 0;
+
+    &:not(.open) {
+      content-visibility: auto;
+      contain-intrinsic-size: auto 2.25rem;
+    }
   }
 }
 
@@ -701,6 +708,8 @@ button.of {
   gap: var(--cedar-space-1);
   color: var(--_cetp-color-muted);
   white-space: nowrap;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 1.5rem;
 
   &.spine {
     color: var(--_cetp-color-text);
@@ -1151,7 +1160,7 @@ $release-count-frame: 3 * tokens.$space-1 + tokens.$icon-size-small;
 // group shows a release count, the acronym leaves that room too, so the release is not squeezed to
 // nothing. Where it shows none, the room kept for one already holds it, and the
 // acronym keeps its width.
-.children:has(.child > button.of) .child .grow:has(.under) .who {
+.children.has-releases .child .grow.has-under .who {
   max-width: max(2.5em, var(--_cetp-acronym-room) - #{tokens.$space-1} - 2.5 * var(--_cetp-font-size-small));
 }
 
@@ -1481,7 +1490,7 @@ $release-count-frame: 3 * tokens.$space-1 + tokens.$icon-size-small;
   .under .bare-parent {
     display: inline;
   }
-  .under:has(> .bare-parent)::before {
+  .under.bare::before {
     content: '· ' / '';
   }
   // A tighter gap keeps the tabs on one row while few of them carry a count. A count on every

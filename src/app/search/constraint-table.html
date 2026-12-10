@@ -15,18 +15,18 @@
           @if (c.sourceType === 'ontology-branch') {
           <details>
             <summary>
-              <span class="constraint-kind">{{ constraintKind(c) | translate }}</span> {{ constraintLabel(c) }}
+              <span class="constraint-kind">{{ localizer.t(constraintKind(c)) }}</span> {{ constraintLabel(c) }}
             </summary>
             <dl>
-              <dt>{{ 'table.identifier' | translate }}</dt>
+              <dt>{{ localizer.t('table.identifier') }}</dt>
               <dd>{{ constraintUri(c) }}</dd>
-              <dt>{{ 'table.sourceIdentity' | translate }}</dt>
-              <dd>{{ c.iri || ('table.notRecorded' | translate) }}</dd>
-              <dt>{{ 'table.versionPin' | translate }}</dt>
-              <dd>{{ c.version?.id || ('table.latest' | translate) }} {{ c.version?.effectiveDate }}</dd>
+              <dt>{{ localizer.t('table.sourceIdentity') }}</dt>
+              <dd>{{ c.iri || localizer.t('table.notRecorded') }}</dd>
+              <dt>{{ localizer.t('table.versionPin') }}</dt>
+              <dd>{{ c.version?.id || localizer.t('table.latest') }} {{ c.version?.effectiveDate }}</dd>
             </dl>
             <label
-              >{{ 'table.maximumDepth' | translate }}
+              >{{ localizer.t('table.maximumDepth') }}
               <input
                 spellcheck="false"
                 type="number"
@@ -38,22 +38,20 @@
                 (change)="changeDepth(i, $event)"
             /></label>
             <!-- A bare 0 reads as no levels at all, and it means the opposite. -->
-            <p class="depth-hint" [id]="'depth-hint-' + i">{{ 'table.depthHint' | translate }}</p>
+            <p class="depth-hint" [id]="'depth-hint-' + i">{{ localizer.t('table.depthHint') }}</p>
           </details>
           } @else {
           <span
             [title]="
-              'table.rowTitle'
-                | translate
-                  : {
-                      uri: constraintUri(c),
-                      source: c.iri || constraintAcronym(c),
-                      version: c.version?.id || ('common.latest' | translate),
-                    }
+              localizer.t('table.rowTitle', {
+                uri: constraintUri(c),
+                source: c.iri || constraintAcronym(c),
+                version: c.version?.id || localizer.t('common.latest'),
+              })
             "
           >
             <span class="constraint-kind" [class.term-kind]="c.sourceType === 'ontology-term'"
-              >{{ constraintKind(c) | translate }}</span
+              >{{ localizer.t(constraintKind(c)) }}</span
             >
             {{ constraintLabel(c) }}
           </span>
@@ -63,8 +61,8 @@
           <span>{{ constraintAcronym(c) }}</span
           ><small>
             · {{ c.sourceSystem || 'bioportal' }} · @if (c.version?.id) { {{ c.version.declaredVersion ||
-            c.version.effectiveDate || ('common.pinned' | translate) }} } @else {
-            <em>{{ 'common.latest' | translate }}</em> } @if (hashes()[i]; as hash) { ·
+            c.version.effectiveDate || localizer.t('common.pinned') }} } @else {
+            <em>{{ localizer.t('common.latest') }}</em> } @if (hashes()[i]; as hash) { ·
             <code class="hash" [title]="hash">{{ shortHash(hash) }}</code> }
           </small>
         </td>
@@ -73,7 +71,7 @@
             type="button"
             (click)="removeConstraint(i)"
             [attr.aria-label]="localizer.t('table.removeConstraint', { number: i + 1 })"
-            [title]="'table.removeConstraintTitle' | translate"
+            [title]="localizer.t('table.removeConstraintTitle')"
           >
             <cetp-icon name="delete" />
           </button>

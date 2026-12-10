@@ -1,5 +1,7 @@
 /** Whether a value is an object of data rather than an array or a built-in such as a date. */
 function isRecord(value: object): value is Record<string, unknown> {
+  const proto = Object.getPrototypeOf(value);
+  if (proto === Object.prototype || proto === null) return true;
   return Object.prototype.toString.call(value) === '[object Object]';
 }
 
@@ -16,17 +18,20 @@ export function plainCopy<T>(value: T): T {
   const copies = new Map<object, unknown>();
   const copy = (item: unknown): unknown => {
     if (item === null || typeof item !== 'object') return item;
-    if (copies.has(item)) return copies.get(item);
+    const hit = copies.get(item);
+    if (hit !== undefined) return hit;
     if (Array.isArray(item)) {
-      const members: unknown[] = [];
+      const members = new Array<unknown>(item.length);
       copies.set(item, members);
-      for (const member of item) members.push(copy(member));
+      for (let i = 0; i < item.length; i++) members[i] = copy(item[i]);
       return members;
     }
     if (!isRecord(item)) return item;
     const fields: Record<string, unknown> = {};
     copies.set(item, fields);
-    for (const key of Object.keys(item)) fields[key] = copy(item[key]);
+    for (const key in item) {
+      if (Object.hasOwn(item, key)) fields[key] = copy(item[key]);
+    }
     return fields;
   };
   // The copy has the shape of what it was made from, which the compiler cannot follow through the

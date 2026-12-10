@@ -58,13 +58,22 @@ export function languageOf(value: unknown): CetpLanguage {
  * English or a Hungarian picker. Null where there is no tag or it is not a well-formed BCP 47 tag,
  * and the label then takes the picker's language.
  */
+const LANGUAGE_TAG_CACHE_LIMIT = 512;
+const languageTagCache = new Map<string, string | null>();
+
 export function languageTag(tag: string | undefined): string | null {
   if (!tag) return null;
+  const cached = languageTagCache.get(tag);
+  if (cached !== undefined) return cached;
+  let resolved: string | null;
   try {
-    return Intl.getCanonicalLocales(tag)[0] ?? null;
+    resolved = Intl.getCanonicalLocales(tag)[0] ?? null;
   } catch {
-    return null;
+    resolved = null;
   }
+  if (languageTagCache.size >= LANGUAGE_TAG_CACHE_LIMIT) languageTagCache.clear();
+  languageTagCache.set(tag, resolved);
+  return resolved;
 }
 
 /** Text the picker states itself, identified by its key in the translation files. */
@@ -182,13 +191,26 @@ export class Localizer {
    * The other numbers a phrase takes, a position, a limit or an HTTP status, read the same way.
    */
   t(key: string, params?: InterpolationParameters): string {
+    if (params === undefined) {
+      const cache = this.staticCache();
+      const hit = cache.get(key);
+      if (hit !== undefined) return hit;
+      const text: unknown = this.translations.instant(key);
+      const resolved = typeof text === 'string' ? text : key;
+      cache.set(key, resolved);
+      return resolved;
+    }
     this.language();
-    const written =
-      params &&
-      Object.fromEntries(
-        Object.entries(params).map(([name, value]) => [name, typeof value === 'number' ? this.number(value) : value]),
-      );
-    const text: unknown = this.translations.instant(key, written);
+    let written: InterpolationParameters | undefined;
+    for (const name in params) {
+      if (!Object.hasOwn(params, name)) continue;
+      const value = params[name];
+      if (typeof value === 'number') {
+        if (written === undefined) written = { ...params };
+        written[name] = this.number(value);
+      }
+    }
+    const text: unknown = this.translations.instant(key, written ?? params);
     return typeof text === 'string' ? text : key;
   }
 
@@ -214,7 +236,12 @@ export class Localizer {
 
   /** A count, grouped the way the active language groups digits. */
   number(value: number): string {
-    return this.numbers().format(value);
+    const cache = this.numberCache();
+    const hit = cache.get(value);
+    if (hit !== undefined) return hit;
+    const formatted = this.numbers().format(value);
+    if (cache.size < 2048) cache.set(value, formatted);
+    return formatted;
   }
 
   /**
@@ -222,6 +249,14 @@ export class Localizer {
    * shows a count a row, and `toLocaleString` builds a formatter for each call.
    */
   private readonly numbers = computed(() => new Intl.NumberFormat(NUMBER_LOCALES[this.language()]));
+  private readonly staticCache = computed(() => {
+    this.language();
+    return new Map<string, string>();
+  });
+  private readonly numberCache = computed(() => {
+    this.language();
+    return new Map<number, string>();
+  });
 }
 
 /**
