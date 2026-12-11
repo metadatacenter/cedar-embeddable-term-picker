@@ -83,6 +83,16 @@ describe('a search answer', () => {
     expect(valid({ sourceSystem: 'bioportal' })).toBe(false);
   });
 
+  it('holds the name a source carries to text, which the picker shows and matches the query against', () => {
+    const valid = (source: Record<string, unknown>) =>
+      validSearchResponse({ ...envelope('class', hits.class), sources: [{ ...base, ...source }] });
+    expect(valid({})).toBe(true);
+    expect(valid({ sourceName: 'Human Disease Ontology' })).toBe(true);
+    for (const wrong of [3, null, ['Human Disease Ontology'], { en: 'Human Disease Ontology' }]) {
+      expect(valid({ sourceName: wrong })).toBe(false);
+    }
+  });
+
   it('holds each release a source names to text labels, which the picker shows', () => {
     const valid = (source: Record<string, unknown>) =>
       validSearchResponse({ ...envelope('class', hits.class), sources: [{ ...base, ...source }] });

@@ -119,6 +119,8 @@ export function validSearchResponse(value: unknown): value is SearchResponse {
       !object(source) ||
       !text(source['sourceAcronym']) ||
       !text(source['sourceSystem']) ||
+      // A name is shown beside the acronym and matched against the query as text.
+      !absentOr(source['sourceName'], 'string') ||
       !links(source['links']) ||
       (source['version'] !== undefined && !release(source['version'])) ||
       (source['versions'] !== undefined &&
