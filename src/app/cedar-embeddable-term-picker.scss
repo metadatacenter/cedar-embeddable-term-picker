@@ -377,6 +377,37 @@ button {
   }
 }
 
+.narrowing-sort {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cedar-space-1);
+  padding: 0 var(--cedar-space-3) var(--cedar-space-1);
+
+  button {
+    min-height: 24px;
+    padding: 0 var(--cedar-space-2);
+    border: 1px solid transparent;
+    border-radius: tokens.$radius;
+    background: transparent;
+    color: var(--_cetp-color-muted);
+    font: inherit;
+    font-size: var(--_cetp-font-size-small);
+    cursor: pointer;
+
+    &:hover {
+      color: var(--_cetp-color-text);
+      background: var(--_cetp-color-surface);
+    }
+
+    &[aria-pressed='true'] {
+      color: var(--_cetp-color-text);
+      font-weight: var(--cedar-font-weight-medium);
+      background: var(--_cetp-color-surface);
+      border-color: tokens.$control-border-default;
+    }
+  }
+}
+
 // Naming the column, once, above the list. The release panel heads its columns the same way, and
 // for the same reason: a row of bare figures beside a name explains nothing.
 .candidates-head {

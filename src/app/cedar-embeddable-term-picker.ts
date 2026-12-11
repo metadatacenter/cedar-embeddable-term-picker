@@ -993,8 +993,27 @@ export class CedarEmbeddableTermPicker {
   /** What the ranking in the air was asked for, or null where none is. */
   private rankingFor: string | null = null;
 
+  /** How the narrowing panel orders its ontology candidates: by match count, relevance, or A–Z. */
+  protected readonly narrowingOrder = signal<'matches' | 'relevance' | 'alpha'>('matches');
+
+  private narrowingServerOrder(): 'matches' | 'relevance' {
+    return this.narrowingOrder() === 'relevance' ? 'relevance' : 'matches';
+  }
+
+  protected setNarrowingOrder(order: 'matches' | 'relevance' | 'alpha'): void {
+    if (this.narrowingOrder() === order) return;
+    this.narrowingOrder.set(order);
+    if (order !== 'alpha' && this.choosingNarrowing() && this.candidatesFor() !== this.candidateKey()) {
+      void this.loadCandidates();
+    }
+  }
+
   private candidateKey(): string {
-    return JSON.stringify([trimmedQuery(this.text()), serverBase(this.terminologyBaseUrl()) ?? null]);
+    return JSON.stringify([
+      trimmedQuery(this.text()),
+      serverBase(this.terminologyBaseUrl()) ?? null,
+      this.narrowingServerOrder(),
+    ]);
   }
 
   /**
@@ -1049,18 +1068,24 @@ export class CedarEmbeddableTermPicker {
     });
   });
 
-  /** The candidate view-models currently matching the filter box. */
+  /** The candidate view-models currently matching the filter box, in the chosen narrowing order. */
   protected readonly visibleCandidateVMs = computed<readonly CandidateVM[]>(() => {
     const wanted = searchKey(this.narrowingFilter().trim());
     const all = this.candidateVMs();
+    let matched: readonly CandidateVM[];
     if (wanted === '') {
-      return all;
-    }
-    const matched: CandidateVM[] = [];
-    for (const vm of all) {
-      if (vm.searchAcronym.includes(wanted) || vm.searchName.includes(wanted)) {
-        matched.push(vm);
+      matched = all;
+    } else {
+      const filtered: CandidateVM[] = [];
+      for (const vm of all) {
+        if (vm.searchAcronym.includes(wanted) || vm.searchName.includes(wanted)) {
+          filtered.push(vm);
+        }
       }
+      matched = filtered;
+    }
+    if (this.narrowingOrder() === 'alpha') {
+      return [...matched].sort((a, b) => a.candidate.sourceAcronym.localeCompare(b.candidate.sourceAcronym));
     }
     return matched;
   });
@@ -2072,7 +2097,7 @@ export class CedarEmbeddableTermPicker {
           {
             query,
             types: ['ontology'],
-            ontologyOrder: 'matches',
+            ontologyOrder: this.narrowingServerOrder(),
             page,
             pageSize: NARROWING_PAGE,
           },

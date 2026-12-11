@@ -151,7 +151,12 @@ export function validSearchResponse(value: unknown): value is SearchResponse {
         !links(hit['links'])
       )
         return false;
-      if (!refs(hit['path'], checkIri) || !refs(hit['examples'], checkIri) || !refs(hit['matchedTerms'], checkIri))
+      if (
+        !refs(hit['path'], checkIri) ||
+        !refs(hit['examples'], checkIri) ||
+        !refs(hit['matchedTerms'], checkIri) ||
+        !absentOr(hit['imported'], 'boolean')
+      )
         return false;
       for (const key of ['matchedLabels', 'names']) {
         const labels = hit[key];

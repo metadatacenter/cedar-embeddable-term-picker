@@ -314,6 +314,8 @@
             <span class="dim name" [title]="row.sourceName">· {{ row.sourceName }}</span>
             @if (row.authority) {
             <span class="meta inline dim from">· {{ row.authority }}</span>
+            } @if (row.hit.imported) {
+            <span class="meta inline dim">· {{ 'results.imported' | translate }}</span>
             } @if (row.apart) {
             <span class="meta inline dim under" [class.bare]="!row.byId" [title]="row.apart"
               >@if (row.byId) {·
@@ -581,6 +583,25 @@
           (input)="narrowingFilter.set($any($event.target).value)"
         />
       </label>
+      <div class="narrowing-sort" role="group" [attr.aria-label]="'narrowing.sortLabel' | translate">
+        <button
+          type="button"
+          [attr.aria-pressed]="narrowingOrder() === 'matches'"
+          (click)="setNarrowingOrder('matches')"
+        >
+          {{ 'narrowing.sortMatches' | translate }}
+        </button>
+        <button
+          type="button"
+          [attr.aria-pressed]="narrowingOrder() === 'relevance'"
+          (click)="setNarrowingOrder('relevance')"
+        >
+          {{ 'narrowing.sortRecommended' | translate }}
+        </button>
+        <button type="button" [attr.aria-pressed]="narrowingOrder() === 'alpha'" (click)="setNarrowingOrder('alpha')">
+          {{ 'narrowing.sortAlpha' | translate }}
+        </button>
+      </div>
       <!--
       The column on the right is how many of each ontology's terms the query matched, which is the
       whole reason the list is in this order — and it was a bare figure until it was named.

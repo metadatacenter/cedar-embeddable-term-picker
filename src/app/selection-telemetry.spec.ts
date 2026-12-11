@@ -224,4 +224,49 @@ describe('Shadow selection telemetry', () => {
     });
     expect(client.recorded).toEqual([]);
   });
+
+  it('switches narrowing panel sort between matches, recommended, and client-side A–Z', async () => {
+    const fixture = await runPicker('constraint');
+    const picker = fixture.componentInstance;
+
+    await picker['openNarrowing']();
+    // Default 'matches': NCIT (950) before MELO (38).
+    expect(picker['visibleCandidateVMs']().map((vm) => vm.candidate.sourceAcronym)).toEqual(['NCIT', 'MELO']);
+
+    // Switch to 'alpha': sorts alphabetically on the client without refetching.
+    picker['setNarrowingOrder']('alpha');
+    expect(picker['visibleCandidateVMs']().map((vm) => vm.candidate.sourceAcronym)).toEqual(['MELO', 'NCIT']);
+
+    // Switch to 'relevance': re-fetches with ontologyOrder: 'relevance' (MELO before NCIT).
+    picker['setNarrowingOrder']('relevance');
+    await vi.runAllTimersAsync();
+    expect(picker['visibleCandidateVMs']().map((vm) => vm.candidate.sourceAcronym)).toEqual(['MELO', 'NCIT']);
+  });
+
+  it('renders a dim imported cue only on hits flagged imported', async () => {
+    const fixture = await runPicker('constraint');
+    const picker = fixture.componentInstance;
+    const importedHit: ClassHit = {
+      ...CLASS_HITS[2]!,
+      sourceAcronym: 'GENEPIO',
+      termIri: 'http://purl.obolibrary.org/obo/DOID_1909',
+      imported: true,
+    };
+    const current = picker['response']()!;
+    picker['response'].set({
+      ...current,
+      results: {
+        ...current.results,
+        class: { ...current.results.class!, collection: [CLASS_HITS[0]!, importedHit] },
+      },
+    });
+    const group = picker['labelGroups']()[0]!;
+    picker['toggle'](group.key, group.hits);
+    fixture.detectChanges();
+
+    const rows = [...(fixture.nativeElement.shadowRoot as ShadowRoot).querySelectorAll('.child')];
+    expect(rows).toHaveLength(2);
+    expect(rows[0]!.textContent).not.toContain('imported');
+    expect(rows[1]!.textContent).toContain('imported');
+  });
 });
