@@ -210,6 +210,35 @@ describe('picker selection and browsing', () => {
       expect(picker['picked']()).toBe(melanoma);
     });
 
+    it('holds the open group of each tab apart, though a term and a branch share its label', async () => {
+      const branch: BranchHit = { ...disease, termBaseIri: `${DOID}1909`, termBaseLabel: 'melanoma' };
+      client.search.mockResolvedValue({
+        ...answer,
+        results: {
+          ...answer.results,
+          branch: { totalCount: 1, countCapped: false, page: 1, pageSize: 25, collection: [branch] },
+        },
+      });
+      const { fixture, picker } = setup();
+      await vi.advanceTimersByTimeAsync(1000);
+      const open = () => {
+        fixture.detectChanges();
+        return (fixture.nativeElement as HTMLElement).shadowRoot!.querySelectorAll('.row.group.open').length;
+      };
+      picker['toggle']('melanoma', [melanoma]);
+      expect(open()).toBe(1);
+      picker['showTab']('branch');
+      expect(open()).toBe(0);
+      expect(picker['expanded']()).toBeNull();
+      picker['toggle']('melanoma', [branch]);
+      expect(open()).toBe(1);
+      picker['toggle']('melanoma');
+      expect(open()).toBe(0);
+      picker['showTab']('class');
+      expect(picker['expanded']()).toBe('melanoma');
+      expect(open()).toBe(1);
+    });
+
     it('picks the first row of a fold it opens, unless one of its rows is already picked', () => {
       const { picker } = setup();
       const other = { ...melanoma, sourceAcronym: 'NCIT', termIri: 'urn:ncit' };

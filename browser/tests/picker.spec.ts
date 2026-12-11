@@ -1759,6 +1759,8 @@ for (const width of [375, 1440]) {
       await picker.getByRole('tab', { name: new RegExp(`^${tab}`) }).click();
       const panel = picker.getByRole('tabpanel', { name: new RegExp(`^${tab}`) });
       await panel.waitFor();
+      // Each tab keeps its own open group, so the branch group is opened on its own tab.
+      if (tab === 'Branches') await panel.locator('.rowhead').first().click();
       const release = panel.locator('button.of').first();
       await release.scrollIntoViewIfNeeded();
       const box = (await release.boundingBox())!;

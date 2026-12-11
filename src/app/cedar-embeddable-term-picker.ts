@@ -908,7 +908,15 @@ export class CedarEmbeddableTermPicker {
    * Hungarian announcement.
    */
   protected readonly announcement = signal<readonly Passage[]>([]);
-  protected readonly expanded = signal<string | null>(null);
+
+  /**
+   * The group open on each tab, by the label or key that tab folds its rows by.
+   *
+   * Per tab, as the picks are. The terms tab and the branches tab fold by label, so one signal for
+   * both opened a branch group as the author opened the term of the same name.
+   */
+  private readonly expandedByTab = signal<Readonly<Partial<Record<SearchKind, string | null>>>>({});
+  protected readonly expanded = computed(() => this.expandedByTab()[this.activeTab()] ?? null);
 
   /**
    * The row an author has clicked.
@@ -1378,7 +1386,7 @@ export class CedarEmbeddableTermPicker {
     this.selectionProblem.set(null);
     this.picksByTab.set({});
     this.marked.set(null);
-    this.expanded.set(null);
+    this.expandedByTab.set({});
     this.pages.set({});
     // A first page that came back short is the whole list, so nothing is asked for after it.
     this.exhausted.set(
@@ -2769,7 +2777,8 @@ export class CedarEmbeddableTermPicker {
    */
   protected toggle(label: string, hits: readonly Hit[] = []): void {
     const opening = this.expanded() !== label;
-    this.expanded.update((open) => (open === label ? null : label));
+    const tab = this.activeTab();
+    this.expandedByTab.update((open) => ({ ...open, [tab]: opening ? label : null }));
     const first = hits[0];
     if (opening && first !== undefined && !hits.some((hit) => this.isSelected(hit))) {
       this.setPick(first);
