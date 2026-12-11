@@ -566,6 +566,17 @@ describe('picker selection and browsing', () => {
       expect(picker['pageOf']('class')).toBe(1);
     });
 
+    it('ends the list at a full page that adds nothing new, so a server repeating a page is not asked without end', async () => {
+      const { picker } = setup();
+      client.search.mockResolvedValue(page(25));
+      await picker['run']('melanoma');
+      await picker['loadMore']('class');
+      expect(picker['isExhausted']('class')).toBe(true);
+      for (let i = 0; i < 5; i++) await picker['loadMore']('class');
+      expect(client.search).toHaveBeenCalledTimes(2);
+      expect(picker['response']()?.results.class?.collection).toHaveLength(25);
+    });
+
     it('ends the list at a short first page, and asks for no second', async () => {
       const { picker } = setup();
       client.search.mockResolvedValueOnce(page(3));

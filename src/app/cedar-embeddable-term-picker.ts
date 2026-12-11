@@ -2318,6 +2318,10 @@ export class CedarEmbeddableTermPicker {
         }
       }
       for (const hit of fresh) seen.add(this.keyOf(hit));
+      // A full page with nothing new on it ends the list too, as it ends the narrowing panel's
+      // ranking. A server that ignores the page asked for repeats one page, and filling the box
+      // would otherwise ask it for the next one without end.
+      if (fresh.length === 0) this.exhausted.update((done) => ({ ...done, [kind]: true }));
       const combined = fresh.length === 0 ? existing : [...existing, ...fresh];
       this.pageSeenKeys[kind] = { source: combined, keys: seen };
       // A later page names ontologies the first did not, and a row reads its source from the
