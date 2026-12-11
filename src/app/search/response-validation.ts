@@ -155,7 +155,13 @@ export function validSearchResponse(value: unknown): value is SearchResponse {
         const labels = hit[key];
         if (
           labels !== undefined &&
-          (!Array.isArray(labels) || !labels.every((label) => object(label) && text(label['label'])))
+          (!Array.isArray(labels) ||
+            !labels.every(
+              (label) =>
+                object(label) &&
+                text(label['label']) &&
+                (label['language'] === undefined || typeof label['language'] === 'string'),
+            ))
         )
           return false;
       }

@@ -128,10 +128,10 @@ describe('picker selection and browsing', () => {
   describe('what identifies a row', () => {
     it('keys each kind by what addresses it, so two kinds sharing an IRI stay apart', () => {
       const { picker } = setup();
-      const bpKey = 'bioportal\u0000';
-      expect(picker['keyOf'](melanoma)).toBe(`class:${bpKey}DOID:${DOID}1909`);
-      expect(picker['keyOf'](disease)).toBe(`branch:${bpKey}DOID:${DOID}4`);
-      expect(picker['keyOf'](ontology)).toBe(`ontology:${bpKey}DOID`);
+      const doidSource = JSON.stringify(['bioportal', 'DOID']);
+      expect(picker['keyOf'](melanoma)).toBe(JSON.stringify(['class', doidSource, `${DOID}1909`]));
+      expect(picker['keyOf'](disease)).toBe(JSON.stringify(['branch', doidSource, `${DOID}4`]));
+      expect(picker['keyOf'](ontology)).toBe(JSON.stringify(['ontology', doidSource]));
       // An acronym is its system's own, so the same acronym in another system is another row.
       expect(picker['keyOf']({ ...melanoma, sourceSystem: 'agroportal' })).not.toBe(picker['keyOf'](melanoma));
       expect(
@@ -142,7 +142,7 @@ describe('picker selection and browsing', () => {
           termBaseIri: 'urn:sex',
           termBaseLabel: 'Sex',
         }),
-      ).toBe(`valueSet:${bpKey}CEDARVS:urn:sex`);
+      ).toBe(JSON.stringify(['valueSet', JSON.stringify(['bioportal', 'CEDARVS']), 'urn:sex']));
       expect(
         picker['keyOf']({
           type: 'property',
@@ -155,7 +155,7 @@ describe('picker selection and browsing', () => {
           obsolete: false,
           hasChildren: false,
         }),
-      ).toBe(`property:${bpKey}RO:object:urn:part:pin`);
+      ).toBe(JSON.stringify(['property', JSON.stringify(['bioportal', 'RO']), 'object', 'urn:part', 'pin']));
     });
 
     it('records a term by its IRI, a branch by its root and an ontology by its acronym', () => {

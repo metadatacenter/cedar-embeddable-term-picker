@@ -10,7 +10,7 @@ export function constraintKind(c: ControlledTermConfig): string {
     'value-set': 'table.kind.valueSet',
     'ontology-property': 'table.kind.ontologyProperty',
   };
-  return kinds[c.sourceType] ?? '';
+  return Object.hasOwn(kinds, c.sourceType) ? (kinds[c.sourceType] ?? '') : '';
 }
 
 /*
