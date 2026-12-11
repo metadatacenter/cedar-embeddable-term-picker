@@ -1453,6 +1453,63 @@ describe('picker selection and browsing', () => {
     });
   });
 
+  describe('the narrowing panel beside a short or failed ranking', () => {
+    const ranking = (collection: OntologyHit[]): SearchResponse => ({
+      ...answer,
+      results: { ontology: { totalCount: collection.length, countCapped: false, page: 1, pageSize: 25, collection } },
+    });
+    const noneHolds = 'No ontology holds a term matching that search.';
+    const panelText = (fixture: { nativeElement: HTMLElement; detectChanges(): void }) => {
+      fixture.detectChanges();
+      return fixture.nativeElement.shadowRoot?.querySelector('.candidates')?.textContent ?? '';
+    };
+
+    it('keeps the ranking of a two-character query that the search then declines', async () => {
+      const { fixture, picker } = setup();
+      await vi.advanceTimersByTimeAsync(1000);
+      client.search.mockResolvedValue(ranking([ontology]));
+      picker['text'].set('ce');
+      fixture.detectChanges();
+      await vi.advanceTimersByTimeAsync(100);
+      await picker['openNarrowing']();
+      expect(picker['candidates']()).toEqual([ontology]);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(picker['error']()).toMatchObject({ key: expect.stringContaining('corpusQueryTooShort') });
+      expect(picker['candidates']()).toEqual([ontology]);
+      expect(panelText(fixture)).toContain('DOID');
+    });
+
+    it('finishes the ranking of a two-character query that is still in the air when the search declines', async () => {
+      const { fixture, picker } = setup();
+      await vi.advanceTimersByTimeAsync(1000);
+      let deliver!: (response: SearchResponse) => void;
+      client.search.mockReturnValueOnce(new Promise((resolve) => (deliver = resolve)));
+      picker['text'].set('ce');
+      fixture.detectChanges();
+      await vi.advanceTimersByTimeAsync(100);
+      const opening = picker['openNarrowing']();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(panelText(fixture)).not.toContain(noneHolds);
+      deliver(ranking([ontology]));
+      await opening;
+      expect(picker['candidates']()).toEqual([ontology]);
+      expect(panelText(fixture)).toContain('DOID');
+    });
+
+    it('says no ontology holds a match only once a ranking for the text has come back', async () => {
+      const { fixture, picker } = setup();
+      await vi.advanceTimersByTimeAsync(1000);
+      client.search.mockRejectedValueOnce(new Error('HTTP 503'));
+      await picker['openNarrowing']();
+      expect(picker['error']()).not.toBeNull();
+      expect(panelText(fixture)).not.toContain(noneHolds);
+      picker['closeNarrowing']();
+      client.search.mockResolvedValueOnce(ranking([]));
+      await picker['openNarrowing']();
+      expect(panelText(fixture)).toContain(noneHolds);
+    });
+  });
+
   describe('what asks the question again', () => {
     // Term types fix the tabs, so a change of mode leaves them as they were.
     const full: SearchResponse = {

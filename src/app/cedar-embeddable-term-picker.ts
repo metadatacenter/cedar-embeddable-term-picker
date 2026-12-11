@@ -972,13 +972,25 @@ export class CedarEmbeddableTermPicker {
 
   /**
    * What the candidates were ranked against, so the panel knows when they are stale: the text, and
-   * the server that ranked it. Another server holds other ontologies with other counts.
+   * the server that ranked it. Another server holds other ontologies with other counts. A ranking
+   * that fails or is cancelled leaves it as it was.
    */
-  private candidatesFor: string | null = null;
+  private readonly candidatesFor = signal<string | null>(null);
+
+  /** What the ranking in the air was asked for, or null where none is. */
+  private rankingFor: string | null = null;
 
   private candidateKey(): string {
     return JSON.stringify([trimmedQuery(this.text()), serverBase(this.terminologyBaseUrl()) ?? null]);
   }
+
+  /**
+   * Whether the candidates are the ranking of the text on screen.
+   *
+   * The panel says that no ontology holds a match only then. Said at any other time, the sentence
+   * stood beside a ranking that had failed, or in place of one that had been cancelled.
+   */
+  protected readonly rankedForText = computed(() => this.candidatesFor() === this.candidateKey());
 
   /** The candidates' source blocks by the pair that addresses each, which name them. */
   private readonly candidateSources = signal<ReadonlyMap<string, SourceBlock>>(new Map());
@@ -1322,7 +1334,15 @@ export class CedarEmbeddableTermPicker {
    */
   private declineCorpusWide(): void {
     this.inFlight?.abort();
-    this.clearCandidates();
+    // The panel ranks ontologies from two characters, one fewer than the search needs, so a ranking
+    // of this text, or one on its way, is kept. Anything older is cleared, and an open panel asks
+    // for the ranking of this text, as it does when a search is answered.
+    const key = this.candidateKey();
+    const ranking = this.rankingFor === key && this.candidatesInFlight?.signal.aborted === false;
+    if (this.candidatesFor() !== key && !ranking) {
+      this.clearCandidates();
+      if (this.choosingNarrowing()) void this.loadCandidates();
+    }
     this.settle(null);
     this.searching.set(false);
     this.error.set(phrase(countKey('errors.corpusQueryTooShort', MIN_CORPUS_QUERY), { count: MIN_CORPUS_QUERY }));
@@ -1332,7 +1352,7 @@ export class CedarEmbeddableTermPicker {
     this.candidatesInFlight?.abort();
     this.candidates.set([]);
     this.candidateSources.set(new Map());
-    this.candidatesFor = null;
+    this.candidatesFor.set(null);
   }
 
   /**
@@ -1465,7 +1485,7 @@ export class CedarEmbeddableTermPicker {
       // The ontologies on offer rank against the text, so new text makes them stale. An open panel
       // refills in place, keeping its rows until the new ones arrive; a closed one asks again when it
       // next opens. Narrowing re-asks with the same text, and leaves them as they are.
-      if (this.choosingNarrowing() && this.candidatesFor !== this.candidateKey()) {
+      if (this.choosingNarrowing() && this.candidatesFor() !== this.candidateKey()) {
         void this.loadCandidates();
       }
     } catch (failure: unknown) {
@@ -1830,13 +1850,13 @@ export class CedarEmbeddableTermPicker {
     this.choosingNarrowing.set(true);
     clearTimeout(this.narrowingTimer);
     this.narrowingTimer = setTimeout(() => this.showNarrowing());
-    if (this.candidatesFor === this.candidateKey()) {
+    if (this.candidatesFor() === this.candidateKey()) {
       return;
     }
     // Ranked for other text, so not worth showing even for the moment the new ranking takes.
     this.candidates.set([]);
     this.candidateSources.set(new Map());
-    this.candidatesFor = null;
+    this.candidatesFor.set(null);
     await this.loadCandidates();
   }
 
@@ -1989,7 +2009,7 @@ export class CedarEmbeddableTermPicker {
     const key = this.candidateKey();
     if (!this.rankable()) {
       this.candidates.set([]);
-      this.candidatesFor = key;
+      this.candidatesFor.set(key);
       return;
     }
     // Every ontology the query reaches, not the first page of them: the list is filtered in the
@@ -2004,6 +2024,7 @@ export class CedarEmbeddableTermPicker {
     const named = new Map<string, SourceBlock>();
     const signal = controller.signal;
     const ticket = ++this.candidateTicket;
+    this.rankingFor = key;
     this.loadingCandidates.set(true);
     try {
       const held = new Set<string>();
@@ -2104,7 +2125,10 @@ export class CedarEmbeddableTermPicker {
       return;
     } finally {
       // A later load owns the flag once it has started; this one only clears its own.
-      if (ticket === this.candidateTicket) this.loadingCandidates.set(false);
+      if (ticket === this.candidateTicket) {
+        this.loadingCandidates.set(false);
+        this.rankingFor = null;
+      }
     }
     if (!operation.current()) return;
     operation.finish();
@@ -2117,7 +2141,7 @@ export class CedarEmbeddableTermPicker {
     // a narrowed answer names only the ontologies it was narrowed to.
     this.candidateSources.set(named);
     this.candidates.set(found);
-    this.candidatesFor = key;
+    this.candidatesFor.set(key);
   }
 
   protected pageOf(kind: SearchKind): number {
