@@ -458,25 +458,22 @@ test('the bar says what is selected, and nothing before anything is', async ({ p
   // An ontology is every term in it, so a count of what sits under it would say nothing.
   await expect(chosen).not.toContainText('descendants');
 
-  // A fold is remembered by its label, and the same label folds a term row and a branch row, so a
-  // group can already be open when a tab is opened. Opening it again would close it.
-  const pickFirstUnder = async () => {
-    const children = page.locator('cedar-embeddable-term-picker .child');
-    if ((await children.count()) === 0) {
-      await page.locator('cedar-embeddable-term-picker .rowhead').first().click();
-    }
-    await children.first().click();
+  // Each tab keeps its own open group, so a group opened on one tab is closed on the next.
+  const pickFirstUnder = async (tab: string) => {
+    const panel = page.locator('cedar-embeddable-term-picker').getByRole('tabpanel', { name: new RegExp(`^${tab}`) });
+    await panel.locator('.rowhead').first().click();
+    await panel.locator('.child').first().click();
   };
 
   // The heading follows the tab, and a branch carries the size of what it brings with it.
   await page.locator('cedar-embeddable-term-picker .tab').nth(1).click();
-  await pickFirstUnder();
+  await pickFirstUnder('Branches');
   await expect(chosen.locator('.label')).toHaveText('Branch details');
   await expect(chosen).toContainText('descendants');
 
   // A term is one term: it has no size to state, only a name.
   await page.locator('cedar-embeddable-term-picker .tab').nth(0).click();
-  await pickFirstUnder();
+  await pickFirstUnder('Terms');
   await expect(chosen.locator('.label')).toHaveText('Term details');
   await expect(chosen.locator('.about .who')).toHaveText('National Cancer Institute Thesaurus (NCIT)');
   const sourceBox = await chosen.locator('.about').boundingBox();
