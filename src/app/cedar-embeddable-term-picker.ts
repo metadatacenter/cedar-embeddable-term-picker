@@ -164,6 +164,11 @@ function sameEntries<T>(a: readonly T[], b: readonly T[]): boolean {
   return a.length === b.length && JSON.stringify(a) === JSON.stringify(b);
 }
 
+/** Whether two values hold equal content, for a value derived from an object a host can copy. */
+function sameContent<T>(a: T, b: T): boolean {
+  return a === b || JSON.stringify(a) === JSON.stringify(b);
+}
+
 /** A mode as the input reads it, with anything that is not one of the three read as the default. */
 function selectionModeOf(value: unknown): SelectionMode {
   return SELECTION_MODES.find((mode) => mode === value) ?? 'constraints';
@@ -641,13 +646,18 @@ export class CedarEmbeddableTermPicker {
   readonly fieldConstraints = input<ControlledTermSet | undefined, ControlledTermSet | undefined>(undefined, {
     transform: plainCopy,
   });
-  protected readonly fieldScope = computed<ControlledTermSet | null>(() => {
-    const set = this.fieldConstraints();
-    if (this.selectionMode() !== 'term' || !CedarEmbeddableTermPicker.isConstraintSet(set)) return null;
-    // A constraint the set repeats is searched and shown once; two pins of one ontology stay two.
-    const constraints = [...new Map(searchableConstraints(set).map((c) => [constraintIdentity(c), c])).values()];
-    return constraints.length ? { constraints, actions: set.actions } : null;
-  });
+  // Compared by content, as `safeSources` is: a host's equal copy of the set is the same scope, and
+  // read as a new one it cancelled the search in the air and cleared the answer on screen.
+  protected readonly fieldScope = computed<ControlledTermSet | null>(
+    () => {
+      const set = this.fieldConstraints();
+      if (this.selectionMode() !== 'term' || !CedarEmbeddableTermPicker.isConstraintSet(set)) return null;
+      // A constraint the set repeats is searched and shown once; two pins of one ontology stay two.
+      const constraints = [...new Map(searchableConstraints(set).map((c) => [constraintIdentity(c), c])).values()];
+      return constraints.length ? { constraints, actions: set.actions } : null;
+    },
+    { equal: sameContent },
+  );
 
   private static isConstraintSet(value: unknown): value is ControlledTermSet {
     const entry = (candidate: unknown) => !!candidate && typeof candidate === 'object' && !Array.isArray(candidate);
