@@ -821,6 +821,15 @@ export class CedarEmbeddableTermPicker {
   }
 
   protected readonly text = linkedSignal(() => this.query());
+
+  /**
+   * The text a search sends, which white space around the query does not change.
+   *
+   * Its own signal so that what reads it follows the query rather than every keystroke. Read from
+   * the raw text, a space typed after an answered query sent the same search again, and the answer
+   * cleared the open group and the marked row.
+   */
+  private readonly queryText = computed(() => trimmedQuery(this.text()));
   protected readonly activeTab = signal<SearchKind>('class');
   protected readonly response = signal<SearchResponse | null>(null);
   private static readonly EMPTY_HITS: readonly Hit[] = [];
@@ -1282,7 +1291,7 @@ export class CedarEmbeddableTermPicker {
       this.narrowedTo();
       const tabs = this.tabs();
       if (!tabs.includes(untracked(() => this.activeTab()))) this.activeTab.set(tabs[0] ?? 'class');
-      const query = trimmedQuery(this.text());
+      const query = this.queryText();
       const sources = this.effectiveSources();
       const belowFloor =
         query.length > 0 &&
@@ -1388,7 +1397,7 @@ export class CedarEmbeddableTermPicker {
 
   private question(): string {
     return JSON.stringify([
-      trimmedQuery(this.text()),
+      this.queryText(),
       serverBase(this.terminologyBaseUrl()) ?? null,
       this.selectionMode(),
       this.fieldScope(),

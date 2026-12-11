@@ -1452,4 +1452,36 @@ describe('picker selection and browsing', () => {
       expect(picker['announcement']().length).toBeGreaterThan(0);
     });
   });
+
+  describe('what asks the question again', () => {
+    it('keeps the answer and the open group when only white space is typed after the query', async () => {
+      const { fixture, picker } = setup();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(client.search).toHaveBeenCalledOnce();
+      picker['toggle']('melanoma', [melanoma]);
+      picker['text'].set('melanoma ');
+      fixture.detectChanges();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(client.search).toHaveBeenCalledOnce();
+      expect(picker['expanded']()).toBe('melanoma');
+      expect(picker['answerIsCurrent']()).toBe(true);
+    });
+
+    it('keeps the search in the air when only white space is typed after the query', async () => {
+      let deliver!: (response: SearchResponse) => void;
+      client.search.mockReturnValueOnce(new Promise((resolve) => (deliver = resolve)));
+      const { fixture, picker } = setup();
+      await vi.advanceTimersByTimeAsync(300);
+      expect(client.search).toHaveBeenCalledOnce();
+      const signal = at(client.search.mock.calls, 0)[1] as AbortSignal;
+      picker['text'].set('melanoma  ');
+      fixture.detectChanges();
+      expect(signal.aborted).toBe(false);
+      deliver(answer);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(client.search).toHaveBeenCalledOnce();
+      expect(picker['response']()).toBe(answer);
+      expect(picker['searching']()).toBe(false);
+    });
+  });
 });
