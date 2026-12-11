@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.8] - 2026-12-10
+
+Aligns with `cedar-model-typescript-library@1.0.37`.
+
+### Changed
+
+- Bundles `cedar-model-typescript-library@1.0.37`, which returns immutable models.
+
+### Fixed
+
+- Keeps every result when loading more pages of a search, and no longer shows results from a search or hierarchy the author has already left.
+- Refreshes cached result groups when the selection or the chosen sources change.
+
 ## [1.0.7] - 2026-12-10
 
 Aligns with `cedar-model-typescript-library@1.0.36`.
