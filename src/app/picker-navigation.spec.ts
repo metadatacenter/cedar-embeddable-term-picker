@@ -1454,6 +1454,49 @@ describe('picker selection and browsing', () => {
   });
 
   describe('what asks the question again', () => {
+    // Term types fix the tabs, so a change of mode leaves them as they were.
+    const full: SearchResponse = {
+      ...answer,
+      results: {
+        class: {
+          ...answer.results.class!,
+          totalCount: 100,
+          collection: Array.from({ length: 25 }, (_, i) => ({ ...melanoma, termIri: `urn:m${i}` })),
+        },
+      },
+    };
+
+    it('answers the question again when the mode changes with the tabs left as they were', async () => {
+      client.search.mockResolvedValue(full);
+      const { fixture, picker } = setup({ selectionMode: 'constraints', termTypes: ['class'] });
+      await vi.advanceTimersByTimeAsync(1000);
+      fixture.componentRef.setInput('selectionMode', 'term');
+      fixture.detectChanges();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(picker['tabs']()).toEqual(['class']);
+      expect(picker['answerIsCurrent']()).toBe(true);
+      expect(picker['searching']()).toBe(false);
+      const asked = client.search.mock.calls.length;
+      await picker['loadMore']('class');
+      expect(client.search).toHaveBeenCalledTimes(asked + 1);
+      expect(client.search.mock.lastCall?.[0]).toMatchObject({ page: 2, types: ['class'] });
+    });
+
+    it('answers the question when the mode changes while its search is in the air', async () => {
+      let deliver!: (response: SearchResponse) => void;
+      client.search.mockResolvedValue(full).mockReturnValueOnce(new Promise((resolve) => (deliver = resolve)));
+      const { fixture, picker } = setup({ selectionMode: 'constraints', termTypes: ['class'] });
+      await vi.advanceTimersByTimeAsync(300);
+      expect(picker['searching']()).toBe(true);
+      fixture.componentRef.setInput('selectionMode', 'term');
+      fixture.detectChanges();
+      deliver(full);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(picker['searching']()).toBe(false);
+      expect(picker['answerIsCurrent']()).toBe(true);
+      expect(picker['response']()?.results.class?.collection).toHaveLength(25);
+    });
+
     it('keeps the answer and the open group when only white space is typed after the query', async () => {
       const { fixture, picker } = setup();
       await vi.advanceTimersByTimeAsync(1000);

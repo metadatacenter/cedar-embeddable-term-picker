@@ -1289,6 +1289,10 @@ export class CedarEmbeddableTermPicker {
       this.terminologyBaseUrl();
       this.configurationError();
       this.narrowedTo();
+      // The mode is part of the question, so a change of it cancels the search in the air. It sends
+      // the search again even where the tabs and the scope stay as they were, because the answer's
+      // marked row, open history and picks were made under the other mode.
+      this.selectionMode();
       const tabs = this.tabs();
       if (!tabs.includes(untracked(() => this.activeTab()))) this.activeTab.set(tabs[0] ?? 'class');
       const query = this.queryText();
