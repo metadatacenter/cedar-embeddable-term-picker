@@ -374,6 +374,11 @@ interface ValueSetVM {
 })
 export class CedarEmbeddableTermPicker {
   private readonly client = inject(TerminologyClient);
+  /** Ephemeral per-picker-instance identifier for deduplicating repeat selection events (no user identity). */
+  private readonly telemetrySessionId =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : `cetp-${Math.random().toString(36).slice(2)}-${Date.now().toString(36)}`;
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
   protected readonly localizer = inject(Localizer);
@@ -1818,6 +1823,11 @@ export class CedarEmbeddableTermPicker {
       return held === undefined || sourceKey(source) !== sourceKey(held);
     };
     if (chosen.length !== current.length || chosen.some(differs)) {
+      const priorKeys = new Set(current.map(sourceKey));
+      const added = chosen.filter((source) => !priorKeys.has(sourceKey(source)));
+      if (added.length > 0) {
+        this.recordNarrowingSelections(added, current.length > 0);
+      }
       this.narrowedTo.set(chosen);
     }
   }
@@ -3844,6 +3854,7 @@ export class CedarEmbeddableTermPicker {
     // A default value names a term, not a release, so a term chosen for one carries none.
     const version = hit.type !== 'property' && this.selectionMode() === 'term' ? undefined : this.pinOf(hit);
     if (!this.tableMode()) {
+      this.recordHitSelection(hit);
       const source = this.sourceOf(hit);
       this.selected.emit(
         plainCopy({
@@ -3869,6 +3880,7 @@ export class CedarEmbeddableTermPicker {
         this.error.set(phrase('errors.actionNeedsSource'));
         return;
       }
+      this.recordHitSelection(hit);
       this.editDraft((d) => ({
         ...d,
         actions: [
@@ -3906,6 +3918,7 @@ export class CedarEmbeddableTermPicker {
       this.selectionProblem.set(phrase('errors.alreadyInTable'));
       return;
     }
+    this.recordHitSelection(hit);
     this.editDraft((d) => ({
       ...d,
       constraints:
@@ -3914,6 +3927,105 @@ export class CedarEmbeddableTermPicker {
     this.editing.set(null);
     if (index === null)
       this.announcement.set([passage(this.localizer.t('table.added', { label: this.constraintLabel(config) }))]);
+  }
+
+  /** Shadow-logs a committed class, branch, or ontology pick together with its shown position. */
+  private recordHitSelection(hit: Hit): void {
+    if (typeof this.client.recordSelection !== 'function') return;
+    const query = trimmedQuery(this.text());
+    if (query.length === 0) return;
+    const narrowed = this.narrowedTo().length > 0 || this.effectiveSources().length > 0 || this.fieldScope() !== null;
+    const authority = this.sourceOf(hit)?.authority;
+    const key = sourceKey(hit);
+    if (hit.type === 'class') {
+      const groups = this.labelGroups();
+      for (let g = 0; g < groups.length; g++) {
+        const group = groups[g]!;
+        const rank = group.hits.findIndex((h) => sourceKey(h) === key && h.termIri === hit.termIri);
+        if (rank >= 0) {
+          this.client.recordSelection({
+            query,
+            surface: 'termFold',
+            ...(authority === undefined ? {} : { authority }),
+            sourceAcronym: hit.sourceAcronym,
+            termIri: hit.termIri,
+            shownRank: rank,
+            foldSize: group.hits.length,
+            offset: Math.floor(g / PAGE_SIZE) * PAGE_SIZE,
+            narrowed,
+            sessionId: this.telemetrySessionId,
+          });
+          return;
+        }
+      }
+      return;
+    }
+    if (hit.type === 'branch') {
+      const groups = this.branchGroups();
+      for (let g = 0; g < groups.length; g++) {
+        const group = groups[g]!;
+        const rank = group.hits.findIndex((h) => sourceKey(h) === key && h.termBaseIri === hit.termBaseIri);
+        if (rank >= 0) {
+          this.client.recordSelection({
+            query,
+            surface: 'branchFold',
+            ...(authority === undefined ? {} : { authority }),
+            sourceAcronym: hit.sourceAcronym,
+            termIri: hit.termBaseIri,
+            shownRank: rank,
+            foldSize: group.hits.length,
+            offset: Math.floor(g / PAGE_SIZE) * PAGE_SIZE,
+            narrowed,
+            sessionId: this.telemetrySessionId,
+          });
+          return;
+        }
+      }
+      return;
+    }
+    if (hit.type === 'ontology') {
+      const rows = this.ontologies();
+      const rank = rows.findIndex((h) => sourceKey(h) === key);
+      if (rank >= 0) {
+        this.client.recordSelection({
+          query,
+          surface: 'ontologyTab',
+          ...(authority === undefined ? {} : { authority }),
+          sourceAcronym: hit.sourceAcronym,
+          shownRank: rank,
+          foldSize: rows.length,
+          offset: Math.floor(rank / PAGE_SIZE) * PAGE_SIZE,
+          narrowed,
+          sessionId: this.telemetrySessionId,
+        });
+      }
+    }
+  }
+
+  /** Shadow-logs newly applied narrowing-panel ontology choices together with their candidate rank. */
+  private recordNarrowingSelections(added: readonly SourceRef[], wasNarrowed: boolean): void {
+    if (typeof this.client.recordSelection !== 'function') return;
+    const query = trimmedQuery(this.text());
+    if (query.length === 0) return;
+    const candidates = this.candidates();
+    if (candidates.length === 0) return;
+    for (const source of added) {
+      const key = sourceKey(source);
+      const rank = candidates.findIndex((candidate) => sourceKey(candidate) === key);
+      if (rank < 0) continue;
+      const authority = this.candidateSources().get(key)?.authority ?? this.sourceOf(source)?.authority;
+      this.client.recordSelection({
+        query,
+        surface: 'narrowingPanel',
+        ...(authority === undefined ? {} : { authority }),
+        sourceAcronym: source.sourceAcronym,
+        shownRank: rank,
+        foldSize: candidates.length,
+        offset: Math.floor(rank / NARROWING_PAGE) * NARROWING_PAGE,
+        narrowed: wasNarrowed,
+        sessionId: this.telemetrySessionId,
+      });
+    }
   }
 
   protected onCancel(): void {

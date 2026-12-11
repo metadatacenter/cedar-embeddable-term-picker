@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 
 export interface Recorded {
   readonly bodies: unknown[];
+  readonly selections: unknown[];
 }
 
 /**
@@ -56,7 +57,11 @@ function isRefusal(body: unknown): body is HierarchyRefusal {
 
 /** Serves a response per request, choosing by what the component asked for. */
 export async function stubSearch(page: Page, reply: (body: SearchBody) => unknown): Promise<Recorded> {
-  const recorded: { bodies: unknown[] } = { bodies: [] };
+  const recorded: { bodies: unknown[]; selections: unknown[] } = { bodies: [], selections: [] };
+  await page.route('**/search/selections', async (route: Route) => {
+    recorded.selections.push(route.request().postDataJSON());
+    await route.fulfill({ status: 202, json: { accepted: true, queued: true } });
+  });
   await page.route('**/search', async (route: Route) => {
     if (route.request().url().includes('/properties/search')) {
       await route.fulfill({ json: { totalCount: 0, request: { limit: 25, offset: 0 }, currentOffset: 0, items: [] } });

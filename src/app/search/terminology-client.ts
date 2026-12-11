@@ -3,6 +3,7 @@ import {
   Hierarchy,
   SearchQuery,
   SearchResponse,
+  SearchSelection,
   SEARCH_KINDS,
   PropertyHit,
   PropertyHierarchy,
@@ -26,6 +27,9 @@ import { INTEGRATED_SEARCH_PATH, integratedSearchRequest, integratedSearchRespon
  * for its own lookups against the same server.
  */
 export const REQUEST_TIMEOUT_MS = 30_000;
+
+/** Short cap for fire-and-forget shadow telemetry so an unresponsive endpoint never lingers. */
+const SELECTION_TIMEOUT_MS = 5_000;
 
 /**
  * The server's response, or the reason none arrived. A request that never reached the server
@@ -311,6 +315,26 @@ export class TerminologyClient {
     const hierarchy = readHierarchy(body, sourceAcronym, termIri);
     if (!hierarchy) return { kind: 'failed', reason: phrase('errors.invalidResponse') };
     return { kind: 'found', hierarchy };
+  }
+
+  /**
+   * Shadow-logs one picker selection to `POST /search/selections`, fire-and-forget.
+   *
+   * Fails closed when unconfigured and swallows all network or server errors so telemetry never
+   * delays or disrupts selection.
+   */
+  recordSelection(selection: SearchSelection): void {
+    if (this.endpoint === null) return;
+    const init: RequestInit = {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(selection),
+      keepalive: true,
+    };
+    if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+      init.signal = AbortSignal.timeout(SELECTION_TIMEOUT_MS);
+    }
+    void fetch(`${this.endpoint}/selections`, init).catch(() => undefined);
   }
 }
 
