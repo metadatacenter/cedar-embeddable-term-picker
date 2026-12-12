@@ -384,7 +384,7 @@ button {
   padding: 0 var(--cedar-space-3) var(--cedar-space-1);
 
   button {
-    min-height: 24px;
+    min-height: spacing.$target-size-minimum;
     padding: 0 var(--cedar-space-2);
     border: 1px solid transparent;
     border-radius: tokens.$radius;

@@ -141,7 +141,7 @@
       "source": [
         {
           "file": "src/app/search/property-detail.ts",
-          "anchor": "class=\"use\" [disabled]=\"loading() || !!error()\""
+          "anchor": "[disabled]=\"stale() || loading() || !!error()\""
         }
       ],
       "contract": "disabled-control",
