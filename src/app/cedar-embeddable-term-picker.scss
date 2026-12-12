@@ -1,3 +1,4 @@
+@use '@org.metadatacenter/cedar-design-tokens/base';
 @use '@org.metadatacenter/cedar-design-tokens/spacing';
 @use '@org.metadatacenter/cedar-design-tokens/motion';
 @use '@org.metadatacenter/cedar-design-tokens/icon-contract';
@@ -112,10 +113,7 @@
   box-sizing: inherit;
 }
 
-// CEDAR has no monospace face: code is set in the body font rather than the browser's monospace.
-code {
-  font-family: inherit;
-}
+@include base.no-monospace;
 
 .picker {
   position: relative;
@@ -1567,10 +1565,7 @@ $release-count-frame: 3 * tokens.$space-1 + tokens.$icon-size-small;
 
 @include motion.reduced-motion;
 
-/* Manual field resizing is forbidden; automatic content sizing remains available. */
-textarea {
-  resize: none;
-}
+@include base.no-textarea-resize;
 
 @include icon-contract.styles;
 
