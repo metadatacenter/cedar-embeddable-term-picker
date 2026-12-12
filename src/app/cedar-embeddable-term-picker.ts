@@ -885,6 +885,9 @@ export class CedarEmbeddableTermPicker {
   });
   /** The question `response` answers, which is not the one being asked while a search is under way. */
   private readonly answered = signal<string | null>(null);
+  // Keep the existing rows for layout during a refresh, but never select or report them
+  // under the new query, field constraints or terminology server.
+  protected readonly staleAnswer = computed(() => this.answered() !== null && !this.answerIsCurrent());
   protected readonly error = signal<Message | null>(null);
   protected readonly searching = signal(false);
 
@@ -3803,6 +3806,7 @@ export class CedarEmbeddableTermPicker {
 
   /** Chooses a term reached by browsing rather than by searching. */
   protected chooseNode(hit: Hit, row: TreeRow): void {
+    if (this.staleAnswer()) return;
     const node = this.nodeAsHit(hit, row);
     // A double-click arrives while its first click is still reading the term at a pinned release,
     // and a term there is recorded only once that read finds it. It waits for the read rather than
@@ -3871,6 +3875,7 @@ export class CedarEmbeddableTermPicker {
     // explained on screen rather than being a control that silently misbehaves.
     if (
       !this.state.active ||
+      this.staleAnswer() ||
       this.validationReport().some((issue) => issue.code === 'shape') ||
       this.unrecordable(hit) !== null
     ) {

@@ -799,6 +799,9 @@ describe('picker selection and browsing', () => {
       expect(picker['editing']()).toBe(2);
       expect(picker['text']()).toBe('b');
       picker['choose'](melanoma);
+      expect(picker['editing']()).toBe(2);
+      await picker['run'](picker['text']());
+      picker['choose'](melanoma);
       expect(picker['editing']()).toBeNull();
       expect(roots(picker)).toEqual(['urn:a', 'DOID', 'DOID', 'urn:c']);
       expect(picker['draft']().constraints[2]).toMatchObject({
@@ -883,6 +886,7 @@ describe('picker selection and browsing', () => {
       expect(picker['draft']().constraints).toHaveLength(1);
       expect(picker['selectionProblem']()).not.toBeNull();
       picker['editConstraint'](0);
+      await picker['run'](picker['text']());
       picker['choose'](melanoma);
       expect(picker['draft']().constraints).toEqual([expect.objectContaining({ sourceType: 'ontology-term' })]);
       expect(picker['selectionProblem']()).toBeNull();
@@ -977,6 +981,32 @@ describe('picker selection and browsing', () => {
         sourceName: 'Human Disease Ontology',
         sourceIri: 'http://purl.obolibrary.org/obo/doid',
       });
+    });
+
+    it('blocks both the visible pick and tree choices when a field changes terms within one ontology', async () => {
+      const scope = (sourceId: string) => ({
+        constraints: [{ sourceType: 'ontology-term', sourceId, sourceName: 'Melanoma', ontologyId: 'DOID' }],
+        actions: [],
+      });
+      client.searchWithin.mockResolvedValue(answer);
+      const { fixture, picker } = setup({ selectionMode: 'term', fieldConstraints: scope(melanoma.termIri) });
+      const emitted = vi.fn();
+      picker.selected.subscribe(emitted);
+      await vi.advanceTimersByTimeAsync(1000);
+      const group = at(picker['labelGroups'](), 0);
+      picker['toggle'](group.key, group.hits);
+      picker['mark'](melanoma);
+      fixture.detectChanges();
+      const root = (fixture.nativeElement as HTMLElement).shadowRoot!;
+      const select = () => root.querySelector<HTMLButtonElement>('button.use');
+      expect(select()?.disabled).toBe(false);
+      fixture.componentRef.setInput('fieldConstraints', scope(DOID + '4'));
+      fixture.detectChanges();
+      picker['choose'](melanoma);
+      picker['chooseNode'](melanoma, row('urn:uveal', 'uveal melanoma'));
+      select()?.click();
+      expect(emitted).not.toHaveBeenCalled();
+      expect(select()?.disabled).toBe(true);
     });
 
     it('chooses a tree term double-clicked while its pinned release is still being checked, once it is', async () => {

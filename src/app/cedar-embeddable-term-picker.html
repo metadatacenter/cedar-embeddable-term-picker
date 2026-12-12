@@ -185,7 +185,12 @@
           }
         </div>
         @if (tableMode()) {
-        <button type="button" class="use" [disabled]="!!selectionBlocked()" (click)="choose(picked() || hit)">
+        <button
+          type="button"
+          class="use"
+          [disabled]="staleAnswer() || !!selectionBlocked()"
+          (click)="choose(picked() || hit)"
+        >
           {{ 'common.select' | translate }}
         </button>
         }
@@ -225,7 +230,12 @@
       }
     </dl>
     @if (!tableMode() || (hit.type !== 'class' && hit.type !== 'branch')) {
-    <button type="button" class="use" [disabled]="!!selectionBlocked()" (click)="choose(picked() || hit)">
+    <button
+      type="button"
+      class="use"
+      [disabled]="staleAnswer() || !!selectionBlocked()"
+      (click)="choose(picked() || hit)"
+    >
       {{ (tableMode() ? 'common.select' : 'detail.useThisTerm') | translate }}
     </button>
     }
@@ -922,6 +932,7 @@
             @if (markedKey() === hitKey) {
             <cetp-property-detail
               [hit]="hit"
+              [stale]="staleAnswer()"
               [allowVersions]="!effectiveSources().length"
               (focused)="setPick($event)"
               (chosen)="choose($event)"

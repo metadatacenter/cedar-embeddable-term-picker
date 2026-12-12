@@ -138,7 +138,12 @@ import { PropertyHit, PropertyHierarchy, PropertySummary, VersionInfo } from './
               </li>
             }
           </ol>
-          <button type="button" class="use" [disabled]="loading() || !!error()" (click)="chosen.emit(current())">
+          <button
+            type="button"
+            class="use"
+            [disabled]="stale() || loading() || !!error()"
+            (click)="chosen.emit(current())"
+          >
             {{ 'common.select' | translate }}
           </button>
         </div>
@@ -166,6 +171,7 @@ export class PropertyDetailComponent {
   protected readonly messageLanguage = messageLanguage;
   readonly hit = input.required<PropertyHit>();
   readonly allowVersions = input(true);
+  readonly stale = input(false);
   readonly focused = output<PropertyHit | null>();
   readonly chosen = output<PropertyHit>();
   /** The releases the panel read, so the picker can record a chosen release's labels with its hash. */

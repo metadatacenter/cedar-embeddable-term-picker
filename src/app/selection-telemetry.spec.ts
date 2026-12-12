@@ -124,6 +124,23 @@ describe('Shadow selection telemetry', () => {
     return fixture;
   }
 
+  it('allows only answers from the current server to be selected or recorded', async () => {
+    const fixture = await runPicker();
+    const picker = fixture.componentInstance;
+    const emitted = vi.fn();
+    picker.selected.subscribe(emitted);
+    fixture.componentRef.setInput('terminologyBaseUrl', 'https://replacement.example/');
+    fixture.detectChanges();
+    picker['choose'](CLASS_HITS[1]!);
+    expect(emitted).not.toHaveBeenCalled();
+    expect(client.recorded).toEqual([]);
+    await vi.runAllTimersAsync();
+    fixture.detectChanges();
+    picker['choose'](CLASS_HITS[1]!);
+    expect(emitted).toHaveBeenCalledOnce();
+    expect(client.recorded).toHaveLength(1);
+  });
+
   it('records termFold rank and foldSize on choose, but not on mark', async () => {
     const fixture = await runPicker('constraint');
     const picker = fixture.componentInstance;
