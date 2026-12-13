@@ -135,6 +135,17 @@ origin needs CORS support; keep upstream credentials on the server. A request
 the server has not answered after 30 seconds ends, and the picker says that the
 server did not answer.
 
+### Selection reporting
+
+Set `picker.disableSelectionTelemetry = true` before use to suppress selection
+reports while keeping search available. By default the picker sends selected
+sources, query text, term identifiers where applicable, displayed positions and
+an ephemeral picker token to the configured terminology server. The token
+changes when the endpoint changes. A selection does not establish that a host
+saved the artifact. Narrowing ranks are zero-based in the list at the time of
+the click. Filtered and alphabetical choices are marked as narrowed so they
+stay out of unrestricted popularity counts.
+
 ### Hosts with a Content Security Policy
 
 A page whose Content Security Policy refuses inline styles has to give the

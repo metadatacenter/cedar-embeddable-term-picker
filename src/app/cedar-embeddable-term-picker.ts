@@ -24,6 +24,7 @@ import {
   Injector,
   ViewEncapsulation,
   afterNextRender,
+  booleanAttribute,
   computed,
   effect,
   inject,
@@ -71,6 +72,7 @@ import {
   SearchKind,
   SearchQuery,
   SearchResponse,
+  SearchSelection,
   Selection,
   SourceSelector,
   SourceBlock,
@@ -374,11 +376,26 @@ interface ValueSetVM {
 })
 export class CedarEmbeddableTermPicker {
   private readonly client = inject(TerminologyClient);
-  /** Ephemeral per-picker-instance identifier for deduplicating repeat selection events (no user identity). */
-  private readonly telemetrySessionId =
-    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+  /** The host can suppress selection reports independently of search. */
+  readonly disableSelectionTelemetry = input(false, { transform: booleanAttribute });
+  /** Never share a deduplication token between terminology endpoints. */
+  private readonly telemetrySessionId = computed(() => {
+    this.terminologyBaseUrl();
+    return typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
       ? crypto.randomUUID()
       : `cetp-${Math.random().toString(36).slice(2)}-${Date.now().toString(36)}`;
+  });
+  private readonly draftPositions = new Map<
+    string,
+    {
+      query: string;
+      sessionId: string;
+      rank: number;
+      size: number;
+      restricted: boolean;
+      authority: SearchSelection['authority'];
+    }
+  >();
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
   protected readonly localizer = inject(Localizer);
@@ -1011,12 +1028,8 @@ export class CedarEmbeddableTermPicker {
     }
   }
 
-  private candidateKey(): string {
-    return JSON.stringify([
-      trimmedQuery(this.text()),
-      serverBase(this.terminologyBaseUrl()) ?? null,
-      this.narrowingServerOrder(),
-    ]);
+  private candidateKey(order = this.narrowingServerOrder()): string {
+    return JSON.stringify([trimmedQuery(this.text()), serverBase(this.terminologyBaseUrl()) ?? null, order]);
   }
 
   /**
@@ -1822,6 +1835,27 @@ export class CedarEmbeddableTermPicker {
   protected toggleCandidate(candidate: SourceRef): void {
     const key = sourceKey(candidate);
     const chosen = { sourceSystem: systemOf(candidate.sourceSystem), sourceAcronym: candidate.sourceAcronym };
+    // Snapshot each displayed position at the click. A later filter, sort or page can
+    // change the list before Apply. Cancelled and removed choices never leave the picker.
+    this.draftPositions.delete(key);
+    // A–Z is local and can sort either server order without a new response.
+    const currentList =
+      this.rankedForText() ||
+      (this.narrowingOrder() === 'alpha' && this.candidatesFor() === this.candidateKey('relevance'));
+    if (!this.drafted().has(key) && !this.disableSelectionTelemetry() && currentList) {
+      const rows = this.visibleCandidates();
+      const rank = rows.findIndex((row) => sourceKey(row) === key);
+      if (rank >= 0) {
+        this.draftPositions.set(key, {
+          query: trimmedQuery(this.text()),
+          sessionId: this.telemetrySessionId(),
+          rank,
+          size: rows.length,
+          restricted: !!this.narrowingFilter().trim() || this.narrowingOrder() === 'alpha',
+          authority: this.candidateSources().get(key)?.authority ?? this.sourceOf(candidate)?.authority,
+        });
+      }
+    }
     this.narrowingDraft.update((current) =>
       this.drafted().has(key) ? current.filter((source) => sourceKey(source) !== key) : [...current, chosen],
     );
@@ -1838,13 +1872,13 @@ export class CedarEmbeddableTermPicker {
 
   /** The panel's Clear all: empties the choice, which Apply then makes the filter. */
   protected clearDraft(): void {
+    this.draftPositions.clear();
     this.narrowingDraft.set([]);
   }
 
   /** Makes the panel's choice the filter. A changed filter is a new question, which re-runs the search. */
   protected applyNarrowing(): void {
     const chosen = this.narrowingDraft();
-    this.closeNarrowing();
     const current = this.narrowedTo();
     const differs = (source: SourceRef, i: number) => {
       const held = current[i];
@@ -1858,6 +1892,7 @@ export class CedarEmbeddableTermPicker {
       }
       this.narrowedTo.set(chosen);
     }
+    this.closeNarrowing();
   }
 
   /**
@@ -1910,6 +1945,7 @@ export class CedarEmbeddableTermPicker {
   protected closeNarrowing(restoreFocus = true): void {
     clearTimeout(this.narrowingTimer);
     if (!this.choosingNarrowing()) return;
+    this.draftPositions.clear();
     this.choosingNarrowing.set(false);
     this.stopFollowingScrolls();
     if (restoreFocus) this.narrowingChip()?.nativeElement.querySelector('button')?.focus();
@@ -3961,7 +3997,7 @@ export class CedarEmbeddableTermPicker {
 
   /** Shadow-logs a committed class, branch, or ontology pick together with its shown position. */
   private recordHitSelection(hit: Hit): void {
-    if (typeof this.client.recordSelection !== 'function') return;
+    if (this.disableSelectionTelemetry() || typeof this.client.recordSelection !== 'function') return;
     const query = trimmedQuery(this.text());
     if (query.length === 0) return;
     const narrowed = this.narrowedTo().length > 0 || this.effectiveSources().length > 0 || this.fieldScope() !== null;
@@ -3983,7 +4019,7 @@ export class CedarEmbeddableTermPicker {
             foldSize: group.hits.length,
             offset: Math.floor(g / PAGE_SIZE) * PAGE_SIZE,
             narrowed,
-            sessionId: this.telemetrySessionId,
+            sessionId: this.telemetrySessionId(),
           });
           return;
         }
@@ -4006,7 +4042,7 @@ export class CedarEmbeddableTermPicker {
             foldSize: group.hits.length,
             offset: Math.floor(g / PAGE_SIZE) * PAGE_SIZE,
             narrowed,
-            sessionId: this.telemetrySessionId,
+            sessionId: this.telemetrySessionId(),
           });
           return;
         }
@@ -4026,7 +4062,7 @@ export class CedarEmbeddableTermPicker {
           foldSize: rows.length,
           offset: Math.floor(rank / PAGE_SIZE) * PAGE_SIZE,
           narrowed,
-          sessionId: this.telemetrySessionId,
+          sessionId: this.telemetrySessionId(),
         });
       }
     }
@@ -4034,26 +4070,23 @@ export class CedarEmbeddableTermPicker {
 
   /** Shadow-logs newly applied narrowing-panel ontology choices together with their candidate rank. */
   private recordNarrowingSelections(added: readonly SourceRef[], wasNarrowed: boolean): void {
-    if (typeof this.client.recordSelection !== 'function') return;
+    if (this.disableSelectionTelemetry() || typeof this.client.recordSelection !== 'function') return;
     const query = trimmedQuery(this.text());
     if (query.length === 0) return;
-    const candidates = this.candidates();
-    if (candidates.length === 0) return;
     for (const source of added) {
-      const key = sourceKey(source);
-      const rank = candidates.findIndex((candidate) => sourceKey(candidate) === key);
-      if (rank < 0) continue;
-      const authority = this.candidateSources().get(key)?.authority ?? this.sourceOf(source)?.authority;
+      const position = this.draftPositions.get(sourceKey(source));
+      if (!position || position.query !== query || position.sessionId !== this.telemetrySessionId()) continue;
+      const { rank, size, authority } = position;
       this.client.recordSelection({
         query,
         surface: 'narrowingPanel',
         ...(authority === undefined ? {} : { authority }),
         sourceAcronym: source.sourceAcronym,
         shownRank: rank,
-        foldSize: candidates.length,
+        foldSize: size,
         offset: Math.floor(rank / NARROWING_PAGE) * NARROWING_PAGE,
-        narrowed: wasNarrowed,
-        sessionId: this.telemetrySessionId,
+        narrowed: wasNarrowed || position.restricted,
+        sessionId: this.telemetrySessionId(),
       });
     }
   }

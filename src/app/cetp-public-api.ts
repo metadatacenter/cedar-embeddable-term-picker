@@ -107,6 +107,8 @@ export interface CedarEmbeddableTermPickerElement extends HTMLElement {
    */
   fieldConstraints?: ControlledTermSet;
   terminologyBaseUrl: string | null;
+  /** Suppress selection reporting without disabling search. Defaults to false. */
+  disableSelectionTelemetry: boolean;
   /** Read-only validation report for the editable constraint set. */
   readonly validationReport: CetpValidationReport;
 
