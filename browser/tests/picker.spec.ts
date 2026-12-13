@@ -952,6 +952,33 @@ test('narrowing ranks by matching terms and survives being used', async ({ page 
   await expect(candidates.nth(1)).toContainText('Biological and Environmental Research Ontology');
 });
 
+test('narrowing reports the filtered position at the click only after Apply', async ({ page }) => {
+  const recorded = await stubSearch(page, (body) =>
+    body.ontologyOrder === 'matches'
+      ? {
+          sources: [source('NCIT'), source('BERO')],
+          results: { ontology: results([ontologyHit('NCIT', 950, false), ontologyHit('BERO', 782, false)]) },
+        }
+      : MELANOMA,
+  );
+  await openPicker(page);
+  await search(page, 'melanoma');
+  const picker = page.locator('cedar-embeddable-term-picker');
+  await picker.locator('.filter-chip > button').first().click();
+  const panel = picker.locator('.filter-popover');
+  const filter = panel.locator('input:not([type=checkbox])').first();
+  await filter.fill('BERO');
+  await expect(panel.locator('.candidate')).toHaveCount(1);
+  await panel.locator('.candidate').click();
+  await filter.fill('');
+  await expect(panel.locator('.candidate')).toHaveCount(2);
+  expect(recorded.selections).toEqual([]);
+  await panel.locator('footer .primary').click();
+  await expect
+    .poll(() => recorded.selections)
+    .toMatchObject([{ surface: 'narrowingPanel', sourceAcronym: 'BERO', shownRank: 0, foldSize: 1, narrowed: true }]);
+});
+
 test('the narrowing panel floats over the results, and Escape closes it and nothing else', async ({ page }) => {
   await stubSearch(page, (body) =>
     body.ontologyOrder === 'matches'

@@ -230,6 +230,81 @@ describe('Shadow selection telemetry', () => {
     });
   });
 
+  it('keeps the filtered and alphabetical positions at each click through Apply', async () => {
+    const fixture = await runPicker();
+    const picker = fixture.componentInstance;
+    await picker['openNarrowing']();
+    picker['setNarrowingOrder']('alpha');
+    picker['toggleCandidate'](ONTOLOGY_HITS[0]!);
+    picker['narrowingFilter'].set('NCIT');
+    picker['toggleCandidate'](ONTOLOGY_HITS[1]!);
+    picker['narrowingFilter'].set('');
+    picker['setNarrowingOrder']('matches');
+    expect(client.recorded).toEqual([]);
+    picker['applyNarrowing']();
+    expect(client.recorded).toMatchObject([
+      { sourceAcronym: 'MELO', shownRank: 0, foldSize: 2, narrowed: true },
+      { sourceAcronym: 'NCIT', shownRank: 0, foldSize: 1, narrowed: true },
+    ]);
+  });
+
+  it('records local A–Z after a Recommended fetch without needing another response', async () => {
+    const picker = (await runPicker()).componentInstance;
+    await picker['openNarrowing']();
+    picker['setNarrowingOrder']('relevance');
+    await vi.runAllTimersAsync();
+    picker['setNarrowingOrder']('alpha');
+    picker['toggleCandidate'](ONTOLOGY_HITS[1]!);
+    picker['applyNarrowing']();
+    expect(client.recorded).toMatchObject([{ sourceAcronym: 'NCIT', shownRank: 1, foldSize: 2, narrowed: true }]);
+  });
+
+  it('discards cancelled and cleared drafts and takes a new position on reselection', async () => {
+    const picker = (await runPicker()).componentInstance;
+    await picker['openNarrowing']();
+    picker['toggleCandidate'](ONTOLOGY_HITS[0]!);
+    picker['closeNarrowing']();
+    await picker['openNarrowing']();
+    picker['toggleCandidate'](ONTOLOGY_HITS[1]!);
+    picker['clearDraft']();
+    picker['toggleCandidate'](ONTOLOGY_HITS[0]!);
+    picker['toggleCandidate'](ONTOLOGY_HITS[0]!);
+    picker['narrowingFilter'].set('MELO');
+    picker['toggleCandidate'](ONTOLOGY_HITS[0]!);
+    picker['applyNarrowing']();
+    expect(client.recorded).toMatchObject([{ sourceAcronym: 'MELO', shownRank: 0, foldSize: 1, narrowed: true }]);
+  });
+
+  it('allows host opt-out without blocking search, narrowing or selection', async () => {
+    const fixture = await runPicker();
+    const picker = fixture.componentInstance;
+    fixture.componentRef.setInput('disableSelectionTelemetry', true);
+    fixture.detectChanges();
+    const selected = vi.fn();
+    picker.selected.subscribe(selected);
+    await picker['openNarrowing']();
+    picker['toggleCandidate'](ONTOLOGY_HITS[0]!);
+    picker['applyNarrowing']();
+    await vi.runAllTimersAsync();
+    fixture.detectChanges();
+    picker['choose'](CLASS_HITS[0]!);
+    expect(selected).toHaveBeenCalledOnce();
+    expect(client.recorded).toEqual([]);
+  });
+
+  it('changes the session when the server changes and drops stale positions', async () => {
+    const fixture = await runPicker();
+    const picker = fixture.componentInstance;
+    const session = picker['telemetrySessionId']();
+    await picker['openNarrowing']();
+    picker['toggleCandidate'](ONTOLOGY_HITS[0]!);
+    fixture.componentRef.setInput('terminologyBaseUrl', 'https://replacement.example/');
+    fixture.detectChanges();
+    picker['applyNarrowing']();
+    expect(picker['telemetrySessionId']()).not.toBe(session);
+    expect(client.recorded).toEqual([]);
+  });
+
   it('skips telemetry for tree-walk terms that were not in the search fold', async () => {
     const fixture = await runPicker('constraint');
     const picker = fixture.componentInstance;
