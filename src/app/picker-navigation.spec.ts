@@ -210,6 +210,35 @@ describe('picker selection and browsing', () => {
       expect(picker['picked']()).toBe(melanoma);
     });
 
+    it('holds the open group of each tab apart, though a term and a branch share its label', async () => {
+      const branch: BranchHit = { ...disease, termBaseIri: `${DOID}1909`, termBaseLabel: 'melanoma' };
+      client.search.mockResolvedValue({
+        ...answer,
+        results: {
+          ...answer.results,
+          branch: { totalCount: 1, countCapped: false, page: 1, pageSize: 25, collection: [branch] },
+        },
+      });
+      const { fixture, picker } = setup();
+      await vi.advanceTimersByTimeAsync(1000);
+      const open = () => {
+        fixture.detectChanges();
+        return (fixture.nativeElement as HTMLElement).shadowRoot!.querySelectorAll('.row.group.open').length;
+      };
+      picker['toggle']('melanoma', [melanoma]);
+      expect(open()).toBe(1);
+      picker['showTab']('branch');
+      expect(open()).toBe(0);
+      expect(picker['expanded']()).toBeNull();
+      picker['toggle']('melanoma', [branch]);
+      expect(open()).toBe(1);
+      picker['toggle']('melanoma');
+      expect(open()).toBe(0);
+      picker['showTab']('class');
+      expect(picker['expanded']()).toBe('melanoma');
+      expect(open()).toBe(1);
+    });
+
     it('picks the first row of a fold it opens, unless one of its rows is already picked', () => {
       const { picker } = setup();
       const other = { ...melanoma, sourceAcronym: 'NCIT', termIri: 'urn:ncit' };
@@ -537,6 +566,17 @@ describe('picker selection and browsing', () => {
       expect(picker['pageOf']('class')).toBe(1);
     });
 
+    it('ends the list at a full page that adds nothing new, so a server repeating a page is not asked without end', async () => {
+      const { picker } = setup();
+      client.search.mockResolvedValue(page(25));
+      await picker['run']('melanoma');
+      await picker['loadMore']('class');
+      expect(picker['isExhausted']('class')).toBe(true);
+      for (let i = 0; i < 5; i++) await picker['loadMore']('class');
+      expect(client.search).toHaveBeenCalledTimes(2);
+      expect(picker['response']()?.results.class?.collection).toHaveLength(25);
+    });
+
     it('ends the list at a short first page, and asks for no second', async () => {
       const { picker } = setup();
       client.search.mockResolvedValueOnce(page(3));
@@ -759,6 +799,9 @@ describe('picker selection and browsing', () => {
       expect(picker['editing']()).toBe(2);
       expect(picker['text']()).toBe('b');
       picker['choose'](melanoma);
+      expect(picker['editing']()).toBe(2);
+      await picker['run'](picker['text']());
+      picker['choose'](melanoma);
       expect(picker['editing']()).toBeNull();
       expect(roots(picker)).toEqual(['urn:a', 'DOID', 'DOID', 'urn:c']);
       expect(picker['draft']().constraints[2]).toMatchObject({
@@ -843,6 +886,7 @@ describe('picker selection and browsing', () => {
       expect(picker['draft']().constraints).toHaveLength(1);
       expect(picker['selectionProblem']()).not.toBeNull();
       picker['editConstraint'](0);
+      await picker['run'](picker['text']());
       picker['choose'](melanoma);
       expect(picker['draft']().constraints).toEqual([expect.objectContaining({ sourceType: 'ontology-term' })]);
       expect(picker['selectionProblem']()).toBeNull();
@@ -937,6 +981,32 @@ describe('picker selection and browsing', () => {
         sourceName: 'Human Disease Ontology',
         sourceIri: 'http://purl.obolibrary.org/obo/doid',
       });
+    });
+
+    it('blocks both the visible pick and tree choices when a field changes terms within one ontology', async () => {
+      const scope = (sourceId: string) => ({
+        constraints: [{ sourceType: 'ontology-term', sourceId, sourceName: 'Melanoma', ontologyId: 'DOID' }],
+        actions: [],
+      });
+      client.searchWithin.mockResolvedValue(answer);
+      const { fixture, picker } = setup({ selectionMode: 'term', fieldConstraints: scope(melanoma.termIri) });
+      const emitted = vi.fn();
+      picker.selected.subscribe(emitted);
+      await vi.advanceTimersByTimeAsync(1000);
+      const group = at(picker['labelGroups'](), 0);
+      picker['toggle'](group.key, group.hits);
+      picker['mark'](melanoma);
+      fixture.detectChanges();
+      const root = (fixture.nativeElement as HTMLElement).shadowRoot!;
+      const select = () => root.querySelector<HTMLButtonElement>('button.use');
+      expect(select()?.disabled).toBe(false);
+      fixture.componentRef.setInput('fieldConstraints', scope(DOID + '4'));
+      fixture.detectChanges();
+      picker['choose'](melanoma);
+      picker['chooseNode'](melanoma, row('urn:uveal', 'uveal melanoma'));
+      select()?.click();
+      expect(emitted).not.toHaveBeenCalled();
+      expect(select()?.disabled).toBe(true);
     });
 
     it('chooses a tree term double-clicked while its pinned release is still being checked, once it is', async () => {
@@ -1450,6 +1520,138 @@ describe('picker selection and browsing', () => {
       picker['marked'].set(null);
       picker['mark'](melanoma);
       expect(picker['announcement']().length).toBeGreaterThan(0);
+    });
+  });
+
+  describe('the narrowing panel beside a short or failed ranking', () => {
+    const ranking = (collection: OntologyHit[]): SearchResponse => ({
+      ...answer,
+      results: { ontology: { totalCount: collection.length, countCapped: false, page: 1, pageSize: 25, collection } },
+    });
+    const noneHolds = 'No ontology holds a term matching that search.';
+    const panelText = (fixture: { nativeElement: HTMLElement; detectChanges(): void }) => {
+      fixture.detectChanges();
+      return fixture.nativeElement.shadowRoot?.querySelector('.candidates')?.textContent ?? '';
+    };
+
+    it('keeps the ranking of a two-character query that the search then declines', async () => {
+      const { fixture, picker } = setup();
+      await vi.advanceTimersByTimeAsync(1000);
+      client.search.mockResolvedValue(ranking([ontology]));
+      picker['text'].set('ce');
+      fixture.detectChanges();
+      await vi.advanceTimersByTimeAsync(100);
+      await picker['openNarrowing']();
+      expect(picker['candidates']()).toEqual([ontology]);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(picker['error']()).toMatchObject({ key: expect.stringContaining('corpusQueryTooShort') });
+      expect(picker['candidates']()).toEqual([ontology]);
+      expect(panelText(fixture)).toContain('DOID');
+    });
+
+    it('finishes the ranking of a two-character query that is still in the air when the search declines', async () => {
+      const { fixture, picker } = setup();
+      await vi.advanceTimersByTimeAsync(1000);
+      let deliver!: (response: SearchResponse) => void;
+      client.search.mockReturnValueOnce(new Promise((resolve) => (deliver = resolve)));
+      picker['text'].set('ce');
+      fixture.detectChanges();
+      await vi.advanceTimersByTimeAsync(100);
+      const opening = picker['openNarrowing']();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(panelText(fixture)).not.toContain(noneHolds);
+      deliver(ranking([ontology]));
+      await opening;
+      expect(picker['candidates']()).toEqual([ontology]);
+      expect(panelText(fixture)).toContain('DOID');
+    });
+
+    it('says no ontology holds a match only once a ranking for the text has come back', async () => {
+      const { fixture, picker } = setup();
+      await vi.advanceTimersByTimeAsync(1000);
+      client.search.mockRejectedValueOnce(new Error('HTTP 503'));
+      await picker['openNarrowing']();
+      expect(picker['error']()).not.toBeNull();
+      expect(panelText(fixture)).not.toContain(noneHolds);
+      picker['closeNarrowing']();
+      client.search.mockResolvedValueOnce(ranking([]));
+      await picker['openNarrowing']();
+      expect(panelText(fixture)).toContain(noneHolds);
+    });
+  });
+
+  describe('what asks the question again', () => {
+    // Term types fix the tabs, so a change of mode leaves them as they were.
+    const full: SearchResponse = {
+      ...answer,
+      results: {
+        class: {
+          ...answer.results.class!,
+          totalCount: 100,
+          collection: Array.from({ length: 25 }, (_, i) => ({ ...melanoma, termIri: `urn:m${i}` })),
+        },
+      },
+    };
+
+    it('answers the question again when the mode changes with the tabs left as they were', async () => {
+      client.search.mockResolvedValue(full);
+      const { fixture, picker } = setup({ selectionMode: 'constraints', termTypes: ['class'] });
+      await vi.advanceTimersByTimeAsync(1000);
+      fixture.componentRef.setInput('selectionMode', 'term');
+      fixture.detectChanges();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(picker['tabs']()).toEqual(['class']);
+      expect(picker['answerIsCurrent']()).toBe(true);
+      expect(picker['searching']()).toBe(false);
+      const asked = client.search.mock.calls.length;
+      await picker['loadMore']('class');
+      expect(client.search).toHaveBeenCalledTimes(asked + 1);
+      expect(client.search.mock.lastCall?.[0]).toMatchObject({ page: 2, types: ['class'] });
+    });
+
+    it('answers the question when the mode changes while its search is in the air', async () => {
+      let deliver!: (response: SearchResponse) => void;
+      client.search.mockResolvedValue(full).mockReturnValueOnce(new Promise((resolve) => (deliver = resolve)));
+      const { fixture, picker } = setup({ selectionMode: 'constraints', termTypes: ['class'] });
+      await vi.advanceTimersByTimeAsync(300);
+      expect(picker['searching']()).toBe(true);
+      fixture.componentRef.setInput('selectionMode', 'term');
+      fixture.detectChanges();
+      deliver(full);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(picker['searching']()).toBe(false);
+      expect(picker['answerIsCurrent']()).toBe(true);
+      expect(picker['response']()?.results.class?.collection).toHaveLength(25);
+    });
+
+    it('keeps the answer and the open group when only white space is typed after the query', async () => {
+      const { fixture, picker } = setup();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(client.search).toHaveBeenCalledOnce();
+      picker['toggle']('melanoma', [melanoma]);
+      picker['text'].set('melanoma ');
+      fixture.detectChanges();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(client.search).toHaveBeenCalledOnce();
+      expect(picker['expanded']()).toBe('melanoma');
+      expect(picker['answerIsCurrent']()).toBe(true);
+    });
+
+    it('keeps the search in the air when only white space is typed after the query', async () => {
+      let deliver!: (response: SearchResponse) => void;
+      client.search.mockReturnValueOnce(new Promise((resolve) => (deliver = resolve)));
+      const { fixture, picker } = setup();
+      await vi.advanceTimersByTimeAsync(300);
+      expect(client.search).toHaveBeenCalledOnce();
+      const signal = at(client.search.mock.calls, 0)[1] as AbortSignal;
+      picker['text'].set('melanoma  ');
+      fixture.detectChanges();
+      expect(signal.aborted).toBe(false);
+      deliver(answer);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(client.search).toHaveBeenCalledOnce();
+      expect(picker['response']()).toBe(answer);
+      expect(picker['searching']()).toBe(false);
     });
   });
 });

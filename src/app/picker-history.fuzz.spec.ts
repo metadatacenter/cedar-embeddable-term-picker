@@ -126,13 +126,15 @@ async function replay(history: Command[]) {
     await sync();
   };
   // A new question owns the requests from here on, but the rows and tree pages on screen are the
-  // last answer's until a reply to this one is accepted (`settle`). Until then they stay, and an
-  // author can still act on them.
+  // last answer's until a reply to this one is accepted. They are selectable only for that question.
+  const question = () => JSON.stringify([endpoint, source, query]);
+  let answered: string | undefined;
   const resetQuestion = () => {
     epoch++;
     newest.clear();
   };
   const settle = (accepted: ClassHit[]) => {
+    answered = question();
     rows = accepted;
     nodes.clear();
     outcomes.clear();
@@ -281,6 +283,7 @@ async function replay(history: Command[]) {
         const choice: Choice = { sourceType: 'ontology-term', source: held, iri: row.termIri, version };
         // A row left from before the host changed the field's source is outside the field's vocabulary.
         const allowed =
+          answered === question() &&
           held === source &&
           (!version || outcomes.get(nodeId(held, row.termIri, version)) === 'found') &&
           !choices.some((held) => JSON.stringify(held) === JSON.stringify(choice));

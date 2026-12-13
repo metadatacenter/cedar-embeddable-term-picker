@@ -5,6 +5,28 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.10] - 2026-12-12
+
+Aligns with `cedar-model-typescript-library@1.0.38`.
+
+### Added
+
+- Adds a sort control that narrows results, and marks imported terms with their provenance.
+
+### Changed
+
+- Adopts the shared document resets and the inset scrollbar recipe from the design tokens.
+- Sends shadow selection telemetry to `POST /search/selections`.
+- Uses the shared minimum target size for the sort control.
+
+### Fixed
+
+- Blocks stale term selections and telemetry while the search context changes.
+- Searches again when the selection mode changes and the tabs do not.
+- Stops reading more results once a full page adds nothing new.
+- Says that no ontology holds a match only after a ranking for the text has returned.
+- Keeps the open group with the tab it was opened on, and keeps the answer when white space follows the query.
+
 ## [1.0.9] - 2026-12-10
 
 Aligns with `cedar-model-typescript-library@1.0.38`.

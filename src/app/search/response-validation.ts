@@ -119,6 +119,8 @@ export function validSearchResponse(value: unknown): value is SearchResponse {
       !object(source) ||
       !text(source['sourceAcronym']) ||
       !text(source['sourceSystem']) ||
+      // A name is shown beside the acronym and matched against the query as text.
+      !absentOr(source['sourceName'], 'string') ||
       !links(source['links']) ||
       (source['version'] !== undefined && !release(source['version'])) ||
       (source['versions'] !== undefined &&
@@ -149,7 +151,12 @@ export function validSearchResponse(value: unknown): value is SearchResponse {
         !links(hit['links'])
       )
         return false;
-      if (!refs(hit['path'], checkIri) || !refs(hit['examples'], checkIri) || !refs(hit['matchedTerms'], checkIri))
+      if (
+        !refs(hit['path'], checkIri) ||
+        !refs(hit['examples'], checkIri) ||
+        !refs(hit['matchedTerms'], checkIri) ||
+        !absentOr(hit['imported'], 'boolean')
+      )
         return false;
       for (const key of ['matchedLabels', 'names']) {
         const labels = hit[key];

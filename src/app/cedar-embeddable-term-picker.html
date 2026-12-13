@@ -185,7 +185,12 @@
           }
         </div>
         @if (tableMode()) {
-        <button type="button" class="use" [disabled]="!!selectionBlocked()" (click)="choose(picked() || hit)">
+        <button
+          type="button"
+          class="use"
+          [disabled]="staleAnswer() || !!selectionBlocked()"
+          (click)="choose(picked() || hit)"
+        >
           {{ 'common.select' | translate }}
         </button>
         }
@@ -225,7 +230,12 @@
       }
     </dl>
     @if (!tableMode() || (hit.type !== 'class' && hit.type !== 'branch')) {
-    <button type="button" class="use" [disabled]="!!selectionBlocked()" (click)="choose(picked() || hit)">
+    <button
+      type="button"
+      class="use"
+      [disabled]="staleAnswer() || !!selectionBlocked()"
+      (click)="choose(picked() || hit)"
+    >
       {{ (tableMode() ? 'common.select' : 'detail.useThisTerm') | translate }}
     </button>
     }
@@ -314,6 +324,8 @@
             <span class="dim name" [title]="row.sourceName">· {{ row.sourceName }}</span>
             @if (row.authority) {
             <span class="meta inline dim from">· {{ row.authority }}</span>
+            } @if (row.hit.imported) {
+            <span class="meta inline dim">· {{ 'results.imported' | translate }}</span>
             } @if (row.apart) {
             <span class="meta inline dim under" [class.bare]="!row.byId" [title]="row.apart"
               >@if (row.byId) {·
@@ -581,6 +593,25 @@
           (input)="narrowingFilter.set($any($event.target).value)"
         />
       </label>
+      <div class="narrowing-sort" role="group" [attr.aria-label]="'narrowing.sortLabel' | translate">
+        <button
+          type="button"
+          [attr.aria-pressed]="narrowingOrder() === 'matches'"
+          (click)="setNarrowingOrder('matches')"
+        >
+          {{ 'narrowing.sortMatches' | translate }}
+        </button>
+        <button
+          type="button"
+          [attr.aria-pressed]="narrowingOrder() === 'relevance'"
+          (click)="setNarrowingOrder('relevance')"
+        >
+          {{ 'narrowing.sortRecommended' | translate }}
+        </button>
+        <button type="button" [attr.aria-pressed]="narrowingOrder() === 'alpha'" (click)="setNarrowingOrder('alpha')">
+          {{ 'narrowing.sortAlpha' | translate }}
+        </button>
+      </div>
       <!--
       The column on the right is how many of each ontology's terms the query matched, which is the
       whole reason the list is in this order — and it was a bare figure until it was named.
@@ -623,10 +654,10 @@
         <p class="empty">{{ 'narrowing.noneByThatName' | translate }}</p>
         } @else if (loadingCandidates()) {
         <p class="empty">{{ 'narrowing.looking' | translate }}</p>
-        } @else if (rankable()) {
-        <p class="empty">{{ 'narrowing.noneHoldsMatch' | translate }}</p>
-        } @else {
+        } @else if (!rankable()) {
         <p class="empty">{{ 'narrowing.nothingYet' | translate }}</p>
+        } @else if (rankedForText()) {
+        <p class="empty">{{ 'narrowing.noneHoldsMatch' | translate }}</p>
         } } @for (row of reservedRows(); track row) {
         <span class="reserved-row" aria-hidden="true">&nbsp;</span>
         }
@@ -901,6 +932,7 @@
             @if (markedKey() === hitKey) {
             <cetp-property-detail
               [hit]="hit"
+              [stale]="staleAnswer()"
               [allowVersions]="!effectiveSources().length"
               (focused)="setPick($event)"
               (chosen)="choose($event)"

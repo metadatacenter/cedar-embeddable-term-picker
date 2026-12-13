@@ -62,7 +62,7 @@ async APIs: a view updates on a microtask after a signal is set, and
 `await fixture.whenStable()` is what a spec waits on.
 
 Fuller development notes are in
-[VERSIONING-RUNBOOK.md](https://github.com/metadatacenter/cedar-development/blob/develop/ops/VERSIONING-RUNBOOK.md),
+[TERMINOLOGY-RUNBOOK.md](https://github.com/metadatacenter/cedar-development/blob/develop/ops/TERMINOLOGY-RUNBOOK.md),
 which covers running, building and releasing the picker alongside the store it
 reads.
 

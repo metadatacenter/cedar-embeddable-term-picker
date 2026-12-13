@@ -92,6 +92,10 @@
       "many": "{{total}} ontológiából {{shown}}"
     },
     "matchingTerms": "egyező fogalmak",
+    "sortLabel": "Ontológiák rendezése",
+    "sortMatches": "Legtöbb találat",
+    "sortRecommended": "Ajánlott",
+    "sortAlpha": "Ábécé",
     "noneByThatName": "A listában nincs ilyen nevű ontológia.",
     "looking": "Keresés…",
     "noneHoldsMatch": "Egyik ontológia sem tartalmaz a keresésnek megfelelő fogalmat.",
@@ -149,6 +153,7 @@
   },
   "results": {
     "obsolete": "elavult",
+    "imported": "importált",
     "matched": "egyezés: {{label}}",
     "under": "{{label}} alatt",
     "noTerms": "Nincs egyező fogalom.",

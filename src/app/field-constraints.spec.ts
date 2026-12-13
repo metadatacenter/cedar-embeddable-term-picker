@@ -376,6 +376,50 @@ describe('choosing a term within a field', () => {
     expect(picker['question']()).not.toBe(first);
   });
 
+  describe('when a host assigns an equal copy of the constraints', () => {
+    // A React effect or a Vue watcher assigns a new object on every render, though nothing changed.
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    function answered() {
+      const { fixture, picker } = setup('term');
+      fixture.componentRef.setInput('query', 'asthma');
+      fixture.detectChanges();
+      return { fixture, picker };
+    }
+
+    it('keeps the answer and the group open in it, and asks nothing again', async () => {
+      const { fixture, picker } = answered();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(client.searchWithin).toHaveBeenCalledOnce();
+      const group = at(picker['labelGroups'](), 0);
+      picker['toggle'](group.key, group.hits);
+      fixture.componentRef.setInput('fieldConstraints', structuredClone(field));
+      fixture.detectChanges();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(client.searchWithin).toHaveBeenCalledOnce();
+      expect(picker['expanded']()).toBe(group.key);
+      expect(picker['response']()).toEqual(answer);
+    });
+
+    it('keeps the search in the air rather than cancelling and sending it again', async () => {
+      let deliver!: (response: SearchResponse) => void;
+      client.searchWithin.mockReturnValueOnce(new Promise((resolve) => (deliver = resolve)));
+      const { fixture, picker } = answered();
+      await vi.advanceTimersByTimeAsync(300);
+      expect(client.searchWithin).toHaveBeenCalledOnce();
+      const [, , signal] = at(client.searchWithin.mock.calls, 0) as [unknown, unknown, AbortSignal];
+      fixture.componentRef.setInput('fieldConstraints', structuredClone(field));
+      fixture.detectChanges();
+      expect(signal.aborted).toBe(false);
+      deliver(answer);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(client.searchWithin).toHaveBeenCalledOnce();
+      expect(picker['response']()).toEqual(answer);
+      expect(picker['searching']()).toBe(false);
+    });
+  });
+
   it('resolves pinOf to the release that actually holds a term when a field pins two releases', async () => {
     const [branch] = field.constraints;
     const hit = at(answer.results.class!.collection.filter(isClassHit), 0);

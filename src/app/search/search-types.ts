@@ -121,6 +121,8 @@ export interface ClassHit extends HitBase {
    * corpus, which asserts no definition at all.
    */
   readonly definition?: string;
+  /** True when the term IRI is known to belong to another ontology (imported/reused). */
+  readonly imported?: boolean;
 }
 
 export interface BranchHit extends HitBase {
@@ -132,6 +134,8 @@ export interface BranchHit extends HitBase {
   readonly path?: readonly TermRef[];
   readonly examples?: readonly TermRef[];
   readonly names?: readonly MatchedLabel[];
+  /** True when the branch IRI is known to belong to another ontology (imported/reused). */
+  readonly imported?: boolean;
 }
 
 export interface OntologyHit extends HitBase {
@@ -259,6 +263,8 @@ export interface Hierarchy {
   readonly descendantCount: number;
   /** What the source says the term itself means, where it says anything. */
   readonly definition?: string;
+  /** True when the term IRI is known to belong to another ontology (imported/reused). */
+  readonly imported?: boolean;
 }
 
 export interface HierarchyChild {
@@ -270,6 +276,8 @@ export interface HierarchyChild {
   readonly descendantCount: number;
   /** What the source says it means, where it says anything. */
   readonly definition?: string;
+  /** True when the term IRI is known to belong to another ontology (imported/reused). */
+  readonly imported?: boolean;
 }
 
 /** One line of the tree drawn under a marked term. */
@@ -339,4 +347,24 @@ export interface Selection {
   readonly definition?: string | undefined;
   /** What addresses it: the term's or property's IRI, a branch's or value set's base IRI, or the ontology's IRI. */
   readonly iri?: string | undefined;
+}
+
+/** Picker surface where a shadow-logged selection occurred. */
+export type SelectionSurface = 'termFold' | 'branchFold' | 'ontologyTab' | 'narrowingPanel';
+
+/**
+ * Body of `POST /search/selections`: one non-PII ontology/term pick with its shown position.
+ * Uses the same source and 0-based offset vocabulary as `POST /search`.
+ */
+export interface SearchSelection {
+  readonly query: string;
+  readonly surface: SelectionSurface;
+  readonly authority?: string;
+  readonly sourceAcronym: string;
+  readonly termIri?: string;
+  readonly shownRank: number;
+  readonly foldSize: number;
+  readonly offset: number;
+  readonly narrowed: boolean;
+  readonly sessionId: string;
 }

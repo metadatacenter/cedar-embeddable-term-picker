@@ -744,3 +744,73 @@ it('fails a tree read the server refused for any reason but absence, and keeps a
     reason: phrase('errors.termNotHeld', { iri: 'urn:t', acronym: 'DOID' }),
   });
 });
+
+it('posts shadow selection telemetry to /search/selections with CEDAR REST field names', () => {
+  const fetcher = vi.fn(async () => new Response(JSON.stringify({ accepted: true, queued: true }), { status: 202 }));
+  vi.stubGlobal('fetch', fetcher);
+  const client = configured('https://terms.example/');
+  client.recordSelection({
+    query: 'melanoma',
+    surface: 'termFold',
+    authority: 'bioportal',
+    sourceAcronym: 'DOID',
+    termIri: 'http://purl.obolibrary.org/obo/DOID_1909',
+    shownRank: 1,
+    foldSize: 54,
+    offset: 0,
+    narrowed: false,
+    sessionId: 'sess-1',
+  });
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  const [url, init] = at(fetcher.mock.calls, 0) as unknown as [string, RequestInit];
+  expect(url).toBe('https://terms.example/search/selections');
+  expect(init.method).toBe('POST');
+  expect(init.keepalive).toBe(true);
+  expect(JSON.parse(String(init.body))).toEqual({
+    query: 'melanoma',
+    surface: 'termFold',
+    authority: 'bioportal',
+    sourceAcronym: 'DOID',
+    termIri: 'http://purl.obolibrary.org/obo/DOID_1909',
+    shownRank: 1,
+    foldSize: 54,
+    offset: 0,
+    narrowed: false,
+    sessionId: 'sess-1',
+  });
+});
+
+it('fails closed on selection telemetry when unconfigured and swallows fetch failures', async () => {
+  const fetcher = vi.fn(async () => {
+    throw new TypeError('Failed to fetch');
+  });
+  vi.stubGlobal('fetch', fetcher);
+  const unconfigured = new TerminologyClient();
+  unconfigured.recordSelection({
+    query: 'melanoma',
+    surface: 'termFold',
+    sourceAcronym: 'DOID',
+    shownRank: 0,
+    foldSize: 1,
+    offset: 0,
+    narrowed: false,
+    sessionId: 'sess-1',
+  });
+  expect(fetcher).not.toHaveBeenCalled();
+
+  const client = configured('https://terms.example/');
+  expect(() =>
+    client.recordSelection({
+      query: 'melanoma',
+      surface: 'ontologyTab',
+      sourceAcronym: 'DOID',
+      shownRank: 0,
+      foldSize: 1,
+      offset: 0,
+      narrowed: false,
+      sessionId: 'sess-1',
+    }),
+  ).not.toThrow();
+  await Promise.resolve();
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});

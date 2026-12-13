@@ -164,6 +164,11 @@ function sameEntries<T>(a: readonly T[], b: readonly T[]): boolean {
   return a.length === b.length && JSON.stringify(a) === JSON.stringify(b);
 }
 
+/** Whether two values hold equal content, for a value derived from an object a host can copy. */
+function sameContent<T>(a: T, b: T): boolean {
+  return a === b || JSON.stringify(a) === JSON.stringify(b);
+}
+
 /** A mode as the input reads it, with anything that is not one of the three read as the default. */
 function selectionModeOf(value: unknown): SelectionMode {
   return SELECTION_MODES.find((mode) => mode === value) ?? 'constraints';
@@ -369,6 +374,11 @@ interface ValueSetVM {
 })
 export class CedarEmbeddableTermPicker {
   private readonly client = inject(TerminologyClient);
+  /** Ephemeral per-picker-instance identifier for deduplicating repeat selection events (no user identity). */
+  private readonly telemetrySessionId =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : `cetp-${Math.random().toString(36).slice(2)}-${Date.now().toString(36)}`;
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
   protected readonly localizer = inject(Localizer);
@@ -641,13 +651,18 @@ export class CedarEmbeddableTermPicker {
   readonly fieldConstraints = input<ControlledTermSet | undefined, ControlledTermSet | undefined>(undefined, {
     transform: plainCopy,
   });
-  protected readonly fieldScope = computed<ControlledTermSet | null>(() => {
-    const set = this.fieldConstraints();
-    if (this.selectionMode() !== 'term' || !CedarEmbeddableTermPicker.isConstraintSet(set)) return null;
-    // A constraint the set repeats is searched and shown once; two pins of one ontology stay two.
-    const constraints = [...new Map(searchableConstraints(set).map((c) => [constraintIdentity(c), c])).values()];
-    return constraints.length ? { constraints, actions: set.actions } : null;
-  });
+  // Compared by content, as `safeSources` is: a host's equal copy of the set is the same scope, and
+  // read as a new one it cancelled the search in the air and cleared the answer on screen.
+  protected readonly fieldScope = computed<ControlledTermSet | null>(
+    () => {
+      const set = this.fieldConstraints();
+      if (this.selectionMode() !== 'term' || !CedarEmbeddableTermPicker.isConstraintSet(set)) return null;
+      // A constraint the set repeats is searched and shown once; two pins of one ontology stay two.
+      const constraints = [...new Map(searchableConstraints(set).map((c) => [constraintIdentity(c), c])).values()];
+      return constraints.length ? { constraints, actions: set.actions } : null;
+    },
+    { equal: sameContent },
+  );
 
   private static isConstraintSet(value: unknown): value is ControlledTermSet {
     const entry = (candidate: unknown) => !!candidate && typeof candidate === 'object' && !Array.isArray(candidate);
@@ -811,6 +826,15 @@ export class CedarEmbeddableTermPicker {
   }
 
   protected readonly text = linkedSignal(() => this.query());
+
+  /**
+   * The text a search sends, which white space around the query does not change.
+   *
+   * Its own signal so that what reads it follows the query rather than every keystroke. Read from
+   * the raw text, a space typed after an answered query sent the same search again, and the answer
+   * cleared the open group and the marked row.
+   */
+  private readonly queryText = computed(() => trimmedQuery(this.text()));
   protected readonly activeTab = signal<SearchKind>('class');
   protected readonly response = signal<SearchResponse | null>(null);
   private static readonly EMPTY_HITS: readonly Hit[] = [];
@@ -861,6 +885,9 @@ export class CedarEmbeddableTermPicker {
   });
   /** The question `response` answers, which is not the one being asked while a search is under way. */
   private readonly answered = signal<string | null>(null);
+  // Keep the existing rows for layout during a refresh, but never select or report them
+  // under the new query, field constraints or terminology server.
+  protected readonly staleAnswer = computed(() => this.answered() !== null && !this.answerIsCurrent());
   protected readonly error = signal<Message | null>(null);
   protected readonly searching = signal(false);
 
@@ -889,7 +916,15 @@ export class CedarEmbeddableTermPicker {
    * Hungarian announcement.
    */
   protected readonly announcement = signal<readonly Passage[]>([]);
-  protected readonly expanded = signal<string | null>(null);
+
+  /**
+   * The group open on each tab, by the label or key that tab folds its rows by.
+   *
+   * Per tab, as the picks are. The terms tab and the branches tab fold by label, so one signal for
+   * both opened a branch group as the author opened the term of the same name.
+   */
+  private readonly expandedByTab = signal<Readonly<Partial<Record<SearchKind, string | null>>>>({});
+  protected readonly expanded = computed(() => this.expandedByTab()[this.activeTab()] ?? null);
 
   /**
    * The row an author has clicked.
@@ -953,13 +988,44 @@ export class CedarEmbeddableTermPicker {
 
   /**
    * What the candidates were ranked against, so the panel knows when they are stale: the text, and
-   * the server that ranked it. Another server holds other ontologies with other counts.
+   * the server that ranked it. Another server holds other ontologies with other counts. A ranking
+   * that fails or is cancelled leaves it as it was.
    */
-  private candidatesFor: string | null = null;
+  private readonly candidatesFor = signal<string | null>(null);
+
+  /** What the ranking in the air was asked for, or null where none is. */
+  private rankingFor: string | null = null;
+
+  /** How the narrowing panel orders its ontology candidates: by match count, relevance, or A–Z. */
+  protected readonly narrowingOrder = signal<'matches' | 'relevance' | 'alpha'>('matches');
+
+  private narrowingServerOrder(): 'matches' | 'relevance' {
+    return this.narrowingOrder() === 'relevance' ? 'relevance' : 'matches';
+  }
+
+  protected setNarrowingOrder(order: 'matches' | 'relevance' | 'alpha'): void {
+    if (this.narrowingOrder() === order) return;
+    this.narrowingOrder.set(order);
+    if (order !== 'alpha' && this.choosingNarrowing() && this.candidatesFor() !== this.candidateKey()) {
+      void this.loadCandidates();
+    }
+  }
 
   private candidateKey(): string {
-    return JSON.stringify([trimmedQuery(this.text()), serverBase(this.terminologyBaseUrl()) ?? null]);
+    return JSON.stringify([
+      trimmedQuery(this.text()),
+      serverBase(this.terminologyBaseUrl()) ?? null,
+      this.narrowingServerOrder(),
+    ]);
   }
+
+  /**
+   * Whether the candidates are the ranking of the text on screen.
+   *
+   * The panel says that no ontology holds a match only then. Said at any other time, the sentence
+   * stood beside a ranking that had failed, or in place of one that had been cancelled.
+   */
+  protected readonly rankedForText = computed(() => this.candidatesFor() === this.candidateKey());
 
   /** The candidates' source blocks by the pair that addresses each, which name them. */
   private readonly candidateSources = signal<ReadonlyMap<string, SourceBlock>>(new Map());
@@ -1005,18 +1071,24 @@ export class CedarEmbeddableTermPicker {
     });
   });
 
-  /** The candidate view-models currently matching the filter box. */
+  /** The candidate view-models currently matching the filter box, in the chosen narrowing order. */
   protected readonly visibleCandidateVMs = computed<readonly CandidateVM[]>(() => {
     const wanted = searchKey(this.narrowingFilter().trim());
     const all = this.candidateVMs();
+    let matched: readonly CandidateVM[];
     if (wanted === '') {
-      return all;
-    }
-    const matched: CandidateVM[] = [];
-    for (const vm of all) {
-      if (vm.searchAcronym.includes(wanted) || vm.searchName.includes(wanted)) {
-        matched.push(vm);
+      matched = all;
+    } else {
+      const filtered: CandidateVM[] = [];
+      for (const vm of all) {
+        if (vm.searchAcronym.includes(wanted) || vm.searchName.includes(wanted)) {
+          filtered.push(vm);
+        }
       }
+      matched = filtered;
+    }
+    if (this.narrowingOrder() === 'alpha') {
+      return [...matched].sort((a, b) => a.candidate.sourceAcronym.localeCompare(b.candidate.sourceAcronym));
     }
     return matched;
   });
@@ -1270,9 +1342,13 @@ export class CedarEmbeddableTermPicker {
       this.terminologyBaseUrl();
       this.configurationError();
       this.narrowedTo();
+      // The mode is part of the question, so a change of it cancels the search in the air. It sends
+      // the search again even where the tabs and the scope stay as they were, because the answer's
+      // marked row, open history and picks were made under the other mode.
+      this.selectionMode();
       const tabs = this.tabs();
       if (!tabs.includes(untracked(() => this.activeTab()))) this.activeTab.set(tabs[0] ?? 'class');
-      const query = trimmedQuery(this.text());
+      const query = this.queryText();
       const sources = this.effectiveSources();
       const belowFloor =
         query.length > 0 &&
@@ -1299,7 +1375,15 @@ export class CedarEmbeddableTermPicker {
    */
   private declineCorpusWide(): void {
     this.inFlight?.abort();
-    this.clearCandidates();
+    // The panel ranks ontologies from two characters, one fewer than the search needs, so a ranking
+    // of this text, or one on its way, is kept. Anything older is cleared, and an open panel asks
+    // for the ranking of this text, as it does when a search is answered.
+    const key = this.candidateKey();
+    const ranking = this.rankingFor === key && this.candidatesInFlight?.signal.aborted === false;
+    if (this.candidatesFor() !== key && !ranking) {
+      this.clearCandidates();
+      if (this.choosingNarrowing()) void this.loadCandidates();
+    }
     this.settle(null);
     this.searching.set(false);
     this.error.set(phrase(countKey('errors.corpusQueryTooShort', MIN_CORPUS_QUERY), { count: MIN_CORPUS_QUERY }));
@@ -1309,7 +1393,7 @@ export class CedarEmbeddableTermPicker {
     this.candidatesInFlight?.abort();
     this.candidates.set([]);
     this.candidateSources.set(new Map());
-    this.candidatesFor = null;
+    this.candidatesFor.set(null);
   }
 
   /**
@@ -1335,7 +1419,7 @@ export class CedarEmbeddableTermPicker {
     this.selectionProblem.set(null);
     this.picksByTab.set({});
     this.marked.set(null);
-    this.expanded.set(null);
+    this.expandedByTab.set({});
     this.pages.set({});
     // A first page that came back short is the whole list, so nothing is asked for after it.
     this.exhausted.set(
@@ -1378,7 +1462,7 @@ export class CedarEmbeddableTermPicker {
 
   private question(): string {
     return JSON.stringify([
-      trimmedQuery(this.text()),
+      this.queryText(),
       serverBase(this.terminologyBaseUrl()) ?? null,
       this.selectionMode(),
       this.fieldScope(),
@@ -1442,7 +1526,7 @@ export class CedarEmbeddableTermPicker {
       // The ontologies on offer rank against the text, so new text makes them stale. An open panel
       // refills in place, keeping its rows until the new ones arrive; a closed one asks again when it
       // next opens. Narrowing re-asks with the same text, and leaves them as they are.
-      if (this.choosingNarrowing() && this.candidatesFor !== this.candidateKey()) {
+      if (this.choosingNarrowing() && this.candidatesFor() !== this.candidateKey()) {
         void this.loadCandidates();
       }
     } catch (failure: unknown) {
@@ -1767,6 +1851,11 @@ export class CedarEmbeddableTermPicker {
       return held === undefined || sourceKey(source) !== sourceKey(held);
     };
     if (chosen.length !== current.length || chosen.some(differs)) {
+      const priorKeys = new Set(current.map(sourceKey));
+      const added = chosen.filter((source) => !priorKeys.has(sourceKey(source)));
+      if (added.length > 0) {
+        this.recordNarrowingSelections(added, current.length > 0);
+      }
       this.narrowedTo.set(chosen);
     }
   }
@@ -1807,13 +1896,13 @@ export class CedarEmbeddableTermPicker {
     this.choosingNarrowing.set(true);
     clearTimeout(this.narrowingTimer);
     this.narrowingTimer = setTimeout(() => this.showNarrowing());
-    if (this.candidatesFor === this.candidateKey()) {
+    if (this.candidatesFor() === this.candidateKey()) {
       return;
     }
     // Ranked for other text, so not worth showing even for the moment the new ranking takes.
     this.candidates.set([]);
     this.candidateSources.set(new Map());
-    this.candidatesFor = null;
+    this.candidatesFor.set(null);
     await this.loadCandidates();
   }
 
@@ -1966,7 +2055,7 @@ export class CedarEmbeddableTermPicker {
     const key = this.candidateKey();
     if (!this.rankable()) {
       this.candidates.set([]);
-      this.candidatesFor = key;
+      this.candidatesFor.set(key);
       return;
     }
     // Every ontology the query reaches, not the first page of them: the list is filtered in the
@@ -1981,6 +2070,7 @@ export class CedarEmbeddableTermPicker {
     const named = new Map<string, SourceBlock>();
     const signal = controller.signal;
     const ticket = ++this.candidateTicket;
+    this.rankingFor = key;
     this.loadingCandidates.set(true);
     try {
       const held = new Set<string>();
@@ -2010,7 +2100,7 @@ export class CedarEmbeddableTermPicker {
           {
             query,
             types: ['ontology'],
-            ontologyOrder: 'matches',
+            ontologyOrder: this.narrowingServerOrder(),
             page,
             pageSize: NARROWING_PAGE,
           },
@@ -2081,7 +2171,10 @@ export class CedarEmbeddableTermPicker {
       return;
     } finally {
       // A later load owns the flag once it has started; this one only clears its own.
-      if (ticket === this.candidateTicket) this.loadingCandidates.set(false);
+      if (ticket === this.candidateTicket) {
+        this.loadingCandidates.set(false);
+        this.rankingFor = null;
+      }
     }
     if (!operation.current()) return;
     operation.finish();
@@ -2094,7 +2187,7 @@ export class CedarEmbeddableTermPicker {
     // a narrowed answer names only the ontologies it was narrowed to.
     this.candidateSources.set(named);
     this.candidates.set(found);
-    this.candidatesFor = key;
+    this.candidatesFor.set(key);
   }
 
   protected pageOf(kind: SearchKind): number {
@@ -2263,6 +2356,10 @@ export class CedarEmbeddableTermPicker {
         }
       }
       for (const hit of fresh) seen.add(this.keyOf(hit));
+      // A full page with nothing new on it ends the list too, as it ends the narrowing panel's
+      // ranking. A server that ignores the page asked for repeats one page, and filling the box
+      // would otherwise ask it for the next one without end.
+      if (fresh.length === 0) this.exhausted.update((done) => ({ ...done, [kind]: true }));
       const combined = fresh.length === 0 ? existing : [...existing, ...fresh];
       this.pageSeenKeys[kind] = { source: combined, keys: seen };
       // A later page names ontologies the first did not, and a row reads its source from the
@@ -2722,7 +2819,8 @@ export class CedarEmbeddableTermPicker {
    */
   protected toggle(label: string, hits: readonly Hit[] = []): void {
     const opening = this.expanded() !== label;
-    this.expanded.update((open) => (open === label ? null : label));
+    const tab = this.activeTab();
+    this.expandedByTab.update((open) => ({ ...open, [tab]: opening ? label : null }));
     const first = hits[0];
     if (opening && first !== undefined && !hits.some((hit) => this.isSelected(hit))) {
       this.setPick(first);
@@ -3708,6 +3806,7 @@ export class CedarEmbeddableTermPicker {
 
   /** Chooses a term reached by browsing rather than by searching. */
   protected chooseNode(hit: Hit, row: TreeRow): void {
+    if (this.staleAnswer()) return;
     const node = this.nodeAsHit(hit, row);
     // A double-click arrives while its first click is still reading the term at a pinned release,
     // and a term there is recorded only once that read finds it. It waits for the read rather than
@@ -3776,6 +3875,7 @@ export class CedarEmbeddableTermPicker {
     // explained on screen rather than being a control that silently misbehaves.
     if (
       !this.state.active ||
+      this.staleAnswer() ||
       this.validationReport().some((issue) => issue.code === 'shape') ||
       this.unrecordable(hit) !== null
     ) {
@@ -3784,6 +3884,7 @@ export class CedarEmbeddableTermPicker {
     // A default value names a term, not a release, so a term chosen for one carries none.
     const version = hit.type !== 'property' && this.selectionMode() === 'term' ? undefined : this.pinOf(hit);
     if (!this.tableMode()) {
+      this.recordHitSelection(hit);
       const source = this.sourceOf(hit);
       this.selected.emit(
         plainCopy({
@@ -3809,6 +3910,7 @@ export class CedarEmbeddableTermPicker {
         this.error.set(phrase('errors.actionNeedsSource'));
         return;
       }
+      this.recordHitSelection(hit);
       this.editDraft((d) => ({
         ...d,
         actions: [
@@ -3846,6 +3948,7 @@ export class CedarEmbeddableTermPicker {
       this.selectionProblem.set(phrase('errors.alreadyInTable'));
       return;
     }
+    this.recordHitSelection(hit);
     this.editDraft((d) => ({
       ...d,
       constraints:
@@ -3854,6 +3957,105 @@ export class CedarEmbeddableTermPicker {
     this.editing.set(null);
     if (index === null)
       this.announcement.set([passage(this.localizer.t('table.added', { label: this.constraintLabel(config) }))]);
+  }
+
+  /** Shadow-logs a committed class, branch, or ontology pick together with its shown position. */
+  private recordHitSelection(hit: Hit): void {
+    if (typeof this.client.recordSelection !== 'function') return;
+    const query = trimmedQuery(this.text());
+    if (query.length === 0) return;
+    const narrowed = this.narrowedTo().length > 0 || this.effectiveSources().length > 0 || this.fieldScope() !== null;
+    const authority = this.sourceOf(hit)?.authority;
+    const key = sourceKey(hit);
+    if (hit.type === 'class') {
+      const groups = this.labelGroups();
+      for (let g = 0; g < groups.length; g++) {
+        const group = groups[g]!;
+        const rank = group.hits.findIndex((h) => sourceKey(h) === key && h.termIri === hit.termIri);
+        if (rank >= 0) {
+          this.client.recordSelection({
+            query,
+            surface: 'termFold',
+            ...(authority === undefined ? {} : { authority }),
+            sourceAcronym: hit.sourceAcronym,
+            termIri: hit.termIri,
+            shownRank: rank,
+            foldSize: group.hits.length,
+            offset: Math.floor(g / PAGE_SIZE) * PAGE_SIZE,
+            narrowed,
+            sessionId: this.telemetrySessionId,
+          });
+          return;
+        }
+      }
+      return;
+    }
+    if (hit.type === 'branch') {
+      const groups = this.branchGroups();
+      for (let g = 0; g < groups.length; g++) {
+        const group = groups[g]!;
+        const rank = group.hits.findIndex((h) => sourceKey(h) === key && h.termBaseIri === hit.termBaseIri);
+        if (rank >= 0) {
+          this.client.recordSelection({
+            query,
+            surface: 'branchFold',
+            ...(authority === undefined ? {} : { authority }),
+            sourceAcronym: hit.sourceAcronym,
+            termIri: hit.termBaseIri,
+            shownRank: rank,
+            foldSize: group.hits.length,
+            offset: Math.floor(g / PAGE_SIZE) * PAGE_SIZE,
+            narrowed,
+            sessionId: this.telemetrySessionId,
+          });
+          return;
+        }
+      }
+      return;
+    }
+    if (hit.type === 'ontology') {
+      const rows = this.ontologies();
+      const rank = rows.findIndex((h) => sourceKey(h) === key);
+      if (rank >= 0) {
+        this.client.recordSelection({
+          query,
+          surface: 'ontologyTab',
+          ...(authority === undefined ? {} : { authority }),
+          sourceAcronym: hit.sourceAcronym,
+          shownRank: rank,
+          foldSize: rows.length,
+          offset: Math.floor(rank / PAGE_SIZE) * PAGE_SIZE,
+          narrowed,
+          sessionId: this.telemetrySessionId,
+        });
+      }
+    }
+  }
+
+  /** Shadow-logs newly applied narrowing-panel ontology choices together with their candidate rank. */
+  private recordNarrowingSelections(added: readonly SourceRef[], wasNarrowed: boolean): void {
+    if (typeof this.client.recordSelection !== 'function') return;
+    const query = trimmedQuery(this.text());
+    if (query.length === 0) return;
+    const candidates = this.candidates();
+    if (candidates.length === 0) return;
+    for (const source of added) {
+      const key = sourceKey(source);
+      const rank = candidates.findIndex((candidate) => sourceKey(candidate) === key);
+      if (rank < 0) continue;
+      const authority = this.candidateSources().get(key)?.authority ?? this.sourceOf(source)?.authority;
+      this.client.recordSelection({
+        query,
+        surface: 'narrowingPanel',
+        ...(authority === undefined ? {} : { authority }),
+        sourceAcronym: source.sourceAcronym,
+        shownRank: rank,
+        foldSize: candidates.length,
+        offset: Math.floor(rank / NARROWING_PAGE) * NARROWING_PAGE,
+        narrowed: wasNarrowed,
+        sessionId: this.telemetrySessionId,
+      });
+    }
   }
 
   protected onCancel(): void {

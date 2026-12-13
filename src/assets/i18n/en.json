@@ -92,6 +92,10 @@
       "many": "{{shown}} of {{total}} ontologies"
     },
     "matchingTerms": "matching terms",
+    "sortLabel": "Sort ontologies",
+    "sortMatches": "Most matches",
+    "sortRecommended": "Recommended",
+    "sortAlpha": "A–Z",
     "noneByThatName": "No ontology here goes by that.",
     "looking": "Looking…",
     "noneHoldsMatch": "No ontology holds a term matching that search.",
@@ -149,6 +153,7 @@
   },
   "results": {
     "obsolete": "obsolete",
+    "imported": "imported",
     "matched": "matched {{label}}",
     "under": "under {{label}}",
     "noTerms": "No terms match.",
