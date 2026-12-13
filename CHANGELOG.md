@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.11] - 2026-12-13
+
+Aligns with `cedar-model-typescript-library@1.0.38`.
+
+- Set `picker.disableSelectionTelemetry = true` before use to turn off selection reporting while keeping search available. Reporting remains enabled by default.
+- Selection reports now record the position displayed when a user chooses a source. Filtered and alphabetical choices are marked as narrowed so they stay out of unrestricted popularity counts.
+- The picker starts a new reporting session when the terminology endpoint changes.
+
 ## [1.0.10] - 2026-12-12
 
 Aligns with `cedar-model-typescript-library@1.0.38`.
