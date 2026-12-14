@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ControlledTermSet } from './field';
 import {
-  buildSingleBranchRootAlternative,
   buildVersionContext,
   classifyMembershipVerdict,
   evaluateOfflineExplicitListMembership,
@@ -186,119 +185,6 @@ describe('controlled-term preview model and client', () => {
         actions: [],
       })!;
       expect(buildVersionContext(unpinned).binding).toBe('unpinned');
-    });
-  });
-
-  describe('buildSingleBranchRootAlternative', () => {
-    const pinnedBranch: ControlledTermSet = {
-      constraints: [
-        {
-          sourceType: 'ontology-branch',
-          sourceId: 'CL',
-          source: 'Cell Ontology',
-          branchRootId: 'http://purl.obolibrary.org/obo/CL_0000066',
-          branchRootName: 'epithelial cell',
-          searchDepth: 2,
-          iri: 'http://purl.obolibrary.org/obo/cl.owl',
-          sourceSystem: 'bioportal',
-          version: { id: 'sha256:cl-1', effectiveDate: '2026-07-01', declaredVersion: 'CL 2026-07' },
-          links: { landingPage: 'https://example.org/cl' },
-        },
-      ],
-      actions: [
-        {
-          action: 'delete',
-          termUri: 'http://purl.obolibrary.org/obo/CL_0000067',
-          sourceUri: 'http://purl.obolibrary.org/obo/CL_0000066',
-          source: 'CL',
-          type: 'OntologyClass',
-        },
-      ],
-    };
-
-    it('adds the branch root as an OntologyClass while preserving pin, depth, provenance, links and actions', () => {
-      const snapshotBefore = structuredClone(pinnedBranch);
-      const captured = serializePreviewConstraints(pinnedBranch);
-      const alt = buildSingleBranchRootAlternative(pinnedBranch, captured);
-
-      expect(alt).not.toBeNull();
-      expect(alt!.rootIri).toBe('http://purl.obolibrary.org/obo/CL_0000066');
-      expect(alt!.rootLabel).toBe('epithelial cell');
-      expect(alt!.acronym).toBe('CL');
-      expect(alt!.maxDepth).toBe(2);
-      expect(alt!.valueConstraints.branches).toEqual(captured!.branches);
-      expect(alt!.valueConstraints.actions).toEqual(captured!.actions);
-      expect(alt!.valueConstraints.classes).toHaveLength(1);
-      expect(alt!.valueConstraints.classes[0]!).toMatchObject({
-        uri: 'http://purl.obolibrary.org/obo/CL_0000066',
-        prefLabel: 'epithelial cell',
-        label: 'epithelial cell',
-        source: 'CL',
-        type: 'OntologyClass',
-        iri: 'http://purl.obolibrary.org/obo/cl.owl',
-        sourceSystem: 'bioportal',
-        version: { id: 'sha256:cl-1', effectiveDate: '2026-07-01', declaredVersion: 'CL 2026-07' },
-        links: { landingPage: 'https://example.org/cl' },
-      });
-      // Original constraint set is never mutated.
-      expect(pinnedBranch).toEqual(snapshotBefore);
-    });
-
-    it('refuses ambiguous or non-single-branch constraints', () => {
-      const unionSet: ControlledTermSet = {
-        constraints: [
-          pinnedBranch.constraints[0]!,
-          { sourceType: 'ontology', ontologyId: 'DOID', ontologyName: 'Disease' },
-        ],
-        actions: [],
-      };
-      expect(buildSingleBranchRootAlternative(unionSet, serializePreviewConstraints(unionSet))).toBeNull();
-
-      const missingName: ControlledTermSet = {
-        constraints: [
-          {
-            sourceType: 'ontology-branch',
-            sourceId: 'CL',
-            branchRootId: 'http://purl.obolibrary.org/obo/CL_0000066',
-            branchRootName: '   ',
-          },
-        ],
-        actions: [],
-      };
-      expect(buildSingleBranchRootAlternative(missingName, serializePreviewConstraints(missingName))).toBeNull();
-
-      const missingAcronym: ControlledTermSet = {
-        constraints: [
-          {
-            sourceType: 'ontology-branch',
-            sourceId: '',
-            branchRootId: 'http://purl.obolibrary.org/obo/CL_0000066',
-            branchRootName: 'epithelial cell',
-          },
-        ],
-        actions: [],
-      };
-      expect(buildSingleBranchRootAlternative(missingAcronym, serializePreviewConstraints(missingAcronym))).toBeNull();
-
-      const rootDeleted: ControlledTermSet = {
-        constraints: [pinnedBranch.constraints[0]!],
-        actions: [
-          {
-            action: 'delete',
-            termUri: 'http://purl.obolibrary.org/obo/CL_0000066',
-            sourceUri: 'http://purl.obolibrary.org/obo/CL_0000066',
-            source: 'CL',
-            type: 'OntologyClass',
-          },
-        ],
-      };
-      expect(buildSingleBranchRootAlternative(rootDeleted, serializePreviewConstraints(rootDeleted))).toBeNull();
-
-      const ontologyOnly: ControlledTermSet = {
-        constraints: [{ sourceType: 'ontology', ontologyId: 'DOID', ontologyName: 'Disease' }],
-        actions: [],
-      };
-      expect(buildSingleBranchRootAlternative(ontologyOnly, serializePreviewConstraints(ontologyOnly))).toBeNull();
     });
   });
 

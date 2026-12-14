@@ -115,16 +115,6 @@
   word-break: break-word;
 }
 
-.preview-compare-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--cedar-space-2);
-  font-size: var(--cedar-font-size);
-  font-weight: var(--cedar-font-weight-regular);
-  color: var(--cedar-text-primary);
-  cursor: pointer;
-}
-
 .preview-field-label {
   display: flex;
   flex-direction: column;
@@ -146,17 +136,6 @@
   flex: 0 0 auto;
   color: var(--cedar-color-primary);
   cursor: pointer;
-}
-
-.preview-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--cedar-space-2);
-  min-width: 0;
-}
-
-.preview-grid--compare {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
 }
 
 .preview-pill {

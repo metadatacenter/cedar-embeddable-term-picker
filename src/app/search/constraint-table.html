@@ -14,7 +14,7 @@
         <td>
           @if (c.sourceType === 'ontology-branch') {
           <details>
-            <summary [id]="'branch-' + i">
+            <summary>
               <span class="constraint-kind">{{ localizer.t(constraintKind(c)) }}</span> {{ constraintLabel(c) }}
             </summary>
             <dl>
@@ -40,20 +40,7 @@
             <!-- A bare 0 reads as no levels at all, and it means the opposite. -->
             <p class="depth-hint" [id]="'depth-hint-' + i">{{ localizer.t('table.depthHint') }}</p>
           </details>
-          @if (rootChoices().get(i); as choice) {
-          <label class="include-root">
-            <input
-              #root
-              spellcheck="false"
-              type="checkbox"
-              [attr.aria-describedby]="'branch-' + i"
-              [checked]="choice.termIndex !== undefined"
-              [disabled]="choice.termIndex === undefined && maximum() !== undefined && set().constraints.length >= maximum()!"
-              (change)="rootChanged.emit({ index: i, checked: root.checked })"
-            />
-            <span>{{ 'table.includeRoot' | translate }}</span>
-          </label>
-          } } @else {
+          } @else {
           <span
             [title]="
               localizer.t('table.rowTitle', {

@@ -1,8 +1,7 @@
 import { integratedSearchRequest } from '../search/integrated-search';
 import { JsonSourcePolicy } from './field';
 import { trimIriInputPadding, validAbsoluteIri } from './iri-syntax';
-import { branchRootClass } from './branch-root';
-import type { BranchConstraint, ControlledTermSet } from './field';
+import type { ControlledTermSet } from './field';
 import type { SemanticAnswer } from './verify';
 
 export interface SerializedVersionSpec {
@@ -86,15 +85,6 @@ export interface VersionContextSummary {
   readonly sources: readonly SourceVersionContext[];
   readonly deleteActionCount: number;
   readonly moveActionCount: number;
-}
-
-export interface BranchRootAlternative {
-  readonly rootIri: string;
-  readonly rootLabel: string;
-  readonly acronym: string;
-  readonly maxDepth: number;
-  readonly set: ControlledTermSet;
-  readonly valueConstraints: SerializedValueConstraints;
 }
 
 export interface PreviewSampleItem {
@@ -265,64 +255,6 @@ export function buildVersionContext(vc: SerializedValueConstraints): VersionCont
     sources,
     deleteActionCount: actions.filter((action) => action.action === 'delete').length,
     moveActionCount: actions.filter((action) => action.action === 'move').length,
-  };
-}
-
-/**
- * Builds the in-memory branch+root-class comparison alternative only for a single unambiguous branch.
- * Preserves version pin, depth, provenance, links and actions. Returns null whenever the field is
- * multi-source, missing required root metadata, or has an action targeting the branch root itself.
- */
-export function buildSingleBranchRootAlternative(
-  set: ControlledTermSet | undefined,
-  captured: SerializedValueConstraints | null,
-): BranchRootAlternative | null {
-  if (!set || !captured) return null;
-  if (set.constraints.length !== 1 || set.constraints[0]?.sourceType !== 'ontology-branch') return null;
-  if (
-    captured.branches.length !== 1 ||
-    captured.ontologies.length !== 0 ||
-    captured.valueSets.length !== 0 ||
-    captured.classes.length !== 0
-  ) {
-    return null;
-  }
-  const branch: BranchConstraint = set.constraints[0];
-  const serializedBranch = captured.branches[0];
-  if (!serializedBranch) return null;
-  const rootClass = branchRootClass(branch);
-  if (
-    !rootClass ||
-    serializedBranch.uri !== rootClass.sourceId ||
-    serializedBranch.acronym !== rootClass.ontologyId ||
-    serializedBranch.name !== rootClass.label
-  )
-    return null;
-  const rootIri = rootClass.sourceId;
-  const acronym = serializedBranch.acronym;
-  const rootLabel = serializedBranch.name?.trim();
-  if (!rootLabel || (captured.actions ?? []).some((action) => action.termUri === rootIri)) return null;
-
-  const alternativeSet: ControlledTermSet = {
-    constraints: [JsonSourcePolicy.clone(branch), rootClass],
-    actions: JsonSourcePolicy.clone(set.actions),
-  };
-  const alternativeConstraints = serializePreviewConstraints(alternativeSet);
-  if (
-    !alternativeConstraints ||
-    alternativeConstraints.branches.length !== 1 ||
-    alternativeConstraints.classes.length !== 1
-  ) {
-    return null;
-  }
-  return {
-    rootIri,
-    rootLabel,
-    acronym,
-    maxDepth:
-      typeof serializedBranch.maxDepth === 'number' && serializedBranch.maxDepth > 0 ? serializedBranch.maxDepth : 0,
-    set: alternativeSet,
-    valueConstraints: alternativeConstraints,
   };
 }
 
