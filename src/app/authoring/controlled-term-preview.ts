@@ -1,7 +1,8 @@
 import { integratedSearchRequest } from '../search/integrated-search';
 import { JsonSourcePolicy } from './field';
 import { trimIriInputPadding, validAbsoluteIri } from './iri-syntax';
-import type { BranchConstraint, ClassConstraint, ControlledTermSet } from './field';
+import { branchRootClass } from './branch-root';
+import type { BranchConstraint, ControlledTermSet } from './field';
 import type { SemanticAnswer } from './verify';
 
 export interface SerializedVersionSpec {
@@ -289,27 +290,19 @@ export function buildSingleBranchRootAlternative(
   const branch: BranchConstraint = set.constraints[0];
   const serializedBranch = captured.branches[0];
   if (!serializedBranch) return null;
-  const rootIri = serializedBranch.uri;
-  const acronym = serializedBranch.acronym?.trim() ?? '';
-  const rootLabel = serializedBranch.name?.trim() ?? '';
-  if (!rootIri || !validAbsoluteIri(rootIri)) return null;
-  if (!acronym || acronym !== serializedBranch.acronym || /\s/.test(acronym)) return null;
-  if (!rootLabel) return null;
-  if ((captured.actions ?? []).some((action) => action.termUri === rootIri)) return null;
+  const rootClass = branchRootClass(branch);
+  if (
+    !rootClass ||
+    serializedBranch.uri !== rootClass.sourceId ||
+    serializedBranch.acronym !== rootClass.ontologyId ||
+    serializedBranch.name !== rootClass.label
+  )
+    return null;
+  const rootIri = rootClass.sourceId;
+  const acronym = serializedBranch.acronym;
+  const rootLabel = serializedBranch.name?.trim();
+  if (!rootLabel || (captured.actions ?? []).some((action) => action.termUri === rootIri)) return null;
 
-  const rootClass: ClassConstraint = {
-    sourceType: 'ontology-term',
-    sourceId: rootIri,
-    sourceName: serializedBranch.name!,
-    label: serializedBranch.name!,
-    ontologyId: acronym,
-    source: acronym,
-    termType: 'OntologyClass',
-    ...(branch.version ? { version: { ...branch.version } } : {}),
-    ...(branch.iri ? { iri: branch.iri } : {}),
-    ...(branch.sourceSystem ? { sourceSystem: branch.sourceSystem } : {}),
-    ...(branch.links ? { links: { ...branch.links } } : {}),
-  };
   const alternativeSet: ControlledTermSet = {
     constraints: [JsonSourcePolicy.clone(branch), rootClass],
     actions: JsonSourcePolicy.clone(set.actions),

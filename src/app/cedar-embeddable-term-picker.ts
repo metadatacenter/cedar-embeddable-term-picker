@@ -39,6 +39,7 @@ import type { CetpDiagnostic, CetpValidationReport } from './cetp-public-api';
 import { ControlledTermSet, ControlledTermConfig, ControlledTermAction } from './search/constraint-set';
 import { toControlledTermConfig, valueSetName } from './search/picked-constraint';
 import { plainCopy } from './search/plain-copy';
+import { branchRootChoices } from './authoring/branch-root';
 import { ControlledTermPreviewComponent } from './authoring/controlled-term-preview.component';
 import { ValueSetWorkbenchComponent } from './authoring/value-set-workbench.component';
 import type { Field } from './authoring/field';
@@ -643,8 +644,33 @@ export class CedarEmbeddableTermPicker {
     this.text.set(this.constraintLabel(constraint));
   }
 
+  protected readonly rootChoices = computed(() => {
+    if (
+      !this.authoring() ||
+      !this.tabs().includes('class') ||
+      this.configurationError() ||
+      this.validationReport().length
+    )
+      return new Map<number, never>();
+    return branchRootChoices(this.draft());
+  });
+
+  protected changeRoot(index: number, checked: boolean): void {
+    const choice = this.rootChoices().get(index);
+    if (!choice || checked === (choice.termIndex !== undefined)) return;
+    if (choice.termIndex !== undefined) {
+      this.removeConstraint(choice.termIndex);
+      return;
+    }
+    const maximum = this.maximumTerms();
+    if (maximum !== undefined && this.draft().constraints.length >= maximum) return;
+    this.selectionProblem.set(null);
+    this.editDraft((draft) => ({ ...draft, constraints: [...draft.constraints, choice.term] }));
+    this.announcement.set([passage(this.localizer.t('table.added', { label: this.constraintLabel(choice.term) }))]);
+  }
+
   /**
-   * The depth of one branch constraint, which is the only field a row edits.
+   * The depth of one branch constraint.
    *
    * It used to take a `Partial<ControlledTermConfig>` and merge it, which said the row
    * could change anything on any kind of constraint — a `Partial` of a bag being the

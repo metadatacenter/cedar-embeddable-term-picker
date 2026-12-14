@@ -226,6 +226,7 @@
     "notRecorded": "Nincs rögzítve",
     "versionPin": "Rögzített verzió",
     "latest": "Legújabb",
+    "includeRoot": "Az ág gyökéreleme is választható",
     "maximumDepth": "Legnagyobb mélység",
     "depthHint": "A 0 az ág alatti összes szintet eléri.",
     "rowTitle": "{{uri}}\nForrás: {{source}}\nVerzió: {{version}}",

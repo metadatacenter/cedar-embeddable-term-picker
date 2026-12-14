@@ -226,6 +226,7 @@
     "notRecorded": "Not recorded",
     "versionPin": "Version pin",
     "latest": "Latest",
+    "includeRoot": "Include branch root in choices",
     "maximumDepth": "Maximum depth",
     "depthHint": "0 reaches every level below the branch.",
     "rowTitle": "{{uri}}\nSource: {{source}}\nVersion: {{version}}",

@@ -230,7 +230,14 @@ single-selection integrations.
 
 ### Preview choices and Value Set Workbench
 
-In `constraints` mode, **Select** edits the current selection. **Preview choices**
+In `constraints` mode, **Select** edits the current selection. Under a branch,
+**Include branch root in choices** adds the root as an explicit term with the
+same source and release. The branch depth stays unchanged. The checkbox reflects
+the matching term even when it was added separately. Clearing it removes that
+term. Both rows remain independently removable. Branches with missing root
+metadata or actions on the root omit the shortcut. **Done** returns the draft.
+
+**Preview choices**
 samples that draft, checks an example IRI and, when supplied, verifies the coded
 default. For an eligible single branch, compare the same branch with its root
 also listed explicitly. The comparison has no effect on **Done**. A simple list

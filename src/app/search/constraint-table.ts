@@ -1,3 +1,4 @@
+import type { BranchRootChoice } from '../authoring/branch-root';
 import { Icon } from '../icon';
 import { TranslatePipe } from '@ngx-translate/core';
 import {
@@ -37,6 +38,9 @@ export class ConstraintTableComponent {
   /** The row the picker's message about the draft is about, and the message's id, to describe it. */
   readonly errorRow = input<number | null>(null);
   readonly errorId = input<string | null>(null);
+  readonly rootChoices = input<ReadonlyMap<number, BranchRootChoice>>(new Map());
+  readonly maximum = input<number>();
+  readonly rootChanged = output<{ index: number; checked: boolean }>();
   readonly removed = output<number>();
   readonly actionRemoved = output<number>();
   readonly depthChanged = output<{ index: number; depth: number }>();
