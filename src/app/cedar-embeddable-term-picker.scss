@@ -849,6 +849,7 @@ button.of {
 // The full history, under the row that opened it. Scrolls rather than growing: DOID has fifteen
 // releases and nothing bounds the number an ontology can accumulate.
 .history {
+  scroll-margin-bottom: calc(var(--cedar-control-height-default) + 2 * var(--cedar-space-3));
   grid-column: 1 / -1;
   background: var(--_cetp-color-surface);
   border-radius: tokens.$radius;
@@ -1655,4 +1656,31 @@ $release-count-frame: 3 * tokens.$space-1 + tokens.$icon-size-small;
     forced-color-adjust: none;
     background: ButtonText;
   }
+}
+
+:host([cetp-table-mode]) .picker[hidden] {
+  display: none;
+}
+.authoring-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cedar-space-2);
+  padding: var(--cedar-space-3);
+  border-bottom: 1px solid var(--_cetp-color-border);
+  button {
+    @include controls.secondary-action;
+  }
+  button[aria-pressed='true'] {
+    @include controls.primary-action;
+  }
+}
+.preview-panel {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: var(--cedar-space-3);
+  @include scrolls.scrolls;
+}
+
+.authoring-tools button:focus {
+  @include controls.focus-ring(var(--cedar-control-focus, var(--cedar-color-primary)));
 }

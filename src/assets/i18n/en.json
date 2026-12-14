@@ -3,7 +3,14 @@
     "latest": "latest",
     "select": "Select",
     "reading": "reading…",
-    "pinned": "pinned"
+    "pinned": "pinned",
+    "delete": "Delete",
+    "notSpecified": "Not specified",
+    "status": {
+      "published": "Published",
+      "draft": "Draft"
+    },
+    "publicationStatus": "Publication status"
   },
   "scope": {
     "label": "Search vocabulary and release"
@@ -256,5 +263,233 @@
     "notHeld": "{{iri}} (not held in this snapshot)",
     "hierarchy": "Property hierarchy",
     "moreChildren": "More children"
+  },
+  "controlledTerms": {
+    "previewChoices": {
+      "toggle": "Preview choices",
+      "regionLabel": "Controlled-term choices preview",
+      "versionContextLabel": "Version context",
+      "binding": {
+        "allPinned": "All pinned",
+        "mixed": "Mixed pins and latest",
+        "unpinned": "Unpinned (latest)"
+      },
+      "sourceKind": {
+        "ontology": "Ontology",
+        "branch": "Branch",
+        "valueSet": "Value set",
+        "class": "Explicit term"
+      },
+      "sourcePinned": "Pinned: {{version}}",
+      "sourcePinnedDated": "Pinned: {{version}} ({{date}})",
+      "branchDepthUnlimited": "All levels",
+      "branchDepthLimited": "Depth {{depth}}",
+      "actionsDeleted": {
+        "one": "{{count}} excluded by action",
+        "many": "{{count}} excluded by actions"
+      },
+      "actionsMoved": {
+        "one": "{{count}} moved by action",
+        "many": "{{count}} moved by actions"
+      },
+      "branchRootNote": "Branch lists omit the root term; exact verification may accept it.",
+      "compareRootLabel": "Compare with branch root added as class (in-memory only)",
+      "compareReadOnlyNote": "Read-only comparison. Constraints and default stay unchanged.",
+      "capturedHeading": "Captured constraint",
+      "alternativeHeading": "With branch root added",
+      "defaultHeading": "Coded default",
+      "sampleHeading": "Sample choices",
+      "sampleLocalHeading": "Explicit list (local preview)",
+      "searchLabel": "Filter sample",
+      "searchPlaceholder": "Filter returned choices…",
+      "loadingSample": "Loading sample…",
+      "sampleLocalCount": "{{start}}–{{end}} of {{total}} listed (local; not server-verified).",
+      "sampleCount": "{{start}}–{{end}} of {{total}} returned.",
+      "sampleCountCapped": "{{start}}–{{end}} of at least {{total}} returned (count capped; not exhaustive).",
+      "sampleCountCappedUnknown": "{{start}}–{{end}} returned (count capped; not exhaustive).",
+      "sampleCountUnknown": "{{start}}–{{end}} returned (total unreported).",
+      "sampleEmpty": "0 returned. Empty results do not prove whether an IRI is allowed or excluded.",
+      "sampleFilteredEmpty": "No matches. Empty results do not prove whether an IRI is allowed or excluded.",
+      "samplePinnedUnavailable": "Pinned version unavailable; did not fall back to latest.",
+      "sampleUnresolvedConstraint": "Branch root or value set could not be resolved.",
+      "notConfigured": "No terminology endpoint is configured.",
+      "sampleUnavailable": "Live sample unavailable. Constraint editing remains available.",
+      "sampleTimeout": "Live sample timed out. Constraint editing remains available.",
+      "retry": "Retry",
+      "previousPage": "Previous",
+      "nextPage": "Next",
+      "pageNumber": "Page {{page}}",
+      "pageBoundReached": "Preview page limit reached.",
+      "matchedSynonym": "Matched: {{synonyms}}",
+      "exampleHeading": "Check exact identifier",
+      "exampleLabel": "Exact identifier (IRI)",
+      "examplePlaceholder": "https://example.org/vocab/term",
+      "checkButton": "Check",
+      "checkingVerdict": "Checking exact membership…",
+      "status": {
+        "returned": "Returned",
+        "listed": "Listed",
+        "allowed": "Allowed",
+        "excluded": "Excluded",
+        "unresolved": "Unresolved",
+        "unavailable": "Unavailable"
+      },
+      "verdict": {
+        "permitted": "Permitted by exact verification.",
+        "excludedByAction": "Excluded by delete action.",
+        "outsideConstraints": "Outside permitted constraints.",
+        "notChecked": "Not checked against a constraint.",
+        "unresolvedSource": "Source release, root or vocabulary identity is unresolved.",
+        "invalidIri": "Enter a valid absolute IRI.",
+        "localUnverified": "Listed locally; vocabulary existence unverified without an endpoint.",
+        "serviceUnavailable": "Exact verification unavailable."
+      }
+    }
+  },
+  "valueSetWorkbench": {
+    "title": "Value Set Workbench",
+    "undo": "Undo workbench changes",
+    "draftName": "Draft name (export)",
+    "draftDesc": "Draft description (export)",
+    "scopeNote": "The draft name and description are used only for export.",
+    "empty": "No controlled terms.",
+    "count": {
+      "one": "{{count}} constraint",
+      "many": "{{count}} constraints"
+    },
+    "sec": {
+      "src": "Source",
+      "wrk": "Working copy",
+      "dif": "Compare & apply"
+    },
+    "act": {
+      "reset": "Reset",
+      "imp": "Import JSON",
+      "repo": "Repository",
+      "paste": "Paste list",
+      "exp": "Export draft",
+      "undoDraft": "Undo edit",
+      "up": "Up",
+      "down": "Down",
+      "mUp": "Move {{item}} up",
+      "mDn": "Move {{item}} down",
+      "rm": "Delete {{item}}",
+      "apply": "Apply selected"
+    },
+    "prv": {
+      "origin": "Origin",
+      "id": "Source IRI",
+      "noDurable": "No durable provenance.",
+      "unsynced": "Contains pasted terms (unsynced).",
+      "o": {
+        "currentfield": "This field",
+        "importedjson": "Imported JSON",
+        "repository": "Repository"
+      }
+    },
+    "imp": {
+      "label": "Standalone field JSON",
+      "load": "Load",
+      "file": "Choose file",
+      "err": {
+        "invalid": "Invalid or unreadable field JSON.",
+        "notField": "Not a standalone controlled-term field.",
+        "literal": "Literal lists stay separate from coded terms."
+      }
+    },
+    "pst": {
+      "help": "Label, exact IRI, source (tab, comma, or |). Plain literals rejected.",
+      "src": "Default source (optional)",
+      "label": "Coded terms",
+      "review": "Review",
+      "add": "Add valid",
+      "added": {
+        "one": "Added {{count}} term.",
+        "many": "Added {{count}} terms."
+      },
+      "sum": "{{valid}} valid · {{dups}} skipped · {{errs}} rejected",
+      "f": {
+        "empty": "Paste at least one row.",
+        "limit": "Exceeds 100 KB / 500-row limit."
+      },
+      "r": {
+        "req": "Line {{line}}: missing required value.",
+        "iri": "Line {{line}}: invalid or disallowed IRI.",
+        "bad": "Line {{line}}: disallowed or malformed value.",
+        "dup": "Line {{line}}: duplicate of line {{firstLine}}.",
+        "conflict": "Line {{line}}: conflicts with line {{firstLine}}.",
+        "exists": "Line {{line}}: already present."
+      }
+    },
+    "exp": {
+      "notice": "Export creates a new draft field. Save or publish it separately in Workspace.",
+      "dl": "Download",
+      "copy": "Copy",
+      "copied": "Copied.",
+      "err": "Export failed."
+    },
+    "acts": "Actions",
+    "kind": {
+      "ontologyterm": "Term",
+      "ontologybranch": "Branch",
+      "ontology": "Ontology",
+      "valueset": "Value set"
+    },
+    "depth": "Depth {{depth}}",
+    "pin": "Latest (unpinned)",
+    "dif": {
+      "terms": "Terms only",
+      "branch": "Includes branch/ontology/value-set rules; full membership needs whole-source evaluation.",
+      "dups": {
+        "one": "{{count}} duplicate detected.",
+        "many": "{{count}} duplicates detected."
+      },
+      "dupRow": "{{label}} ({{identifier}}) ×{{occurrences}}",
+      "same": "Matches the current selection.",
+      "sel": "{{selected}} of {{total}} selected · {{kept}} unchanged.",
+      "pin": "Pin: {{before}} → {{after}}",
+      "b": {
+        "added": "Added",
+        "removed": "Removed",
+        "pin": "Pin changed",
+        "changed": "Changed"
+      }
+    },
+    "err": {
+      "action": "Unsupported action “{{action}}”.",
+      "tooLarge": "Choose a field JSON file of at most 512,000 bytes.",
+      "boundSource": "To change the source, replace the term with one from the new source."
+    },
+    "instructions": "Apply selected updates the picker. Choose Done to update the field.",
+    "cancel": "Cancel workbench"
+  },
+  "authoring": {
+    "label": "Constraint tools",
+    "empty": "Add a term, branch, ontology or value set in Select to preview choices.",
+    "invalid": "Fix the selection in Select before previewing choices."
+  },
+  "version": {
+    "action": {
+      "open": "Open original"
+    }
+  },
+  "childPicker": {
+    "fields": {
+      "searchLabel": "Search fields"
+    },
+    "searchPlaceholder": "Search by name",
+    "search": "Search",
+    "searching": "Searching…"
+  },
+  "preferences": {
+    "fieldTypes": {
+      "selectAll": "Select All",
+      "deselectAll": "Deselect All"
+    }
+  },
+  "settings": {
+    "displayLabel": "Name",
+    "version": "Version",
+    "derivedFrom": "Derived from"
   }
 }

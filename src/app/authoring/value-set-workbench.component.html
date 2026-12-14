@@ -1,0 +1,329 @@
+@if (wb.isOpen() && wb.workingCopy(); as copy) {
+  <div class="body">
+    <p class="muted">{{ t('valueSetWorkbench.instructions') }}</p>
+    <section [attr.aria-label]="v('sec.src')">
+      <div class="bar head">
+        <h3>{{ v('sec.src') }}</h3>
+        <div class="bar">
+          <button type="button" (click)="wb.resetToCurrentField()">{{ v('act.reset') }}</button>
+          @for (tab of tabs(); track tab.id) {
+            <button type="button" [attr.aria-expanded]="panel() === tab.id" (click)="setPanel(tab.id)">
+              {{ v(tab.k) }}
+            </button>
+          }
+        </div>
+      </div>
+
+      <dl>
+        @for (r of provRows(); track r.k) {
+          <dt>{{ r.k }}</dt>
+          <dd class="bar">
+            <span>{{ r.v }}</span>
+            <button type="button" class="link" [hidden]="!r.open" (click)="wb.openSourceInHost()">
+              {{ t('version.action.open') }}
+            </button>
+          </dd>
+        }
+      </dl>
+
+      <p class="muted" [hidden]="!provHint(copy)">{{ provHint(copy) }}</p>
+
+      @if (codec()) {
+        <div class="grid">
+          <input
+            type="text"
+            autocomplete="off"
+            spellcheck="false"
+            [attr.aria-label]="t('valueSetWorkbench.draftName')"
+            [placeholder]="t('valueSetWorkbench.draftName')"
+            [value]="copy.name"
+            (input)="wb.updateWorkingCopyMetadata({ name: val($event) })"
+          />
+          <input
+            type="text"
+            autocomplete="off"
+            spellcheck="false"
+            [attr.aria-label]="t('valueSetWorkbench.draftDesc')"
+            [placeholder]="t('valueSetWorkbench.draftDesc')"
+            [value]="copy.description"
+            (input)="wb.updateWorkingCopyMetadata({ description: val($event) })"
+          />
+        </div>
+        <p class="muted">{{ t('valueSetWorkbench.scopeNote') }}</p>
+      }
+
+      @if (panel() !== 'none') {
+        <div class="box">
+          @if (panel() === 'repository') {
+            <div class="bar">
+              <input
+                type="text"
+                class="grow"
+                autocomplete="off"
+                spellcheck="false"
+                [attr.aria-label]="t('childPicker.fields.searchLabel')"
+                [placeholder]="t('childPicker.searchPlaceholder')"
+                [value]="text()"
+                (input)="wb.discardPendingInput(); text.set(val($event))"
+                (keydown.enter)="wb.searchRepository(text()); $event.preventDefault()"
+              />
+              <button type="button" [disabled]="wb.repoBusy()" (click)="wb.searchRepository(text())">
+                {{ t('childPicker.search') }}
+              </button>
+            </div>
+            <p role="status" class="muted" [hidden]="!wb.repoBusy()">{{ t('childPicker.searching') }}</p>
+            <ul [hidden]="!wb.repoResults().length">
+              @for (item of wb.repoResults(); track item.id) {
+                <li>
+                  <span class="main">
+                    <b>{{ item.name }}</b>
+                    <span class="pill" [hidden]="!item.version">{{ item.version }}</span>
+                  </span>
+                  <button type="button" class="sm" [disabled]="wb.repoBusy()" (click)="loadRepo(item)">
+                    {{ v('imp.load') }}
+                  </button>
+                </li>
+              }
+            </ul>
+          } @else {
+            <p class="note" [hidden]="panel() !== 'export'">{{ v('exp.notice') }}</p>
+            <p class="muted" [hidden]="panel() !== 'paste'">{{ v('pst.help') }}</p>
+            <input
+              type="text"
+              autocomplete="off"
+              spellcheck="false"
+              [hidden]="panel() !== 'paste'"
+              [attr.aria-label]="v('pst.src')"
+              [placeholder]="v('pst.src')"
+              [value]="src()"
+              (input)="wb.discardPendingInput(); src.set(val($event))"
+            />
+            <textarea
+              rows="5"
+              autocomplete="off"
+              spellcheck="false"
+              [readonly]="panel() === 'export'"
+              [hidden]="panel() === 'export' && !exportJson()"
+              [attr.aria-label]="textLabel()"
+              [placeholder]="textLabel()"
+              [value]="panel() === 'export' ? exportJson() : text()"
+              (input)="wb.discardPendingInput(); text.set(val($event))"
+            ></textarea>
+            <div class="bar">
+              <button type="button" [hidden]="panel() !== 'import'" (click)="importNow()">
+                {{ v('imp.load') }}
+              </button>
+              <label class="file" [hidden]="panel() !== 'import'">
+                <span>{{ v('imp.file') }}</span>
+                <input
+                  type="file"
+                  spellcheck="false"
+                  autocomplete="off"
+                  accept=".json,application/json"
+                  (change)="onFile($event)"
+                />
+              </label>
+              <button type="button" [hidden]="panel() !== 'paste'" (click)="wb.reviewCodedPaste(text(), src())">
+                {{ v('pst.review') }}
+              </button>
+              <button
+                type="button"
+                class="pri"
+                [hidden]="panel() !== 'paste' || !wb.pasteReview()?.validRows?.length"
+                (click)="addPaste()"
+              >
+                {{ v('pst.add') }}
+              </button>
+              <button type="button" [hidden]="panel() !== 'export' || !exportJson()" (click)="downloadExport()">
+                {{ v('exp.dl') }}
+              </button>
+              <button type="button" [hidden]="panel() !== 'export' || !exportJson()" (click)="copyExport()">
+                {{ v('exp.copy') }}
+              </button>
+            </div>
+            @if (panel() === 'paste' && wb.pasteReview(); as rev) {
+              <p class="muted" [hidden]="!!rev.fatalError">
+                {{
+                  v('pst.sum', {
+                    valid: rev.validRows.length,
+                    dups: rev.duplicates.length,
+                    errs: rev.errors.length,
+                  })
+                }}
+              </p>
+              <ul class="iss" [hidden]="!pasteIssues().length">
+                @for (m of pasteIssues(); track $index) {
+                  <li>{{ m }}</li>
+                }
+              </ul>
+            }
+          }
+          <p role="alert" class="err" [hidden]="!panelErr()">{{ panelErr() }}</p>
+        </div>
+      }
+    </section>
+
+    <p role="status" class="note ok" [hidden]="!notice()">{{ notice() }}</p>
+
+    <section [attr.aria-label]="v('sec.wrk')">
+      <div class="bar head">
+        <h3>{{ v('sec.wrk') }}</h3>
+        <button type="button" class="link" [hidden]="!wb.canUndoDraft()" (click)="wb.undoDraft()">
+          {{ v('act.undoDraft') }}
+        </button>
+      </div>
+      <p role="alert" class="err" [hidden]="!rowErr()">{{ rowErr() }}</p>
+      <p class="muted" [hidden]="copy.constraints.length || copy.actions.length">{{ t('valueSetWorkbench.empty') }}</p>
+      <ul [hidden]="!copy.constraints.length">
+        @for (c of copy.constraints; track $index; let i = $index) {
+          <li>
+            <div class="main">
+              <span class="pill">{{ kind(c) }}</span>
+              @if (isExplicit(c)) {
+                <input
+                  type="text"
+                  class="grow"
+                  autocomplete="off"
+                  spellcheck="false"
+                  [attr.aria-label]="t('settings.displayLabel')"
+                  [value]="c.label || c.sourceName || ''"
+                  (change)="editTerm(i, { label: val($event) })"
+                />
+                <input
+                  type="text"
+                  class="grow"
+                  autocomplete="off"
+                  spellcheck="false"
+                  [attr.aria-label]="v('sec.src')"
+                  [readonly]="wb.sourceLocked(c)"
+                  [value]="c.source || c.ontologyId || ''"
+                  (change)="editTerm(i, { source: val($event) })"
+                />
+              } @else {
+                <b>{{ labelOf(c) }}</b>
+              }
+              <span class="iri">{{ idOf(c) }}</span>
+              <span class="muted">{{ rowMeta(c) }}</span>
+            </div>
+            <div class="bar">
+              <button
+                type="button"
+                class="sm"
+                [disabled]="!wb.canMoveWithinKind(i, -1)"
+                [attr.aria-label]="v('act.mUp', { item: labelOf(c) })"
+                (click)="wb.moveConstraintWithinKind(i, -1)"
+              >
+                {{ v('act.up') }}
+              </button>
+              <button
+                type="button"
+                class="sm"
+                [disabled]="!wb.canMoveWithinKind(i, 1)"
+                [attr.aria-label]="v('act.mDn', { item: labelOf(c) })"
+                (click)="wb.moveConstraintWithinKind(i, 1)"
+              >
+                {{ v('act.down') }}
+              </button>
+              <button
+                type="button"
+                class="sm"
+                [attr.aria-label]="v('act.rm', { item: labelOf(c) })"
+                (click)="wb.removeConstraint(i)"
+              >
+                {{ t('common.delete') }}
+              </button>
+            </div>
+          </li>
+        }
+      </ul>
+      <h4 [hidden]="!copy.actions.length">{{ t('valueSetWorkbench.acts') }}</h4>
+      <ul [hidden]="!copy.actions.length">
+        @for (a of copy.actions; track $index; let ai = $index) {
+          <li>
+            <div class="main">
+              <span class="pill">{{ a.action }}</span>
+              <span class="iri">{{ a.termUri }}</span>
+            </div>
+            <button
+              type="button"
+              class="sm"
+              [attr.aria-label]="v('act.rm', { item: a.termUri })"
+              (click)="wb.removeAction(ai)"
+            >
+              {{ t('common.delete') }}
+            </button>
+          </li>
+        }
+      </ul>
+    </section>
+
+    @if (wb.comparison(); as diff) {
+      <section [attr.aria-label]="v('sec.dif')">
+        <div class="bar head">
+          <h3>{{ v('sec.dif') }}</h3>
+          <div class="bar" [hidden]="!diff.hasChanges">
+            <button type="button" class="link" (click)="wb.selectAllDiffItems(true)">
+              {{ t('preferences.fieldTypes.selectAll') }}
+            </button>
+            <button type="button" class="link" (click)="wb.selectExplicitTermsOnly()">{{ v('dif.terms') }}</button>
+            <button type="button" class="link" (click)="wb.selectAllDiffItems(false)">
+              {{ t('preferences.fieldTypes.deselectAll') }}
+            </button>
+          </div>
+        </div>
+
+        <p class="note" [hidden]="!diff.requiresWholeBranchEvaluation">{{ v('dif.branch') }}</p>
+
+        <div class="note warn" role="status" [hidden]="!diff.duplicates.length">
+          <span>{{ vc('dif.dups', diff.duplicates.length) }}</span>
+          <ul class="iss">
+            @for (d of diff.duplicates; track $index) {
+              <li>{{ v('dif.dupRow', { label: d.label, identifier: d.identifier, occurrences: d.count }) }}</li>
+            }
+          </ul>
+        </div>
+
+        <p class="muted" [hidden]="diff.hasChanges">{{ v('dif.same') }}</p>
+        <p class="muted" [hidden]="!diff.hasChanges">
+          {{
+            v('dif.sel', {
+              selected: wb.selectedChangeCount(),
+              total: diff.changedItems.length,
+              kept: diff.unchangedCount,
+            })
+          }}
+        </p>
+        <ul [hidden]="!diff.hasChanges">
+          @for (item of diff.changedItems; track item.id) {
+            <li>
+              <label class="chk">
+                <input
+                  type="checkbox"
+                  spellcheck="false"
+                  autocomplete="off"
+                  [checked]="wb.selectedIds().has(item.id)"
+                  (change)="wb.toggleDiffItem(item.id)"
+                />
+                <span class="main">
+                  <span class="pill {{ item.changeKind }}">{{ badge(item) }}</span>
+                  <b>{{ item.label }}</b>
+                  <span class="muted" [hidden]="!item.source">{{ item.source }}</span>
+                  <span class="iri">{{ item.identifier }}</span>
+                  <span class="pin" [hidden]="!item.pinChanged">{{ pinDiff(item) }}</span>
+                </span>
+              </label>
+            </li>
+          }
+        </ul>
+      </section>
+    }
+  </div>
+
+  <footer>
+    <p role="alert" class="err" [hidden]="!wb.errorMessage()">{{ wb.errorMessage() }}</p>
+    <div class="bar end">
+      <button type="button" (click)="cancelled.emit()">{{ t('valueSetWorkbench.cancel') }}</button>
+      <button type="button" class="pri" [disabled]="!wb.canApply()" (click)="apply()">{{ v('act.apply') }}</button>
+    </div>
+  </footer>
+}

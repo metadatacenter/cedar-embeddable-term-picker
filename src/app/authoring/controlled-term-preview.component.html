@@ -1,0 +1,287 @@
+<section
+  class="preview-panel"
+  role="region"
+  [attr.aria-label]="'controlledTerms.previewChoices.regionLabel' | translate"
+>
+  @if (versionContext(); as context) {
+    <div class="preview-section">
+      <div class="preview-row">
+        <span class="preview-label">{{ 'controlledTerms.previewChoices.versionContextLabel' | translate }}</span>
+        <span class="preview-pill preview-pill--neutral" [attr.data-binding]="context.binding">
+          {{ bindingKey(context.binding) | translate }}
+        </span>
+        @if (context.deleteActionCount > 0) {
+          <span class="preview-pill preview-pill--excluded">
+            {{
+              'controlledTerms.previewChoices.actionsDeleted'
+                | countKey: context.deleteActionCount
+                | translate: { count: context.deleteActionCount }
+            }}
+          </span>
+        }
+        @if (context.moveActionCount > 0) {
+          <span class="preview-pill preview-pill--returned">
+            {{
+              'controlledTerms.previewChoices.actionsMoved'
+                | countKey: context.moveActionCount
+                | translate: { count: context.moveActionCount }
+            }}
+          </span>
+        }
+      </div>
+      <ul class="preview-sources">
+        @for (source of context.sources; track $index) {
+          @let version = sourceVersion(source);
+          <li class="preview-source-row">
+            <span class="preview-source-kind">{{ sourceKindKey(source.kind) | translate }}</span>
+            <span class="preview-text">
+              {{ source.label }}
+              @if (source.sourceCode && source.sourceCode !== source.label) {
+                ({{ source.sourceCode }})
+              }
+            </span>
+            @if (source.kind === 'branch') {
+              <span class="preview-meta">
+                {{
+                  (source.maxDepth && source.maxDepth > 0
+                    ? 'controlledTerms.previewChoices.branchDepthLimited'
+                    : 'controlledTerms.previewChoices.branchDepthUnlimited'
+                  ) | translate: { depth: source.maxDepth }
+                }}
+              </span>
+            }
+            <span class="preview-meta">
+              {{ version.key | translate: version.params }}
+              @if (source.declaredVersion && source.versionId && source.declaredVersion !== source.versionId) {
+                ({{ source.versionId }})
+              }
+            </span>
+          </li>
+        }
+      </ul>
+      @if (branchAlternative()) {
+        <p class="preview-meta">{{ 'controlledTerms.previewChoices.branchRootNote' | translate }}</p>
+        <label class="check preview-compare-toggle">
+          <input type="checkbox" spellcheck="false" [checked]="compareRoot()" (change)="toggleCompareRoot()" />
+          <span>{{ 'controlledTerms.previewChoices.compareRootLabel' | translate }}</span>
+        </label>
+        @if (comparing()) {
+          <p class="preview-meta">{{ 'controlledTerms.previewChoices.compareReadOnlyNote' | translate }}</p>
+        }
+      }
+    </div>
+  }
+
+  @if (codedDefault(); as def) {
+    <div class="preview-section" data-preview-section="default">
+      <div class="preview-row">
+        <span class="preview-label">{{ 'controlledTerms.previewChoices.defaultHeading' | translate }}</span>
+        @if (def.label) {
+          <span class="preview-default-label">{{ def.label }}</span>
+        }
+        <code class="preview-code">{{ def.iri }}</code>
+      </div>
+      <div class="preview-grid" [class.preview-grid--compare]="comparing()">
+        @if (capturedDefaultVerdict(); as verdict) {
+          <ng-container
+            [ngTemplateOutlet]="verdictBlock"
+            [ngTemplateOutletContext]="{
+              verdict,
+              headingKey: comparing() ? 'controlledTerms.previewChoices.capturedHeading' : null,
+            }"
+          />
+        }
+        @if (comparing() && alternativeDefaultVerdict(); as altVerdict) {
+          <ng-container
+            [ngTemplateOutlet]="verdictBlock"
+            [ngTemplateOutletContext]="{
+              verdict: altVerdict,
+              headingKey: 'controlledTerms.previewChoices.alternativeHeading',
+            }"
+          />
+        }
+      </div>
+    </div>
+  }
+
+  <div class="preview-section" data-preview-section="sample">
+    <div class="preview-toolbar">
+      <span class="preview-label">
+        {{
+          (localExplicitList()
+            ? 'controlledTerms.previewChoices.sampleLocalHeading'
+            : 'controlledTerms.previewChoices.sampleHeading'
+          ) | translate
+        }}
+      </span>
+      <label class="preview-field-label">
+        {{ 'controlledTerms.previewChoices.searchLabel' | translate }}
+        <input
+          type="search"
+          name="previewSearch"
+          spellcheck="false"
+          autocomplete="off"
+          [value]="searchText()"
+          (input)="onSearchInput($any($event.target).value)"
+          [placeholder]="'controlledTerms.previewChoices.searchPlaceholder' | translate"
+        />
+      </label>
+    </div>
+
+    <div class="preview-grid" [class.preview-grid--compare]="comparing()">
+      <ng-container
+        [ngTemplateOutlet]="sampleColumn"
+        [ngTemplateOutletContext]="{
+          sample: capturedSample(),
+          side: 'captured',
+          headingKey: comparing() ? 'controlledTerms.previewChoices.capturedHeading' : null,
+        }"
+      />
+      @if (comparing()) {
+        <ng-container
+          [ngTemplateOutlet]="sampleColumn"
+          [ngTemplateOutletContext]="{
+            sample: alternativeSample(),
+            side: 'alternative',
+            headingKey: 'controlledTerms.previewChoices.alternativeHeading',
+          }"
+        />
+      }
+    </div>
+  </div>
+
+  <div class="preview-section" data-preview-section="example">
+    <span class="preview-label">{{ 'controlledTerms.previewChoices.exampleHeading' | translate }}</span>
+    <div class="preview-toolbar">
+      <label class="preview-field-label">
+        {{ 'controlledTerms.previewChoices.exampleLabel' | translate }}
+        <input
+          type="text"
+          name="previewExampleIri"
+          spellcheck="false"
+          autocomplete="off"
+          [value]="exampleIri()"
+          (input)="onExampleIriInput($any($event.target).value)"
+          (keydown.enter)="checkExampleIri(); $event.preventDefault()"
+          [placeholder]="'controlledTerms.previewChoices.examplePlaceholder' | translate"
+        />
+      </label>
+      <button type="button" class="preview-check-button" (click)="checkExampleIri()">
+        {{ 'controlledTerms.previewChoices.checkButton' | translate }}
+      </button>
+    </div>
+    @if (checkedExampleIri(); as checkedIri) {
+      <div class="preview-grid" [class.preview-grid--compare]="comparing()">
+        @if (capturedExampleVerdict(); as verdict) {
+          <ng-container
+            [ngTemplateOutlet]="verdictBlock"
+            [ngTemplateOutletContext]="{
+              verdict,
+              headingKey: comparing() ? 'controlledTerms.previewChoices.capturedHeading' : null,
+              checkedIri,
+            }"
+          />
+        }
+        @if (comparing() && alternativeExampleVerdict(); as altVerdict) {
+          <ng-container
+            [ngTemplateOutlet]="verdictBlock"
+            [ngTemplateOutletContext]="{
+              verdict: altVerdict,
+              headingKey: 'controlledTerms.previewChoices.alternativeHeading',
+              checkedIri,
+            }"
+          />
+        }
+      </div>
+    }
+  </div>
+</section>
+
+<ng-template #sampleColumn let-sample="sample" let-side="side" let-headingKey="headingKey">
+  <div class="preview-column" [attr.data-preview-side]="side">
+    @if (headingKey) {
+      <div class="preview-source-kind">{{ headingKey | translate }}</div>
+    }
+    @if (sample.status === 'loading') {
+      <p role="status" class="preview-meta">{{ 'controlledTerms.previewChoices.loadingSample' | translate }}</p>
+    } @else if (sample.status === 'unresolved' || sample.status === 'unavailable') {
+      <div role="status" class="preview-row preview-meta">
+        <span [class]="'preview-pill preview-pill--' + sample.status">
+          {{ 'controlledTerms.previewChoices.status.' + sample.status | translate }}
+        </span>
+        <span>{{ sampleFailureKey(sample) | translate }}</span>
+        @if (sample.status === 'unavailable' && sample.reason !== 'notConfigured') {
+          <button type="button" class="ced-text-action" (click)="retrySample(side)">
+            {{ 'controlledTerms.previewChoices.retry' | translate }}
+          </button>
+        }
+      </div>
+    } @else if (sample.status === 'ready') {
+      @let summary = sampleSummary(sample);
+      <p role="status" class="preview-meta">{{ summary.key | translate: summary.params }}</p>
+      @if (sample.items.length > 0) {
+        <ul class="preview-sources">
+          @for (item of sample.items; track item.iri + ':' + $index) {
+            <li class="preview-card">
+              <div class="preview-row">
+                <span class="preview-item-label preview-text">{{ item.prefLabel || item.iri }}</span>
+                <span class="preview-pill preview-pill--returned">
+                  {{ 'controlledTerms.previewChoices.status.' + item.origin | translate }}
+                </span>
+                @if (item.source) {
+                  <code class="preview-code">{{ item.source }}</code>
+                }
+              </div>
+              <code class="preview-code">{{ item.iri }}</code>
+              @if (item.matchedSynonyms.length > 0) {
+                <span class="preview-meta">
+                  {{
+                    'controlledTerms.previewChoices.matchedSynonym'
+                      | translate: { synonyms: item.matchedSynonyms.join(', ') }
+                  }}
+                </span>
+              }
+            </li>
+          }
+        </ul>
+      }
+      @if (sample.offset > 0 || sample.hasMore || sample.pageBoundReached) {
+        <div class="preview-pager">
+          <button type="button" class="ced-text-action" [disabled]="sample.offset === 0" (click)="changePage(side, -1)">
+            {{ 'controlledTerms.previewChoices.previousPage' | translate }}
+          </button>
+          <span class="preview-meta">
+            {{ 'controlledTerms.previewChoices.pageNumber' | translate: { page: pageNumber(sample) } }}
+          </span>
+          <button type="button" class="ced-text-action" [disabled]="!sample.hasMore" (click)="changePage(side, 1)">
+            {{ 'controlledTerms.previewChoices.nextPage' | translate }}
+          </button>
+          @if (sample.pageBoundReached) {
+            <span class="preview-meta">{{ 'controlledTerms.previewChoices.pageBoundReached' | translate }}</span>
+          }
+        </div>
+      }
+    }
+  </div>
+</ng-template>
+
+<ng-template #verdictBlock let-verdict="verdict" let-headingKey="headingKey" let-checkedIri="checkedIri">
+  <div class="preview-card preview-verdict" role="status" [attr.data-verdict-state]="verdict.state">
+    @if (headingKey) {
+      <span class="preview-source-kind">{{ headingKey | translate }}</span>
+    }
+    <div class="preview-row">
+      @if (verdict.state === 'checking') {
+        <span class="preview-meta">{{ 'controlledTerms.previewChoices.checkingVerdict' | translate }}</span>
+      } @else {
+        <span [class]="'preview-pill preview-pill--' + verdict.state">
+          {{ verdictStatusKey(verdict.state) | translate }}
+        </span>
+        <span>{{ verdictReasonKey(verdict) | translate }}</span>
+      }
+    </div>
+    @if (checkedIri) {
+      <code class="preview-code">{{ checkedIri }}</code>
+    }
+  </div>
+</ng-template>

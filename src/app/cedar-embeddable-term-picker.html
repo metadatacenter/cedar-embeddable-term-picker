@@ -12,7 +12,62 @@
     }
   </select>
 </label>
-} @if (tableMode()) {
+} @if (tableMode()) { @if (authoring()) {
+<div
+  #tools
+  class="authoring-tools"
+  role="group"
+  [attr.lang]="language()"
+  [attr.aria-label]="'authoring.label' | translate"
+>
+  <button
+    type="button"
+    [disabled]="tool() === 'workbench'"
+    [attr.aria-pressed]="tool() === 'select'"
+    (click)="switchTool('select')"
+  >
+    {{ 'common.select' | translate }}
+  </button>
+  <button
+    type="button"
+    [disabled]="tool() === 'workbench'"
+    [attr.aria-pressed]="tool() === 'preview'"
+    (click)="switchTool('preview')"
+  >
+    {{ 'controlledTerms.previewChoices.toggle' | translate }}
+  </button>
+  <button
+    type="button"
+    [disabled]="validationReport().length > 0 || !!configurationError()"
+    [attr.aria-pressed]="tool() === 'workbench'"
+    (click)="switchTool('workbench')"
+  >
+    {{ 'valueSetWorkbench.title' | translate }}
+  </button>
+  @if (beforeWorkbench() && tool() === 'select') {
+  <button type="button" (click)="undoWorkbench()">{{ 'valueSetWorkbench.undo' | translate }}</button>
+  }
+</div>
+@if (tool() === 'preview') {
+<div class="preview-panel" [attr.lang]="language()">
+  @if (!displayedDraft().constraints.length) {
+  <p role="status">{{ 'authoring.empty' | translate }}</p>
+  } @else if (validationReport().length || configurationError()) {
+  <p role="status">{{ 'authoring.invalid' | translate }}</p>
+  } @else {
+  <cetp-controlled-term-preview [field]="draftField()" [baseUrl]="previewBase()" />
+  }
+</div>
+} @else if (tool() === 'workbench') {
+<cetp-value-set-workbench
+  [attr.lang]="language()"
+  [field]="draftField()"
+  [repository]="fieldSource()"
+  [codec]="fieldCodec()"
+  (cancelled)="switchTool('select')"
+  (applied)="applyWorkbench($event)"
+/>
+} } @if (tool() === 'select') {
 <cetp-constraint-table
   [attr.lang]="language()"
   [set]="displayedDraft()"
@@ -24,7 +79,7 @@
   (actionRemoved)="removeAction($event)"
   (depthChanged)="updateBranchDepth($event.index, $event.depth)"
 />
-} @if (configurationError(); as message) {
+} } @if (configurationError(); as message) {
 <p class="selection-error" role="alert" [attr.lang]="language()">{{ localizer.say(message) }}</p>
 } @if (draftError(); as message) {
 <p id="cetp-draft-error" class="selection-error" role="alert" [attr.lang]="language()">{{ localizer.say(message) }}</p>
@@ -355,7 +410,7 @@
   </div>
 </ng-template>
 
-<section class="picker" [class.set-mode]="tableMode()" [attr.lang]="language()">
+<section class="picker" [hidden]="tool() !== 'select'" [class.set-mode]="tableMode()" [attr.lang]="language()">
   <header class="bar">
     <!--
       The bar's two captions are drawn as section headings, and each is exposed as one. The
@@ -1013,7 +1068,7 @@
     </p>
   </div>
 </section>
-@if (tableMode()) {
+@if (tableMode() && tool() !== 'workbench') {
 <!--
   Cancel and Done at the bottom right, as in the designer's and Workspace's dialogs, and held in view
   while the results scroll under them. Beside the table they sat at the top of a long dialog, in two

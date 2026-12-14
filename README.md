@@ -228,6 +228,36 @@ See [Constraints and Selections](https://metadatacenter.readthedocs.io/en/latest
 for result shapes, vocabulary and version scopes, and compatibility with earlier
 single-selection integrations.
 
+### Preview choices and Value Set Workbench
+
+In `constraints` mode, **Select** edits the current selection. **Preview choices**
+samples that draft, checks an example IRI and, when supplied, verifies the coded
+default. For an eligible single branch, compare the same branch with its root
+also listed explicitly. The comparison has no effect on **Done**. A simple list
+of explicit terms can be inspected offline. A sample cannot establish membership.
+
+**Value Set Workbench** opens a working copy. Paste coded terms, review duplicates
+and pins, edit entries and choose which changes to keep. **Cancel workbench**
+discards the working copy. **Apply selected** updates the picker draft. The author
+can undo that update before another edit. Only **Done** emits `constraintsSelected`.
+Replacing `constraintSet` discards unfinished tool state and aborts pending reads.
+Single-term and property-only pickers omit these tools.
+
+Hosts may provide these JavaScript properties, declared in `cetp-public-api.ts`.
+
+- `constraintContext` supplies a name, description, source metadata and optional
+  coded default. Only the constraints and the identifier being checked go into
+  membership requests.
+- `fieldCodec` enables standalone field JSON import and draft export. Use the
+  host's standard CEDAR reader, writer and schema validator. Write a new draft
+  without the original ID or default, retaining a durable origin as
+  `pav:derivedFrom`. No save or publish callback is involved.
+- With a codec, `fieldSource` adds repository search, load and optional open.
+  The host enforces access and receives an abort signal for each read.
+
+Imports are limited to 512,000 bytes. Paste accepts up to 500 rows and 100,000
+bytes. The designer supplies the codec and forwards available repository reads.
+
 ## Appearance and Language
 
 Set `language` to `en` or `hu`, as a property or attribute. A tag with a
