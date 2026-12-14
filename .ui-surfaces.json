@@ -149,38 +149,6 @@
       "selector": "cedar-embeddable-term-picker cetp-property-detail .use",
       "states": ["open"],
       "test": "browser/tests/surfaces.spec.ts"
-    },
-    {
-      "id": "cetp.preview-choices",
-      "name": "Preview choices",
-      "section": "Term Picker",
-      "source": [
-        {
-          "file": "src/app/cedar-embeddable-term-picker.html",
-          "anchor": "<cetp-controlled-term-preview"
-        }
-      ],
-      "contract": "page",
-      "scenario": "preview-choices",
-      "selector": "cedar-embeddable-term-picker",
-      "states": ["open"],
-      "test": "browser/tests/surfaces.spec.ts"
-    },
-    {
-      "id": "cetp.value-set-workbench",
-      "name": "Value Set Workbench",
-      "section": "Term Picker",
-      "source": [
-        {
-          "file": "src/app/cedar-embeddable-term-picker.html",
-          "anchor": "<cetp-value-set-workbench"
-        }
-      ],
-      "contract": "page",
-      "scenario": "value-set-workbench",
-      "selector": "cedar-embeddable-term-picker",
-      "states": ["open"],
-      "test": "browser/tests/surfaces.spec.ts"
     }
   ]
 }

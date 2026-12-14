@@ -39,10 +39,6 @@ import type { CetpDiagnostic, CetpValidationReport } from './cetp-public-api';
 import { ControlledTermSet, ControlledTermConfig, ControlledTermAction } from './search/constraint-set';
 import { toControlledTermConfig, valueSetName } from './search/picked-constraint';
 import { plainCopy } from './search/plain-copy';
-import { ControlledTermPreviewComponent } from './authoring/controlled-term-preview.component';
-import { ValueSetWorkbenchComponent } from './authoring/value-set-workbench.component';
-import type { Field } from './authoring/field';
-import type { CetpConstraintContext, CetpFieldSource, CetpFieldCodec } from './cetp-public-api';
 import { serverBase } from './search/server-base';
 import { SourceRef, sameSystem, selectorOf, sourceKey, systemOf } from './search/source-key';
 import { PropertyDetailComponent } from './search/property-detail';
@@ -359,8 +355,6 @@ interface ValueSetVM {
 @Component({
   selector: CETP_TAG,
   imports: [
-    ControlledTermPreviewComponent,
-    ValueSetWorkbenchComponent,
     Icon,
     NearEnd,
     FontRegistrar,
@@ -509,57 +503,6 @@ export class CedarEmbeddableTermPicker {
 
   /** Editable draft; applying emits the whole set and cancellation changes nothing. */
   readonly constraintSet = input<ControlledTermSet>({ constraints: [], actions: [] });
-  readonly constraintContext = input<CetpConstraintContext>();
-  readonly fieldCodec = input<CetpFieldCodec>();
-  readonly fieldSource = input<CetpFieldSource>();
-  protected readonly authoring = computed(
-    () =>
-      this.selectionMode() === 'constraints' &&
-      this.tabs().some((kind) => kind !== 'property') &&
-      !this.displayedDraft().constraints.some((c) => c.sourceType === 'ontology-property'),
-  );
-  protected readonly tool = signal<'select' | 'preview' | 'workbench'>('select');
-  protected readonly beforeWorkbench = signal<ControlledTermSet | null>(null);
-  protected readonly previewBase = computed(() => serverBase(this.terminologyBaseUrl()) ?? null);
-  protected readonly draftField = computed<Field>(() => {
-    const ctx = this.constraintContext();
-    return {
-      id: 0,
-      type: 'controlledTerms',
-      name: ctx?.name ?? '',
-      helpText: ctx?.helpText,
-      atId: ctx?.atId,
-      artifact: ctx?.artifact,
-      defaultValue: ctx?.defaultValue ?? { kind: 'none' },
-      controlledTermConstraints: this.draft(),
-    };
-  });
-  private readonly tools = viewChild<ElementRef<HTMLElement>>('tools');
-
-  protected switchTool(tool: 'select' | 'preview' | 'workbench'): void {
-    this.tool.set(tool);
-    if (tool !== 'select') {
-      this.editing.set(null);
-      this.actionMode.set(null);
-      this.selectionProblem.set(null);
-    }
-    afterNextRender(
-      () => this.tools()?.nativeElement.querySelector<HTMLElement>('button[aria-pressed=true]')?.focus(),
-      { injector: this.injector },
-    );
-  }
-
-  protected applyWorkbench(next: ControlledTermSet): void {
-    const before = this.draft();
-    this.editDraft(() => plainCopy(next));
-    this.beforeWorkbench.set(before);
-    this.switchTool('select');
-  }
-
-  protected undoWorkbench(): void {
-    const before = this.beforeWorkbench();
-    if (before) this.editDraft(() => before);
-  }
   readonly constraintsSelected = output<ControlledTermSet>();
   readonly constraintsChanged = output<void>();
   /** Non-bubbling configuration and network diagnostic event for the host page. */
@@ -617,7 +560,6 @@ export class CedarEmbeddableTermPicker {
    * unsaved changes that the author had made one.
    */
   private editDraft(change: (draft: ControlledTermSet) => ControlledTermSet): void {
-    this.beforeWorkbench.set(null);
     this.draft.update(change);
     this.constraintsChanged.emit();
   }
@@ -879,9 +821,7 @@ export class CedarEmbeddableTermPicker {
     if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented) return;
     event.stopPropagation();
     event.preventDefault();
-    if (this.closeInnermost(event.composedPath())) return;
-    if (this.tool() !== 'select') this.switchTool('select');
-    else this.cancelled.emit();
+    if (!this.closeInnermost(event.composedPath())) this.cancelled.emit();
   }
 
   /** Closes the open details or release history the key was pressed in, saying whether it did. */
@@ -1371,11 +1311,6 @@ export class CedarEmbeddableTermPicker {
     });
     effect(() => {
       this.constraintSet();
-      this.selectionMode();
-      this.constraintContext();
-      this.termTypes();
-      this.tool.set('select');
-      this.beforeWorkbench.set(null);
       this.editing.set(null);
       this.actionMode.set(null);
       this.selectionProblem.set(null);
@@ -2738,25 +2673,7 @@ export class CedarEmbeddableTermPicker {
     let failure: Message | null = null;
     try {
       const history = await this.loadHistory(acronym);
-      if (history === null) return;
-      if (history.length) {
-        // In a narrow inline host the toolbar wraps and the sticky actions can cover
-        // the last release. Reveal the panel only when it would be obscured.
-        afterNextRender(
-          () => {
-            if (this.historyFor() !== acronym) return;
-            const root = this.host.nativeElement.shadowRoot;
-            const panel = root?.querySelector<HTMLElement>('.history');
-            const footer = root?.querySelector<HTMLElement>('footer.actions');
-            if (!panel || !footer) return;
-            if (panel.getBoundingClientRect().bottom > footer.getBoundingClientRect().top) {
-              panel.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-            }
-          },
-          { injector: this.injector },
-        );
-        return;
-      }
+      if (history === null || history.length) return;
     } catch (error) {
       failure = messageOf(error, phrase('errors.searchFailed'));
     }

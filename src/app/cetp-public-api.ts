@@ -99,9 +99,6 @@ export interface CedarEmbeddableTermPickerElement extends HTMLElement {
    */
   selectionMode: 'constraint' | 'constraints' | 'term';
   constraintSet: ControlledTermSet;
-  constraintContext?: CetpConstraintContext;
-  fieldSource?: CetpFieldSource;
-  fieldCodec?: CetpFieldCodec;
   /** Fixed vocabulary scope; empty means search all sources. */
   sources: readonly SourceSelector[];
   /**
@@ -210,46 +207,4 @@ declare global {
   interface HTMLElementTagNameMap {
     'cedar-embeddable-term-picker': CedarEmbeddableTermPickerElement;
   }
-}
-
-/** Optional, local-only information about the field being edited. */
-export interface CetpConstraintContext {
-  name: string;
-  helpText?: string;
-  atId?: string;
-  defaultValue?: { kind: 'iri'; iri: string; label?: string };
-  artifact?: {
-    version?: string | null;
-    publicationStatus?: 'bibo:draft' | 'bibo:published' | null;
-    createdOn?: string | null;
-    modifiedOn?: string | null;
-    derivedFrom?: string | null;
-    previousVersion?: string | null;
-  };
-}
-
-export interface CetpFieldResult {
-  id: string;
-  name: string;
-  type: 'field';
-  version?: string | null;
-  status?: string | null;
-}
-
-/** Read-only repository access. Never accepts a save or publish operation. */
-export interface CetpFieldSource {
-  search(query: string, options: { signal: AbortSignal }): Promise<{ results: readonly CetpFieldResult[] }>;
-  load(item: CetpFieldResult, options: { signal: AbortSignal }): Promise<Record<string, unknown>>;
-  open?(item: { id: string; type: 'field' }): void;
-}
-
-/** Local field conversion from a host that already carries the CEDAR model reader and writer. */
-export interface CetpFieldCodec {
-  read(json: string): CetpConstraintContext & { type: string; controlledTermConstraints?: ControlledTermSet };
-  write(draft: {
-    name: string;
-    description: string;
-    derivedFrom: string | null;
-    constraints: ControlledTermSet;
-  }): Record<string, unknown>;
 }

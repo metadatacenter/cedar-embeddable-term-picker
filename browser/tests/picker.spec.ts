@@ -1540,8 +1540,11 @@ test('authors a constraint set in compact tables and applies it as one event', a
       (window as unknown as { applied: unknown }).applied = (event as CustomEvent).detail;
     });
   });
-  await search(page, 'melanoma');
   const picker = page.locator('cedar-embeddable-term-picker');
+  await expect(picker.locator('cetp-constraint-table')).toBeVisible();
+  await expect(picker.getByRole('searchbox')).toBeVisible();
+  await expect(picker.getByRole('button', { name: /^(Select|Preview choices|Value Set Workbench)$/ })).toHaveCount(0);
+  await search(page, 'melanoma');
   await picker.locator('.rowhead').first().click();
   await picker.locator('.child.pick').first().click();
   await expect(picker.locator('.chosen .hash')).toHaveAttribute('title', 'hash');

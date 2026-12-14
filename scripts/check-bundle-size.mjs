@@ -55,11 +55,8 @@ import { BUNDLES, HOST_FONTS_OUT, OUT, readManifest, sha256 } from './make-bundl
 // fold rows took the shipped bundles to 561,728 raw (218,555 gzip-9) and 439,080 raw
 // (124,962 gzip-9), both >21 kB under their gzip ceilings. Move both raw ceilings by 5,000
 // bytes; gzip ceilings stay fixed.
-// 2026-12-14: constraint preview and the Value Set Workbench move from CED to CETP.
-// Measured 678,989 raw / 250,588 gzip and 556,341 raw / 157,205 gzip with host fonts.
-// Field conversion stays behind the host codec to avoid bundling another copy of the model.
-const RAW_LIMIT = 690_000;
-const GZIP_LIMIT = 260_000;
+const RAW_LIMIT = 565_000;
+const GZIP_LIMIT = 240_000;
 
 // 2026-10-26: the host-fonts bundle, which leaves the CEDAR Roboto faces to its host. Measured on
 // the shipped files, it is 395,992 raw and 114,243 gzip-9 bytes, which is 122,317 and 93,500 bytes
@@ -67,8 +64,8 @@ const GZIP_LIMIT = 260_000;
 // less those differences, rounded up to the next thousand, so both bundles keep the same headroom.
 // Growth anywhere but in the faces reaches both bundles, so a raise for it moves both pairs. Both
 // 2026-12-07 raises above move this raw ceiling by the same amounts.
-const HOST_FONTS_RAW_LIMIT = 568_000;
-const HOST_FONTS_GZIP_LIMIT = 167_000;
+const HOST_FONTS_RAW_LIMIT = 443_000;
+const HOST_FONTS_GZIP_LIMIT = 147_000;
 
 const LIMITS = {
   [OUT]: { raw: RAW_LIMIT, gzip: GZIP_LIMIT },

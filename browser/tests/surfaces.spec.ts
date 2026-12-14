@@ -158,16 +158,6 @@ const scenarios: Record<string, (page: Page) => Promise<void>> = {
     await picker(page).locator('.child').first().click();
     await expect(picker(page).locator('.tree .node').first()).toBeVisible();
   },
-  'preview-choices': async (page) => {
-    await scenarios['constraint-table'](page);
-    await picker(page).getByRole('button', { name: 'Preview choices' }).click();
-    await expect(picker(page).locator('cetp-controlled-term-preview')).toBeVisible();
-  },
-  'value-set-workbench': async (page) => {
-    await scenarios['constraint-table'](page);
-    await picker(page).getByRole('button', { name: 'Value Set Workbench' }).click();
-    await expect(picker(page).locator('cetp-value-set-workbench')).toBeVisible();
-  },
   'constraint-table': async (page) => {
     await stubSearch(page, () => MELANOMA);
     await stubHierarchy(page, () => null);
