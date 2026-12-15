@@ -90,7 +90,7 @@ test('removing a constraint leaves focus on the nearest remove button, then on w
   await remove(1).focus();
   await page.keyboard.press('Enter');
   await expect(remove(2)).toHaveCount(0);
-  await expect(picker(page).locator('.constraint-table tbody tr')).toContainText(['NCIT']);
+  await expect(picker(page).locator('.constraint-table tbody tr:not(.constraint-details)')).toContainText(['NCIT']);
   expect(await focused(remove(1))).toBe(true);
 
   // The only row goes, so focus moves on to the search box, the first control after the table.

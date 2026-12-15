@@ -496,11 +496,11 @@ describe('picker selection and browsing', () => {
       const { picker } = setup();
       picker['response'].set(answer);
       const unpinned: ControlledTermConfig = { sourceType: 'ontology', ontologyId: 'DOID' };
-      expect(picker['constraintHash']({ ...unpinned, version: { id: 'pinned' } })).toBe('pinned');
-      expect(picker['constraintHash'](unpinned)).toBe('current-hash');
-      expect(picker['constraintHash']({ ...unpinned, sourceSystem: 'bioportal' })).toBe('current-hash');
-      expect(picker['constraintHash']({ ...unpinned, sourceSystem: 'ols' })).toBeUndefined();
-      expect(picker['constraintHash']({ sourceType: 'ontology', ontologyId: 'NCIT' })).toBeUndefined();
+      expect(picker['constraintVersion']({ ...unpinned, version: { id: 'pinned' } })?.id).toBe('pinned');
+      expect(picker['constraintVersion'](unpinned)?.id).toBe('current-hash');
+      expect(picker['constraintVersion']({ ...unpinned, sourceSystem: 'bioportal' })?.id).toBe('current-hash');
+      expect(picker['constraintVersion']({ ...unpinned, sourceSystem: 'ols' })).toBeUndefined();
+      expect(picker['constraintVersion']({ sourceType: 'ontology', ontologyId: 'NCIT' })).toBeUndefined();
     });
   });
 
@@ -1356,9 +1356,9 @@ describe('picker selection and browsing', () => {
       TestBed.tick();
       picker['response'].set({ ...answer, sources: [] });
       TestBed.tick();
-      expect(picker['constraintHash']({ sourceType: 'ontology', ontologyId: 'DOID' })).toBe('current-hash');
+      expect(picker['constraintVersion']({ sourceType: 'ontology', ontologyId: 'DOID' })?.id).toBe('current-hash');
       expect(
-        picker['constraintHash']({ sourceType: 'ontology', ontologyId: 'DOID', sourceSystem: 'ols' }),
+        picker['constraintVersion']({ sourceType: 'ontology', ontologyId: 'DOID', sourceSystem: 'ols' }),
       ).toBeUndefined();
       fixture.componentRef.setInput('constraintSet', {
         constraints: [
@@ -1368,7 +1368,7 @@ describe('picker selection and browsing', () => {
         actions: [],
       });
       fixture.detectChanges();
-      expect(picker['constraintHashes']()).toEqual(['current-hash', undefined]);
+      expect(picker['constraintVersions']().map((version) => version?.id)).toEqual(['current-hash', undefined]);
     });
 
     it('refuses what the table cannot record, and says which rule refused it', () => {
@@ -1533,6 +1533,29 @@ describe('picker selection and browsing', () => {
       fixture.detectChanges();
       return fixture.nativeElement.shadowRoot?.querySelector('.candidates')?.textContent ?? '';
     };
+
+    it('chooses an ontology by name or acronym before searching for terms', async () => {
+      const { fixture, picker } = setup({ query: '' });
+      await picker['openNarrowing']();
+      client.search.mockResolvedValue(ranking([{ ...ontology, sourceAcronym: 'OTHER' }, ontology]));
+      for (const text of ['disease', 'doid']) {
+        picker['narrowingFilter'].set(text);
+        fixture.detectChanges();
+        await vi.advanceTimersByTimeAsync(500);
+        expect(picker['panelRows']().map((row) => row.name)).toEqual(['Human Disease Ontology']);
+      }
+      picker['toggleCandidate'](ontology);
+      expect(picker['narrowedTo']()).toEqual([]);
+      picker['applyNarrowing']();
+      client.search.mockResolvedValue(answer);
+      picker['text'].set('melanoma');
+      fixture.detectChanges();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(client.search).toHaveBeenCalledWith(
+        expect.objectContaining({ query: 'melanoma', sources: [{ sourceAcronym: 'DOID' }] }),
+        expect.any(AbortSignal),
+      );
+    });
 
     it('keeps the ranking of a two-character query that the search then declines', async () => {
       const { fixture, picker } = setup();

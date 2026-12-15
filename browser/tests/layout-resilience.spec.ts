@@ -383,7 +383,8 @@ const STATES: Readonly<Record<string, (page: Page) => Promise<void>>> = {
         },
       }),
     );
-    for (const summary of await picker(page).locator('cetp-constraint-table summary').all()) await summary.click();
+    for (const summary of await picker(page).locator('cetp-constraint-table .constraint-toggle').all())
+      await summary.click();
     await search(page, 'melanoma');
   },
 };

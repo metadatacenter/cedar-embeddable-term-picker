@@ -230,7 +230,7 @@ describe('Shadow selection telemetry', () => {
     });
   });
 
-  it('keeps the filtered and alphabetical positions at each click through Apply', async () => {
+  it('records alphabetical picks but excludes independent ontology name searches', async () => {
     const fixture = await runPicker();
     const picker = fixture.componentInstance;
     await picker['openNarrowing']();
@@ -242,10 +242,7 @@ describe('Shadow selection telemetry', () => {
     picker['setNarrowingOrder']('matches');
     expect(client.recorded).toEqual([]);
     picker['applyNarrowing']();
-    expect(client.recorded).toMatchObject([
-      { sourceAcronym: 'MELO', shownRank: 0, foldSize: 2, narrowed: true },
-      { sourceAcronym: 'NCIT', shownRank: 0, foldSize: 1, narrowed: true },
-    ]);
+    expect(client.recorded).toMatchObject([{ sourceAcronym: 'MELO', shownRank: 0, foldSize: 2, narrowed: true }]);
   });
 
   it('records local A–Z after a Recommended fetch without needing another response', async () => {
@@ -269,10 +266,10 @@ describe('Shadow selection telemetry', () => {
     picker['clearDraft']();
     picker['toggleCandidate'](ONTOLOGY_HITS[0]!);
     picker['toggleCandidate'](ONTOLOGY_HITS[0]!);
-    picker['narrowingFilter'].set('MELO');
+    picker['setNarrowingOrder']('alpha');
     picker['toggleCandidate'](ONTOLOGY_HITS[0]!);
     picker['applyNarrowing']();
-    expect(client.recorded).toMatchObject([{ sourceAcronym: 'MELO', shownRank: 0, foldSize: 1, narrowed: true }]);
+    expect(client.recorded).toMatchObject([{ sourceAcronym: 'MELO', shownRank: 0, foldSize: 2, narrowed: true }]);
   });
 
   it('allows host opt-out without blocking search, narrowing or selection', async () => {

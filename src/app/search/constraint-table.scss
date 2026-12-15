@@ -25,7 +25,7 @@
   label,
   dd,
   dt {
-    font-size: var(--_cetp-font-size);
+    font-size: inherit;
   }
   button {
     margin: 0;
@@ -43,9 +43,19 @@
     background: var(--_cetp-color-surface);
   }
   // The depth field is a control, so it takes the control outline rather than the table's rule.
-  input {
-    width: 80px;
-    padding: var(--cedar-space-1);
+  .depth-caption label {
+    display: flex;
+    align-items: center;
+    min-height: tokens.$row-height-compact;
+  }
+  .depth-editor input {
+    display: block;
+    box-sizing: border-box;
+    width: 4.75em;
+    max-width: 100%;
+    min-height: spacing.$target-size-minimum;
+    height: tokens.$row-height-compact;
+    padding: 0 var(--cedar-space-1);
     border: 1px solid tokens.$control-border-default;
   }
   dt {
@@ -57,7 +67,7 @@
   }
   // Under the depth field, in the quieter colour the table's other notes take.
   .depth-hint {
-    margin: var(--cedar-space-1) 0 0;
+    margin: var(--cedar-space-1) 0;
   }
 }
 
@@ -90,13 +100,43 @@
     vertical-align: middle;
     overflow-wrap: anywhere;
   }
+  // Match the disclosure row even when opening details top-aligns the table cells.
+  .source-release {
+    min-height: spacing.$target-size-minimum;
+    align-content: center;
+  }
+  .source-release small,
+  .source-release code,
+  .depth-editor input {
+    font-size: inherit;
+  }
   small {
-    font-size: var(--_cetp-font-size-small);
     display: inline;
     color: var(--_cetp-color-muted);
   }
-  summary {
-    cursor: pointer;
+  .constraint-toggle {
+    display: flex;
+    align-items: center;
+    gap: var(--cedar-space-1);
+    width: 100%;
+    min-height: spacing.$target-size-minimum;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    white-space: normal;
+    cetp-icon {
+      flex: none;
+    }
+    &[aria-expanded='true'] cetp-icon {
+      transform: rotate(180deg);
+    }
+  }
+  .constraint-label {
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
   .constraint-row-actions {
     white-space: nowrap;
@@ -126,12 +166,13 @@
 }
 
 .constraint-kind {
-  font-size: var(--_cetp-font-size-small);
+  font-size: inherit;
+  font-style: italic;
+  flex-shrink: 0;
   color: var(--_cetp-color-muted);
   background: var(--_cetp-color-surface);
   border-radius: var(--cedar-radius);
   @include spacing.apply(padding, compact-cell);
-  margin-right: var(--cedar-space-1);
 }
 
 .saved-actions {
@@ -144,19 +185,22 @@
 }
 
 .constraint-table {
-  tr:has(details[open]) td {
-    vertical-align: top;
+  .constraint-details td {
+    border-top: 0;
+    padding-top: 0;
+    height: auto;
   }
-  details {
-    // Reflow against this cell's available width, including the host's font size.
+  .details-content {
     container: constraint-details / inline-size;
+    width: 100%;
+    font-size: var(--_cetp-font-size-small);
   }
   dl {
     display: grid;
-    grid-template-columns: max-content minmax(0, 1fr);
+    grid-template-columns: minmax(6.25em, max-content) minmax(0, 1fr);
     @include spacing.apply(gap, compact-row);
-    margin: var(--cedar-space-1) 0 0;
-    @include patterns.relative-text-line;
+    margin: var(--cedar-space-1) 0;
+    @include patterns.relative-text-line($size: small);
   }
   dt {
     font-weight: var(--cedar-font-weight-regular);
@@ -165,6 +209,7 @@
   dd {
     margin: 0;
     min-width: 0;
+    user-select: text;
   }
 }
 
@@ -173,12 +218,5 @@
     dl {
       grid-template-columns: minmax(0, 1fr);
     }
-    dt:not(:first-child) {
-      margin-top: var(--cedar-space-1);
-    }
   }
-}
-
-.constraint-kind.term-kind {
-  font-style: italic;
 }

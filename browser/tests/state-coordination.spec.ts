@@ -41,7 +41,7 @@ test('a rejected branch depth remains an error through Done and clears on correc
       element.setAttribute('data-applied', JSON.stringify((event as CustomEvent).detail)),
     );
   });
-  await picker.locator('.constraint-table summary').click();
+  await picker.locator('.constraint-table .constraint-toggle').click();
   const depth = picker.locator('.constraint-table input');
   await depth.fill('-1');
   await depth.blur();

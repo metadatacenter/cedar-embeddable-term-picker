@@ -179,7 +179,7 @@ describe('performance caching and invalidation invariants', () => {
     expect(originalIds).not.toContain(comp['rowKey'](addedRow));
   });
 
-  it('resolves unambiguous vs conflicting field-scope releases and filters candidate VMs cleanly', () => {
+  it('resolves unambiguous vs conflicting field-scope releases and keeps term rankings independent of name searches', () => {
     const client = new CandidatePagingClient();
     TestBed.configureTestingModule({
       imports: [CedarEmbeddableTermPicker],
@@ -260,9 +260,9 @@ describe('performance caching and invalidation invariants', () => {
 
     expect(picker['visibleCandidates']().length).toBe(2);
     picker['narrowingFilter'].set('mondo');
-    expect(picker['visibleCandidates']().map((c) => c.sourceAcronym)).toEqual(['MONDO']);
+    expect(picker['visibleCandidates']().map((c) => c.sourceAcronym)).toEqual(['DOID', 'MONDO']);
     picker['narrowingFilter'].set('HUMAN');
-    expect(picker['visibleCandidates']().map((c) => c.sourceAcronym)).toEqual(['DOID']);
+    expect(picker['visibleCandidates']().map((c) => c.sourceAcronym)).toEqual(['DOID', 'MONDO']);
     picker['narrowingFilter'].set('');
     expect(picker['visibleCandidates']().length).toBe(2);
   });

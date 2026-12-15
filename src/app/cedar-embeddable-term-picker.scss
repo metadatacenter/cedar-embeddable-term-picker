@@ -246,7 +246,7 @@ input[type='search'] {
 }
 
 // The search's caption and the selection's heading head the two halves of the bar, in the heading
-// that "Selected terms" carries above them. Workspace's dialogs head each section the same way.
+// that "Constraints" carries above them. Workspace's dialogs head each section the same way.
 .label {
   @include patterns.section-heading;
 }
@@ -355,7 +355,7 @@ button {
 // The finder above the list it filters, at the size of the search it narrows.
 .finder {
   display: flex;
-  @include spacing.apply(padding, compact-cell);
+  padding: var(--cedar-space-2) var(--cedar-space-3);
 
   input {
     flex: 1 1 auto;
@@ -864,12 +864,26 @@ button.of {
   @include scrolls.scrolls;
 }
 
+.releases-count {
+  margin: 0;
+  padding: var(--cedar-space-1) var(--cedar-space-2);
+  color: var(--_cetp-color-muted);
+  font-size: var(--_cetp-font-size-small);
+}
+
+.releases-head,
+.history .release {
+  grid-template-columns: minmax(0, 1fr) 8em 7.5em 7.5em 4em;
+  .provider {
+    overflow-wrap: anywhere;
+  }
+}
+
 .releases-head {
   position: sticky;
   top: 0;
   z-index: 1;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 7.5em 7.5em 4em;
   align-items: center;
   gap: var(--cedar-space-3);
   margin: 0;
@@ -890,7 +904,6 @@ button.of {
 // release above it, and a ragged column makes that a reading exercise.
 .release {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 7.5em 7.5em 4em;
   align-items: center;
   gap: var(--cedar-space-3);
   width: 100%;
@@ -1336,25 +1349,25 @@ $release-count-frame: 3 * tokens.$space-1 + tokens.$icon-size-small;
   padding: var(--cedar-space-2) var(--cedar-space-3);
   // The footer's rule closes the picker.
   border-bottom: 0;
-  // The search keeps the bar's whole width. The filter and the selection share the row under it,
-  // and the selection holds its space before anything is marked, so a first selection moves
-  // neither the search, the filter nor the tabs and results below them.
   .bar {
-    flex-wrap: wrap;
+    align-items: flex-end;
     row-gap: var(--cedar-space-2);
   }
-  .search {
-    flex: 1 1 100%;
-    padding-right: var(--cedar-space-6);
-  }
+  .search,
   .bar > .narrowing {
     flex: 1 1 0;
     min-width: 0;
-    margin-top: 0;
-    align-self: start;
   }
-  .chosen {
-    flex: 1 1 0;
+  .bar > .narrowing {
+    margin-top: 0;
+  }
+  // The chip border sits outside its two button segments.
+  .filter-chip {
+    box-sizing: border-box;
+    min-height: var(--cedar-control-height-default);
+    > button {
+      min-height: spacing.$target-size-minimum;
+    }
   }
   .tabs {
     margin-top: var(--cedar-space-1);
@@ -1369,26 +1382,6 @@ $release-count-frame: 3 * tokens.$space-1 + tokens.$icon-size-small;
 }
 
 .picker.set-mode {
-  .chosen {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    @include spacing.apply(gap, compact-row);
-    .label {
-      grid-column: 1 / -1;
-    }
-    .phrase,
-    .about {
-      padding: 0;
-    }
-    .selection-release,
-    .iri {
-      grid-column: 1 / -1;
-      height: auto;
-    }
-    .meaning {
-      display: none;
-    }
-  }
   .tree {
     max-height: 8rem;
   }
@@ -1449,8 +1442,10 @@ $release-count-frame: 3 * tokens.$space-1 + tokens.$icon-size-small;
     margin: 0;
   }
 }
-.set-mode .chosen {
-  padding-right: 0;
+.set-mode > .blocked {
+  margin: var(--cedar-space-1) 0 0;
+  font-size: var(--_cetp-font-size-small);
+  color: var(--_cetp-color-muted);
 }
 
 .selection-error {
@@ -1490,23 +1485,11 @@ $release-count-frame: 3 * tokens.$space-1 + tokens.$icon-size-small;
   .chosen.awaiting {
     display: none;
   }
-  // A phone keeps the selection between the search and the filter, as before the two shared a row,
-  // and keeps no space for it before anything is marked.
-  .bar > .narrowing {
-    order: 1;
-  }
   .picker.set-mode {
-    .bar {
-      flex-wrap: nowrap;
-    }
     .search,
-    .chosen,
     .bar > .narrowing {
       flex: 0 0 auto;
       width: 100%;
-    }
-    .chosen.awaiting {
-      display: none;
     }
   }
   // Twins share the word before a parent's name, so a narrow row shows the name alone and the
@@ -1528,36 +1511,15 @@ $release-count-frame: 3 * tokens.$space-1 + tokens.$icon-size-small;
     flex-wrap: wrap;
     column-gap: var(--cedar-space-3);
   }
-  // Four columns do not fit, so a release takes two lines: its declared version and its tag, then
-  // its date and its hash. The head keeps to the same two columns. Its count takes the first line
-  // whole, and the names of the date and the hash stand over them on the second.
+}
+
+// On narrow hosts keep each value in the same column as its heading.
+@container (max-width: 640px) {
   .releases-head,
   .history .release {
     grid-template-columns: minmax(0, 1fr) 7.5em;
-    grid-template-areas:
-      'declared tag'
-      'date hash';
     gap: 0 var(--cedar-space-3);
-
-    .declared {
-      grid-area: declared;
-    }
-    .date {
-      grid-area: date;
-    }
-    .hash {
-      grid-area: hash;
-    }
-    .tag {
-      grid-area: tag;
-    }
-  }
-  .releases-head {
-    .grow {
-      grid-area: 1 / 1 / 2 / -1;
-    }
-    // The head's tag is an empty cell that holds the column at ordinary widths.
-    .tag {
+    .tag:empty {
       display: none;
     }
   }
