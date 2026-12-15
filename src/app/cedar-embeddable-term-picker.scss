@@ -1362,8 +1362,12 @@ $release-count-frame: 3 * tokens.$space-1 + tokens.$icon-size-small;
     margin-top: 0;
   }
   // The chip border sits outside its two button segments.
-  .filter-chip > button {
-    min-height: calc(var(--cedar-control-height-default) - 2px);
+  .filter-chip {
+    box-sizing: border-box;
+    min-height: var(--cedar-control-height-default);
+    > button {
+      min-height: spacing.$target-size-minimum;
+    }
   }
   .tabs {
     margin-top: var(--cedar-space-1);

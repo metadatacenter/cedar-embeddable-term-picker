@@ -984,9 +984,9 @@ test('narrowing ranks by matching terms and survives being used', async ({ page 
   await expect(candidates.nth(1)).toContainText('Biological and Environmental Research Ontology');
 });
 
-test('narrowing reports the filtered position at the click only after Apply', async ({ page }) => {
+test('ontology name searches do not report a rank for the term search', async ({ page }) => {
   const recorded = await stubSearch(page, (body) =>
-    body.ontologyOrder === 'matches'
+    body.ontologyOrder === 'matches' || body.query === 'BERO'
       ? {
           sources: [source('NCIT'), source('BERO')],
           results: { ontology: results([ontologyHit('NCIT', 950, false), ontologyHit('BERO', 782, false)]) },
@@ -1006,9 +1006,8 @@ test('narrowing reports the filtered position at the click only after Apply', as
   await expect(panel.locator('.candidate')).toHaveCount(2);
   expect(recorded.selections).toEqual([]);
   await panel.locator('footer .primary').click();
-  await expect
-    .poll(() => recorded.selections)
-    .toMatchObject([{ surface: 'narrowingPanel', sourceAcronym: 'BERO', shownRank: 0, foldSize: 1, narrowed: true }]);
+  await expect(picker.locator('.filter-chip')).toContainText('BERO');
+  expect(recorded.selections).toEqual([]);
 });
 
 test('the narrowing panel floats over the results, and Escape closes it and nothing else', async ({ page }) => {

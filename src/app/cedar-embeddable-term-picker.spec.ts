@@ -165,6 +165,7 @@ describe('CedarEmbeddableTermPicker', () => {
 
   it('keeps details with their tab and clears every tab when a new answer arrives', async () => {
     const fixture = createPicker();
+    fixture.componentRef.setInput('selectionMode', 'constraint');
     fixture.componentRef.setInput('query', 'melanoma');
     await fixture.whenStable();
     await settle();
@@ -652,7 +653,7 @@ describe('CedarEmbeddableTermPicker', () => {
     const pages: number[] = [];
     const originalSearch = client.search.bind(client);
     vi.spyOn(client, 'search').mockImplementation(async (query, signal) => {
-      if (query.ontologyOrder !== 'matches') return originalSearch(query, signal);
+      if (query.ontologyOrder !== 'matches' && query.query !== 'UBERON') return originalSearch(query, signal);
       const page = query.page ?? 1;
       pages.push(page);
       const batch = collection.slice((page - 1) * 200, page * 200);
@@ -678,6 +679,8 @@ describe('CedarEmbeddableTermPicker', () => {
     const finder = shadow(fixture).querySelector<HTMLInputElement>('.finder input')!;
     finder.value = 'UBERON';
     finder.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    await settle();
     await fixture.whenStable();
     const candidate = shadow(fixture).querySelector<HTMLLabelElement>('.candidate')!;
     expect(candidate.textContent).toContain('UBERON');
@@ -1137,7 +1140,7 @@ describe('CedarEmbeddableTermPicker', () => {
     // Angular checks the keys when it matches a list against the rows it shows, so the set changes.
     fixture.componentRef.setInput('constraintSet', { constraints: [annotation, object], actions: [] });
     await fixture.whenStable();
-    expect(shadow(fixture).querySelectorAll('cetp-constraint-table tbody tr')).toHaveLength(2);
+    expect(shadow(fixture).querySelectorAll('cetp-constraint-table .constraint-toggle')).toHaveLength(2);
     expect(warnings.mock.calls.flat().join(' ')).not.toContain('NG0955');
   });
 
