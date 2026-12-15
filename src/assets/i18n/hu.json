@@ -87,7 +87,7 @@
     },
     "clearChip": "Szűrő törlése: ontológiák",
     "panelLabel": "Keresés szűkítése ontológiákra",
-    "finderPlaceholder": "Ontológia keresése név vagy rövidítés alapján",
+    "finderPlaceholder": "Ontológianév vagy rövidítés",
     "finderLabel": "Ontológia keresése a szűkítéshez",
     "visibleOf": {
       "one": "{{total}} ontológiából {{shown}}",
