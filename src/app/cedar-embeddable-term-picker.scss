@@ -246,7 +246,7 @@ input[type='search'] {
 }
 
 // The search's caption and the selection's heading head the two halves of the bar, in the heading
-// that "Selected terms" carries above them. Workspace's dialogs head each section the same way.
+// that "Constraints" carries above them. Workspace's dialogs head each section the same way.
 .label {
   @include patterns.section-heading;
 }
@@ -355,7 +355,7 @@ button {
 // The finder above the list it filters, at the size of the search it narrows.
 .finder {
   display: flex;
-  @include spacing.apply(padding, compact-cell);
+  padding: var(--cedar-space-2) var(--cedar-space-3);
 
   input {
     flex: 1 1 auto;

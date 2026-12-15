@@ -1057,6 +1057,28 @@ export class CedarEmbeddableTermPicker {
   /** What the narrowing panel's list is being narrowed to, by acronym or by name. */
   protected readonly narrowingFilter = signal('');
 
+  // Without a term to rank, the same finder looks up ontology names directly. Keep
+  // its results separate from term counts, the main answer and ranking telemetry.
+  protected readonly findingNames = signal(false);
+  protected readonly nameLookupError = signal<Message | null>(null);
+  private readonly nameMatches = signal<readonly OntologyHit[]>([]);
+  private readonly sourceNames = linkedSignal<string | null, Map<string, string>>({
+    source: () => serverBase(this.terminologyBaseUrl()) ?? null,
+    computation: () => new Map(),
+  });
+  protected readonly finderQuery = computed(() => trimmedQuery(this.narrowingFilter()));
+  protected readonly canFindNames = computed(() => !hasFewerGraphemes(this.finderQuery(), MIN_RANKING_QUERY));
+
+  protected readonly panelRows = computed(() => {
+    if (this.rankable()) return this.visibleCandidateVMs();
+    const rows = this.finderQuery() ? this.nameMatches() : this.narrowingDraft();
+    return rows.map((candidate) => {
+      const key = sourceKey(candidate);
+      const name = this.sourceNames().get(key) ?? this.candidateName(candidate);
+      return { candidate, key, name: name === candidate.sourceAcronym ? '' : name, countText: '' };
+    });
+  });
+
   /**
    * Each candidate with its display strings and folded search keys, computed once per ranking
    * or language change rather than re-folding or formatting counts on every keystroke or checkbox tick.
@@ -1127,6 +1149,7 @@ export class CedarEmbeddableTermPicker {
    * with every keystroke typed into the finder. A message in place of the rows takes one of them.
    */
   protected readonly reservedRows = computed<readonly number[]>(() => {
+    if (!this.rankable()) return [];
     const held = Math.min(NARROWING_ROWS, this.candidates().length);
     const shown = Math.max(this.visibleCandidateVMs().length, 1);
     return Array.from({ length: Math.max(0, held - shown) }, (_, i) => i);
@@ -1286,6 +1309,22 @@ export class CedarEmbeddableTermPicker {
       this.client.setBaseUrl(this.terminologyBaseUrl());
       this.pinned.set(new Map());
       this.propertyReleases.set(new Map());
+    });
+
+    effect((onCleanup) => {
+      if (!this.choosingNarrowing() || this.rankable()) return;
+      this.terminologyBaseUrl();
+      const query = this.finderQuery();
+      this.nameMatches.set([]);
+      this.nameLookupError.set(null);
+      this.findingNames.set(this.canFindNames());
+      if (!this.canFindNames()) return;
+      const controller = new AbortController();
+      const timer = setTimeout(() => void this.findOntologyNames(query, controller), DEBOUNCE_MS);
+      onCleanup(() => {
+        clearTimeout(timer);
+        controller.abort();
+      });
     });
     // A row names its source's release, and some of what it shows belongs to that release: a branch
     // counts what lies under it there (`descendantsOf`), and a row with a twin from its own ontology
@@ -1842,7 +1881,7 @@ export class CedarEmbeddableTermPicker {
     const currentList =
       this.rankedForText() ||
       (this.narrowingOrder() === 'alpha' && this.candidatesFor() === this.candidateKey('relevance'));
-    if (!this.drafted().has(key) && !this.disableSelectionTelemetry() && currentList) {
+    if (this.rankable() && !this.drafted().has(key) && !this.disableSelectionTelemetry() && currentList) {
       const rows = this.visibleCandidates();
       const rank = rows.findIndex((row) => sourceKey(row) === key);
       if (rank >= 0) {
@@ -2078,6 +2117,131 @@ export class CedarEmbeddableTermPicker {
     return name === undefined || name === candidate.sourceAcronym ? '' : name;
   }
 
+  private async findOntologyNames(query: string, controller: AbortController): Promise<void> {
+    const current = () =>
+      !controller.signal.aborted && this.choosingNarrowing() && !this.rankable() && this.finderQuery() === query;
+    try {
+      const page = await this.ontologyPages(query, 'relevance', controller.signal, current);
+      if (!page || !current()) return;
+      // The ontology endpoint also returns vocabularies containing a matching term.
+      // Here only the displayed name or acronym is relevant.
+      const wanted = searchKey(query);
+      const names = new Map(this.sourceNames());
+      const matches = page.found.filter((hit) => {
+        const key = sourceKey(hit);
+        const name = page.named.get(key)?.sourceName ?? '';
+        if (!searchKey(hit.sourceAcronym).includes(wanted) && !searchKey(name).includes(wanted)) return false;
+        if (name) names.set(key, name);
+        return true;
+      });
+      matches.sort(
+        (a, b) => Number(searchKey(b.sourceAcronym) === wanted) - Number(searchKey(a.sourceAcronym) === wanted),
+      );
+      this.sourceNames.set(names);
+      this.nameMatches.set(matches);
+    } catch (failure: unknown) {
+      if (current()) this.nameLookupError.set(messageOf(failure, phrase('errors.searchFailed')));
+    } finally {
+      if (current()) this.findingNames.set(false);
+    }
+  }
+
+  /** Both ways of choosing a source need all pages, including small vocabularies beyond page one. */
+  private async ontologyPages(
+    query: string,
+    order: 'matches' | 'relevance',
+    signal: AbortSignal,
+    current: () => boolean,
+  ): Promise<{ found: OntologyHit[]; named: Map<string, SourceBlock> } | undefined> {
+    const found: OntologyHit[] = [];
+    const named = new Map<string, SourceBlock>();
+    const held = new Set<string>();
+    const applyRankingPage = (response: SearchResponse): { readonly more: boolean; readonly total: number | null } => {
+      const ranking = response.results.ontology;
+      const batch = (ranking?.collection ?? []).filter(isOntologyHit);
+      // An ontology is offered once, though a page that overlaps the last names it again.
+      const added = batch.filter((hit) => !held.has(sourceKey(hit)));
+      for (const hit of added) held.add(sourceKey(hit));
+      found.push(...added);
+      for (const source of response.sources) named.set(sourceKey(source), source);
+      // A short page is the end of the list, which is the same test the results tabs use. So is a
+      // page that adds nothing, or a list as long as the server says it is: a server that ignores
+      // the page asked for would otherwise be asked for the next one without end.
+      // A capped count is a floor rather than the length of the list, so only an exact one ends it.
+      const whole = ranking !== undefined && ranking.countCapped === false && found.length >= ranking.totalCount;
+      return {
+        more: !(batch.length < NARROWING_PAGE || added.length === 0 || whole),
+        total: ranking !== undefined && ranking.countCapped === false ? ranking.totalCount : null,
+      };
+    };
+
+    const fetchPage = (page: number) =>
+      this.client.search(
+        {
+          query,
+          types: ['ontology'],
+          ontologyOrder: order,
+          page,
+          pageSize: NARROWING_PAGE,
+        },
+        signal,
+      );
+
+    const first = await fetchPage(1);
+    if (!current()) {
+      return;
+    }
+    const { more, total } = applyRankingPage(first);
+    if (more) {
+      if (total !== null) {
+        let lastPage = Math.min(MAX_CANDIDATE_PAGES, Math.ceil(total / NARROWING_PAGE));
+        let keepGoing = true;
+        let nextPage = 2;
+        for (let start = 2; keepGoing && start <= lastPage; start += CANDIDATE_CONCURRENCY) {
+          const end = Math.min(lastPage, start + CANDIDATE_CONCURRENCY - 1);
+          const pending: Promise<SearchResponse>[] = [];
+          for (let page = start; page <= end; page++) pending.push(fetchPage(page));
+          const batchResponses = await Promise.all(pending);
+          if (!current()) {
+            return;
+          }
+          nextPage = end + 1;
+          for (const response of batchResponses) {
+            const applied = applyRankingPage(response);
+            if (applied.total !== null) {
+              lastPage = Math.min(MAX_CANDIDATE_PAGES, Math.max(lastPage, Math.ceil(applied.total / NARROWING_PAGE)));
+            }
+            if (!applied.more) {
+              keepGoing = false;
+              break;
+            }
+          }
+        }
+        // Page overlaps or concurrent index growth can leave further pages past the initial total estimate.
+        for (let page = nextPage; keepGoing && page <= MAX_CANDIDATE_PAGES; page++) {
+          const response = await fetchPage(page);
+          if (!current()) {
+            return;
+          }
+          if (!applyRankingPage(response).more) {
+            break;
+          }
+        }
+      } else {
+        for (let page = 2; page <= MAX_CANDIDATE_PAGES; page++) {
+          const response = await fetchPage(page);
+          if (!current()) {
+            return;
+          }
+          if (!applyRankingPage(response).more) {
+            break;
+          }
+        }
+      }
+    }
+    return { found, named };
+  }
+
   /**
    * The ontologies the current query reaches, for the narrowing panel to offer.
    *
@@ -2102,99 +2266,18 @@ export class CedarEmbeddableTermPicker {
     const controller = new AbortController();
     this.candidatesInFlight = controller;
     const operation = this.state.begin('candidates', () => this.question());
-    const found: OntologyHit[] = [];
-    const named = new Map<string, SourceBlock>();
     const signal = controller.signal;
     const ticket = ++this.candidateTicket;
     this.rankingFor = key;
     this.loadingCandidates.set(true);
+    let page;
     try {
-      const held = new Set<string>();
-      const applyRankingPage = (
-        response: SearchResponse,
-      ): { readonly more: boolean; readonly total: number | null } => {
-        const ranking = response.results.ontology;
-        const batch = (ranking?.collection ?? []).filter(isOntologyHit);
-        // An ontology is offered once, though a page that overlaps the last names it again.
-        const added = batch.filter((hit) => !held.has(sourceKey(hit)));
-        for (const hit of added) held.add(sourceKey(hit));
-        found.push(...added);
-        for (const source of response.sources) named.set(sourceKey(source), source);
-        // A short page is the end of the list, which is the same test the results tabs use. So is a
-        // page that adds nothing, or a list as long as the server says it is: a server that ignores
-        // the page asked for would otherwise be asked for the next one without end.
-        // A capped count is a floor rather than the length of the list, so only an exact one ends it.
-        const whole = ranking !== undefined && ranking.countCapped === false && found.length >= ranking.totalCount;
-        return {
-          more: !(batch.length < NARROWING_PAGE || added.length === 0 || whole),
-          total: ranking !== undefined && ranking.countCapped === false ? ranking.totalCount : null,
-        };
-      };
-
-      const fetchPage = (page: number) =>
-        this.client.search(
-          {
-            query,
-            types: ['ontology'],
-            ontologyOrder: this.narrowingServerOrder(),
-            page,
-            pageSize: NARROWING_PAGE,
-          },
-          signal,
-        );
-
-      const first = await fetchPage(1);
-      if (!operation.current() || signal?.aborted || this.stale(query)) {
-        return;
-      }
-      const { more, total } = applyRankingPage(first);
-      if (more) {
-        if (total !== null) {
-          let lastPage = Math.min(MAX_CANDIDATE_PAGES, Math.ceil(total / NARROWING_PAGE));
-          let keepGoing = true;
-          let nextPage = 2;
-          for (let start = 2; keepGoing && start <= lastPage; start += CANDIDATE_CONCURRENCY) {
-            const end = Math.min(lastPage, start + CANDIDATE_CONCURRENCY - 1);
-            const pending: Promise<SearchResponse>[] = [];
-            for (let page = start; page <= end; page++) pending.push(fetchPage(page));
-            const batchResponses = await Promise.all(pending);
-            if (!operation.current() || signal?.aborted || this.stale(query)) {
-              return;
-            }
-            nextPage = end + 1;
-            for (const response of batchResponses) {
-              const applied = applyRankingPage(response);
-              if (applied.total !== null) {
-                lastPage = Math.min(MAX_CANDIDATE_PAGES, Math.max(lastPage, Math.ceil(applied.total / NARROWING_PAGE)));
-              }
-              if (!applied.more) {
-                keepGoing = false;
-                break;
-              }
-            }
-          }
-          // Page overlaps or concurrent index growth can leave further pages past the initial total estimate.
-          for (let page = nextPage; keepGoing && page <= MAX_CANDIDATE_PAGES; page++) {
-            const response = await fetchPage(page);
-            if (!operation.current() || signal?.aborted || this.stale(query)) {
-              return;
-            }
-            if (!applyRankingPage(response).more) {
-              break;
-            }
-          }
-        } else {
-          for (let page = 2; page <= MAX_CANDIDATE_PAGES; page++) {
-            const response = await fetchPage(page);
-            if (!operation.current() || signal?.aborted || this.stale(query)) {
-              return;
-            }
-            if (!applyRankingPage(response).more) {
-              break;
-            }
-          }
-        }
-      }
+      page = await this.ontologyPages(
+        query,
+        this.narrowingServerOrder(),
+        signal,
+        () => operation.current() && !signal.aborted && !this.stale(query),
+      );
     } catch (failure: unknown) {
       // An aborted fetch died with its query; run() refills the panel for the new one. Anything
       // else is a real failure the author should see instead of a panel that quietly stays empty.
@@ -2212,7 +2295,8 @@ export class CedarEmbeddableTermPicker {
         this.rankingFor = null;
       }
     }
-    if (!operation.current()) return;
+    if (!page || !operation.current() || signal.aborted || this.stale(query)) return;
+    const { found, named } = page;
     operation.finish();
     // Merged once the ranking is whole rather than a page at a time: each merge replaced the answer,
     // and with it every reading of the results drawn from it.

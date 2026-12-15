@@ -53,8 +53,10 @@
   },
   "bar": {
     "findTerms": "Fogalmak keresése",
+    "findConstraints": "Megkötések keresése",
     "placeholderDefaultTerm": "Alapértelmezett fogalom keresése",
     "placeholderTerms": "Fogalom keresése",
+    "placeholderConstraints": "Megkötés keresése",
     "close": "Bezárás választás nélkül"
   },
   "selection": {
@@ -99,7 +101,7 @@
     "noneByThatName": "A listában nincs ilyen nevű ontológia.",
     "looking": "Keresés…",
     "noneHoldsMatch": "Egyik ontológia sem tartalmaz a keresésnek megfelelő fogalmat.",
-    "nothingYet": "Nincs mire szűkíteni — előbb keressen valamire.",
+    "findByName": "Írjon be legalább két karaktert az ontológia nevéből vagy rövidítéséből.",
     "clearAll": "Összes törlése",
     "cancel": "Mégse",
     "apply": "Alkalmaz"
@@ -210,21 +212,18 @@
   },
   "table": {
     "label": "Mezőmegkötések",
-    "heading": "Kiválasztott fogalmak",
-    "term": "Fogalom",
+    "heading": "Megkötések",
+    "term": "Megkötés",
     "sourceAndRelease": "Forrás és kiadás",
     "remove": "Eltávolítás",
     "identifier": "Azonosító",
-    "sourceIdentity": "Forrás azonossága",
+    "source": "Forrás",
     "notRecorded": "Nincs rögzítve",
-    "versionPin": "Rögzített verzió",
-    "latest": "Legújabb",
-    "maximumDepth": "Legnagyobb mélység",
-    "depthHint": "A 0 az ág alatti összes szintet eléri.",
-    "rowTitle": "{{uri}}\nForrás: {{source}}\nVerzió: {{version}}",
+    "maximumDepth": "Ág mélysége",
+    "depthHint": "A 0 érték a teljes ágat jelöli.",
     "removeConstraint": "{{number}}. megkötés eltávolítása",
     "removeConstraintTitle": "Megkötés eltávolítása",
-    "empty": "Nincs kiválasztott fogalom. Hozzáadáshoz keressen alább.",
+    "empty": "Nincs kiválasztott megkötés. Hozzáadáshoz keressen alább.",
     "done": "Kész",
     "cancel": "Mégse",
     "savedActions": {
@@ -234,10 +233,10 @@
     "position": "pozíció: {{position}}",
     "kind": {
       "ontologyTerm": "fogalom",
-      "ontologyBranch": "Ág",
-      "ontology": "Ontológia",
-      "valueSet": "Értékkészlet",
-      "ontologyProperty": "Tulajdonság"
+      "ontologyBranch": "ág",
+      "ontology": "ontológia",
+      "valueSet": "értékkészlet",
+      "ontologyProperty": "tulajdonság"
     },
     "removeAction": "{{number}}. művelet törlése",
     "added": "{{label}} hozzáadva.",

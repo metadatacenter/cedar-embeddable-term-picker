@@ -1557,7 +1557,11 @@ test('authors a constraint set in compact tables and applies it as one event', a
   await expect(picker.locator('.constraint-table td').first()).toHaveCSS('height', '29px');
   await expect(picker.locator('.constraint-table td').first()).toHaveCSS('padding-top', '2px');
   await expect(picker.locator('.constraint-table tbody tr').last().locator('.hash')).toHaveAttribute('title', 'hash');
-  await expect(picker.locator('.constraint-table tbody tr').last().locator('details')).toHaveCount(0);
+  const added = picker.locator('.constraint-table tbody tr').last();
+  await added.locator('summary').click();
+  await expect(added).toContainText('Identifier');
+  await expect(added).toContainText('Source');
+  await expect(added.getByRole('spinbutton')).toHaveCount(0);
   await expect(picker.getByRole('button', { name: 'Exclude a term', exact: true })).toHaveCount(0);
   await expect(picker.getByRole('button', { name: 'Move constraint earlier' })).toHaveCount(0);
   await picker.getByRole('button', { name: 'Remove constraint 2', exact: true }).click();
@@ -1568,7 +1572,7 @@ test('authors a constraint set in compact tables and applies it as one event', a
   );
   expect(applied.constraints).toHaveLength(1);
   expect(applied.actions).toEqual([]);
-  await expect(picker.locator('.constraint-table summary')).toHaveCount(0);
+  await expect(picker.locator('.constraint-table summary')).toHaveCount(1);
   await expect(picker.getByRole('button', { name: /Replace constraint|Replace in table/ })).toHaveCount(0);
   await picker.screenshot({ path: '/tmp/ced-constraint-picker.png' });
 });

@@ -12,50 +12,38 @@
       @for (c of set().constraints; track rowKey(c); let i = $index) {
       <tr>
         <td>
-          @if (c.sourceType === 'ontology-branch') {
           <details>
             <summary>
-              <span class="constraint-kind">{{ localizer.t(constraintKind(c)) }}</span> {{ constraintLabel(c) }}
+              <cetp-icon name="chevron-down" size="small" aria-hidden="true" />
+              <span class="constraint-kind">{{ localizer.t(constraintKind(c)) }}</span>
+              <span class="constraint-label">{{ constraintLabel(c) }}</span>
             </summary>
             <dl>
+              <dt>{{ localizer.t('table.source') }}</dt>
+              <dd>{{ constraintSourceName(c) || localizer.t('table.notRecorded') }}</dd>
               <dt>{{ localizer.t('table.identifier') }}</dt>
-              <dd>{{ constraintUri(c) }}</dd>
-              <dt>{{ localizer.t('table.sourceIdentity') }}</dt>
-              <dd>{{ c.iri || localizer.t('table.notRecorded') }}</dd>
-              <dt>{{ localizer.t('table.versionPin') }}</dt>
-              <dd>{{ c.version?.id || localizer.t('table.latest') }} {{ c.version?.effectiveDate }}</dd>
+              <dd>{{ constraintUri(c) || localizer.t('table.notRecorded') }}</dd>
+              @if (c.sourceType === 'ontology-branch') {
+              <dt class="depth-caption">
+                <label [attr.for]="'branch-depth-' + i">{{ localizer.t('table.maximumDepth') }}</label>
+              </dt>
+              <dd class="depth-editor">
+                <input
+                  [id]="'branch-depth-' + i"
+                  spellcheck="false"
+                  type="number"
+                  min="0"
+                  step="1"
+                  [value]="c.searchDepth"
+                  [attr.aria-invalid]="invalidDepths().has(i) ? 'true' : null"
+                  [attr.aria-describedby]="'depth-hint-' + i + (errorRow() === i && errorId() ? ' ' + errorId() : '')"
+                  (change)="changeDepth(i, $event)"
+                />
+                <p class="depth-hint" [id]="'depth-hint-' + i">{{ localizer.t('table.depthHint') }}</p>
+              </dd>
+              }
             </dl>
-            <label
-              >{{ localizer.t('table.maximumDepth') }}
-              <input
-                spellcheck="false"
-                type="number"
-                min="0"
-                step="1"
-                [value]="c.searchDepth"
-                [attr.aria-invalid]="invalidDepths().has(i) ? 'true' : null"
-                [attr.aria-describedby]="'depth-hint-' + i + (errorRow() === i && errorId() ? ' ' + errorId() : '')"
-                (change)="changeDepth(i, $event)"
-            /></label>
-            <!-- A bare 0 reads as no levels at all, and it means the opposite. -->
-            <p class="depth-hint" [id]="'depth-hint-' + i">{{ localizer.t('table.depthHint') }}</p>
           </details>
-          } @else {
-          <span
-            [title]="
-              localizer.t('table.rowTitle', {
-                uri: constraintUri(c),
-                source: c.iri || constraintAcronym(c),
-                version: c.version?.id || localizer.t('common.latest'),
-              })
-            "
-          >
-            <span class="constraint-kind" [class.term-kind]="c.sourceType === 'ontology-term'"
-              >{{ localizer.t(constraintKind(c)) }}</span
-            >
-            {{ constraintLabel(c) }}
-          </span>
-          }
         </td>
         <td>
           <span>{{ constraintAcronym(c) }}</span

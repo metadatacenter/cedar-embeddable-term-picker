@@ -1534,6 +1534,29 @@ describe('picker selection and browsing', () => {
       return fixture.nativeElement.shadowRoot?.querySelector('.candidates')?.textContent ?? '';
     };
 
+    it('chooses an ontology by name or acronym before searching for terms', async () => {
+      const { fixture, picker } = setup({ query: '' });
+      await picker['openNarrowing']();
+      client.search.mockResolvedValue(ranking([{ ...ontology, sourceAcronym: 'OTHER' }, ontology]));
+      for (const text of ['disease', 'doid']) {
+        picker['narrowingFilter'].set(text);
+        fixture.detectChanges();
+        await vi.advanceTimersByTimeAsync(500);
+        expect(picker['panelRows']().map((row) => row.name)).toEqual(['Human Disease Ontology']);
+      }
+      picker['toggleCandidate'](ontology);
+      expect(picker['narrowedTo']()).toEqual([]);
+      picker['applyNarrowing']();
+      client.search.mockResolvedValue(answer);
+      picker['text'].set('melanoma');
+      fixture.detectChanges();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(client.search).toHaveBeenCalledWith(
+        expect.objectContaining({ query: 'melanoma', sources: [bp('DOID')] }),
+        expect.any(AbortSignal),
+      );
+    });
+
     it('keeps the ranking of a two-character query that the search then declines', async () => {
       const { fixture, picker } = setup();
       await vi.advanceTimersByTimeAsync(1000);

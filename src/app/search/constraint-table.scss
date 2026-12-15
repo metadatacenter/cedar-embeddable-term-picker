@@ -43,9 +43,19 @@
     background: var(--_cetp-color-surface);
   }
   // The depth field is a control, so it takes the control outline rather than the table's rule.
-  input {
-    width: 80px;
-    padding: var(--cedar-space-1);
+  .depth-caption label {
+    display: flex;
+    align-items: center;
+    min-height: tokens.$row-height-compact;
+  }
+  .depth-editor input {
+    display: block;
+    box-sizing: border-box;
+    width: 4.75em;
+    max-width: 100%;
+    min-height: spacing.$target-size-minimum;
+    height: tokens.$row-height-compact;
+    padding: 0 var(--cedar-space-1);
     border: 1px solid tokens.$control-border-default;
   }
   dt {
@@ -57,7 +67,7 @@
   }
   // Under the depth field, in the quieter colour the table's other notes take.
   .depth-hint {
-    margin: var(--cedar-space-1) 0 0;
+    margin: var(--cedar-space-1) 0;
   }
 }
 
@@ -96,7 +106,32 @@
     color: var(--_cetp-color-muted);
   }
   summary {
+    display: flex;
+    align-items: center;
+    gap: var(--cedar-space-1);
+    min-height: spacing.$target-size-minimum;
+    list-style: none;
     cursor: pointer;
+    &::-webkit-details-marker {
+      display: none;
+    }
+    &::marker {
+      content: '';
+    }
+  }
+  summary cetp-icon {
+    flex: none;
+    color: var(--_cetp-color-muted);
+  }
+  summary:hover cetp-icon {
+    color: var(--_cetp-color-primary);
+  }
+  details[open] summary cetp-icon {
+    transform: rotate(180deg);
+  }
+  .constraint-label {
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
   .constraint-row-actions {
     white-space: nowrap;
@@ -127,11 +162,12 @@
 
 .constraint-kind {
   font-size: var(--_cetp-font-size-small);
+  font-style: italic;
+  flex-shrink: 0;
   color: var(--_cetp-color-muted);
   background: var(--_cetp-color-surface);
   border-radius: var(--cedar-radius);
   @include spacing.apply(padding, compact-cell);
-  margin-right: var(--cedar-space-1);
 }
 
 .saved-actions {
@@ -153,9 +189,9 @@
   }
   dl {
     display: grid;
-    grid-template-columns: max-content minmax(0, 1fr);
+    grid-template-columns: minmax(6.25em, max-content) minmax(0, 1fr);
     @include spacing.apply(gap, compact-row);
-    margin: var(--cedar-space-1) 0 0;
+    margin: var(--cedar-space-1) 0;
     @include patterns.relative-text-line;
   }
   dt {
@@ -165,6 +201,7 @@
   dd {
     margin: 0;
     min-width: 0;
+    user-select: text;
   }
 }
 
@@ -173,12 +210,5 @@
     dl {
       grid-template-columns: minmax(0, 1fr);
     }
-    dt:not(:first-child) {
-      margin-top: var(--cedar-space-1);
-    }
   }
-}
-
-.constraint-kind.term-kind {
-  font-style: italic;
 }

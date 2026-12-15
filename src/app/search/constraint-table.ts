@@ -45,6 +45,18 @@ export class ConstraintTableComponent {
   protected readonly constraintUri = constraintUri;
   protected readonly constraintAcronym = constraintAcronym;
 
+  protected constraintSourceName(c: ControlledTermConfig): string {
+    // sourceName is the label of the term or value set. ontologyName names the vocabulary.
+    const name = typeof c.ontologyName === 'string' ? c.ontologyName.trim() : '';
+    const acronym = constraintAcronym(c);
+    if (name && name !== acronym) return name;
+    if ('source' in c && typeof c.source === 'string') {
+      const source = c.source.trim();
+      if (source && source !== acronym && !source.includes('://')) return source;
+    }
+    return name || acronym;
+  }
+
   /**
    * What keeps each row's own state with it, such as a branch's open details, when a row above it
    * is removed or moved, or its depth is edited.
