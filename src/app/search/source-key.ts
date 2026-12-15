@@ -28,6 +28,15 @@ export function systemOf(system: string | null | undefined): string {
   return (named === '' ? DEFAULT_SOURCE_SYSTEM : named).toLowerCase();
 }
 
+/** Capitalize the repository name for display only. Preserve other providers' labels. */
+export function providerLabel(name: string): string {
+  return name.trim().toLowerCase() === DEFAULT_SOURCE_SYSTEM ? 'BioPortal' : name;
+}
+
+export function sourceSystemLabel(system?: string | null): string {
+  return providerLabel(system?.trim() || DEFAULT_SOURCE_SYSTEM);
+}
+
 /** Whether two spellings name the same source system. */
 export function sameSystem(a: string | null | undefined, b: string | null | undefined): boolean {
   return systemOf(a) === systemOf(b);

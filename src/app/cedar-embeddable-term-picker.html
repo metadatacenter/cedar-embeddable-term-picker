@@ -6,7 +6,7 @@
   <select [value]="scopeIndex()" (change)="scopeIndex.set(numberOf($event))">
     @for (source of safeSources(); track $index) {
     <option [value]="$index">
-      {{ source.sourceSystem || 'bioportal' }} · {{ source.sourceAcronym }} · {{ source.version === 'latest' ?
+      {{ sourceSystemLabel(source.sourceSystem) }} · {{ source.sourceAcronym }} · {{ source.version === 'latest' ?
       ('common.latest' | translate) : source.version?.id || ('common.latest' | translate) }}
     </option>
     }
@@ -16,7 +16,8 @@
 <cetp-constraint-table
   [attr.lang]="language()"
   [set]="displayedDraft()"
-  [hashes]="constraintHashes()"
+  [versions]="constraintVersions()"
+  [endpoint]="terminologyBaseUrl()"
   [invalidDepths]="invalidDepths()"
   [errorRow]="draftErrorRow()"
   errorId="cetp-draft-error"
@@ -255,8 +256,11 @@
           The heading stays put while the list moves under it, which is what says the list moves.
           It also names the hash column: a bare row of hex beside a date explains nothing.
         -->
+    @let provider = authorityOf(hit) || '—';
+    <p class="releases-count">{{ localizer.plural('history.count', releases.length) }}</p>
     <p class="releases-head">
-      <span class="grow">{{ localizer.plural('history.count', releases.length) }}</span>
+      <span class="declared">{{ 'history.release' | translate }}</span>
+      <span class="provider">{{ 'history.source' | translate }}</span>
       <span class="date">{{ 'history.effectiveDate' | translate }}</span>
       <span class="hash">{{ 'history.contentHash' | translate }}</span>
       <span class="tag"></span>
@@ -274,10 +278,11 @@
           class="release"
           [class.on]="isShowing(acronym, release, i)"
           [attr.aria-current]="isShowing(acronym, release, i) ? 'true' : null"
-          [attr.aria-description]="releaseColumns(release)"
+          [attr.aria-description]="releaseColumns(release, provider)"
           (click)="pinTo(hit, release, i)"
         >
           <span class="declared">{{ release.declaredVersion ?? ('history.noDeclaredVersion' | translate) }}</span>
+          <span class="provider" [title]="provider">{{ provider }}</span>
           <span class="date" [title]="release.effectiveDate ?? ''"
             >{{ (release.effectiveDate ?? '').slice(0, 10) }}</span
           >
@@ -377,20 +382,9 @@
         (input)="onInput($event)"
       />
     </label>
-    <!--
-      In the compact picker the filter shares a row with the selection, under a search that keeps
-      the bar's whole width. The selection holds its space from the start, so marking a row moves
-      neither the search, the filter nor anything below them.
-    -->
     @if (tableMode()) {
     <ng-container [ngTemplateOutlet]="narrowingRow" />
-    }
-    <!--
-      What the marked row would put on the field. Half the bar, opposite the search, because the two
-      are the two halves of one act: the search is what an author is looking through and this is
-      what they have found. Always laid out (with hidden placeholder lines until something is
-      selected) so marking a row does not grow the bar and shift everything below it.
-    -->
+    } @else {
     <div class="chosen" [class.awaiting]="!selection()">
       @if (selection(); as chosen) {
       <!--
@@ -485,7 +479,6 @@
       closes with the field's constraints as they were. The label is the glyph, so it carries the
       words for anyone who cannot see it.
     -->
-    @if (!tableMode()) {
     <button
       type="button"
       class="dismiss"
@@ -498,10 +491,10 @@
     }
   </header>
 
-  <!--
-    Where the search is narrowed. Its own row under the bar, except in the compact picker, which
-    draws it beside the selection.
-  -->
+  @if (tableMode()) { @if (selectionBlocked(); as blocked) {
+  <p class="blocked" role="status" [attr.lang]="messageLanguage(blocked)">{{ localizer.say(blocked) }}</p>
+  } }
+
   <ng-template #narrowingRow>
     @if (fieldScope(); as scope) {
     <!--
@@ -600,7 +593,7 @@
           (input)="narrowingFilter.set($any($event.target).value)"
         />
       </label>
-      @if (rankable()) {
+      @if (showTermRanking()) {
       <div class="narrowing-sort" role="group" [attr.aria-label]="'narrowing.sortLabel' | translate">
         <button
           type="button"
@@ -627,11 +620,13 @@
       @if (candidates().length) {
       <p class="candidates-head">
         <span id="narrowing-count" class="grow">
-          @if (narrowingFilter()) { {{ localizer.plural('narrowing.visibleOf', candidates().length, { shown:
-          visibleCandidateVMs().length, total: candidates().length }) }} } @else { {{
-          localizer.plural('counts.ontologies', candidates().length) }} }
+          {{ localizer.plural('counts.ontologies', candidates().length) }}
         </span>
-        <span>{{ 'narrowing.matchingTerms' | translate }}</span>
+        @if (showMatchCounts()) {
+        <span class="ellipsis" [title]="queryText()"
+          >{{ localizer.t('narrowing.matchingTerms', {query: queryText()}) }}</span
+        >
+        }
       </p>
       } }
       <!--
@@ -645,7 +640,7 @@
       <div
         class="candidates"
         role="group"
-        [attr.aria-labelledby]="rankable() && candidates().length ? 'narrowing-count' : null"
+        [attr.aria-labelledby]="showTermRanking() && candidates().length ? 'narrowing-count' : null"
         [attr.aria-label]="'narrowing.chip' | translate"
         aria-live="polite"
       >
@@ -655,8 +650,8 @@
           <!-- A long name gives way to an ellipsis, so its title holds the whole of it. -->
           <span class="dim ellipsis" [title]="vm.name">{{ vm.name }}</span>
           <span class="meta inline"
-            >{{ vm.countText }}@if (vm.countText) {<span class="sr-only">
-              {{ localizer.t('narrowing.matchingTerms') }}</span
+            >@if (showMatchCounts() && vm.countText) { {{ vm.countText }}<span class="sr-only">
+              {{ localizer.t('narrowing.matchingTerms', {query: queryText()}) }}</span
             >}</span
           >
           <input
@@ -666,7 +661,7 @@
             (change)="toggleCandidate(vm.candidate)"
           />
         </label>
-        } @empty { @if (!rankable()) { @if (!canFindNames()) {
+        } @empty { @if (!showTermRanking()) { @if (!canFindNames()) {
         <p class="empty">{{ 'narrowing.findByName' | translate }}</p>
         } @else if (findingNames()) {
         <p class="empty">{{ 'narrowing.looking' | translate }}</p>

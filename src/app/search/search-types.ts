@@ -111,6 +111,8 @@ export interface ClassHit extends HitBase {
   readonly descendantCount: number;
   /** The chain from a root down to the class, which is what separates one "Disease" from another. */
   readonly path?: readonly TermRef[];
+  /** Direct parents of a scoped identifier hit in the served release. */
+  readonly parents?: readonly TermRef[];
   /** Every other name the source records for it: synonyms, other languages, alternative labels. */
   readonly names?: readonly MatchedLabel[];
   /**

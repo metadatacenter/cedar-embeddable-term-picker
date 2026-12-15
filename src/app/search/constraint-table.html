@@ -9,21 +9,99 @@
       </tr>
     </thead>
     <tbody>
-      @for (c of set().constraints; track rowKey(c); let i = $index) {
+      @for (c of set().constraints; track rowKey(c); let i = $index) { @let key = rowKey(c); @let expanded =
+      expandedRows().has(key);
       <tr>
         <td>
-          <details>
-            <summary>
-              <cetp-icon name="chevron-down" size="small" aria-hidden="true" />
-              <span class="constraint-kind">{{ localizer.t(constraintKind(c)) }}</span>
-              <span class="constraint-label">{{ constraintLabel(c) }}</span>
-            </summary>
-            <dl>
-              <dt>{{ localizer.t('table.source') }}</dt>
+          <button
+            type="button"
+            #toggle
+            class="constraint-toggle"
+            (keydown.escape)="collapse($event, key, toggle)"
+            [attr.aria-expanded]="expanded"
+            [attr.aria-controls]="'constraint-details-' + key"
+            (click)="toggleDetails(key)"
+          >
+            <cetp-icon name="chevron-down" size="small" aria-hidden="true" />
+            <span class="constraint-kind">{{ localizer.t(constraintKind(c)) }}</span>
+            <span class="constraint-label">{{ constraintLabel(c) }}</span>
+          </button>
+        </td>
+        <td>
+          <div class="source-release">
+            {{ constraintAcronym(c) }}<small>
+              · {{ sourceSystemLabel(c.sourceSystem) }} · @if (c.version?.id) { {{ c.version.declaredVersion ||
+              c.version.effectiveDate || localizer.t('common.pinned') }} } @else {
+              <em>{{ localizer.t('common.latest') }}</em> } @if (versions()[i]?.id; as hash) { ·
+              <code class="hash" [title]="hash">{{ shortHash(hash) }}</code> }
+            </small>
+          </div>
+        </td>
+        <td class="constraint-row-actions">
+          <button
+            type="button"
+            (click)="removeConstraint(i)"
+            [attr.aria-label]="localizer.t('table.removeConstraint', { number: i + 1 })"
+            [title]="localizer.t('table.removeConstraintTitle')"
+          >
+            <cetp-icon name="delete" />
+          </button>
+        </td>
+      </tr>
+      <tr (keydown.escape)="collapse($event, key, toggle)" class="constraint-details" [hidden]="!expanded" [id]="'constraint-details-' + key">
+        <td colspan="3">
+          <div class="details-content">
+            @if (expanded) {
+            <dl
+              [cetpMetadata]="c.sourceType === 'ontology-term' || c.sourceType === 'ontology-branch' ? constraintUri(c) : ''"
+              [acronym]="constraintAcronym(c)"
+              [system]="c.sourceSystem"
+              [releaseId]="c.version?.id || versions()[i]?.id"
+              [endpoint]="endpoint()"
+              #metadata="cetpMetadata"
+            >
+              @let resolved = metadata.result(); @let release = resolved?.version;
+
+              <dt>{{ localizer.t('table.ontology') }}</dt>
               <dd>{{ constraintSourceName(c) || localizer.t('table.notRecorded') }}</dd>
+              <dt>{{ localizer.t('table.sourceSystem') }}</dt>
+              <dd>{{ sourceSystemLabel(c.sourceSystem) }}</dd>
+              <dt>{{ localizer.t('history.release') }}</dt>
+              <dd>
+                @if (c.version?.id) { {{ c.version?.declaredVersion || release?.declaredVersion ||
+                localizer.t('table.notRecorded') }} } @else {
+                <em>{{ localizer.t('common.latest') }}</em>
+                @if (versions()[i]?.declaredVersion || release?.declaredVersion; as label) { · {{ label }} } }
+              </dd>
+              <dt>{{ localizer.t('history.effectiveDate') }}</dt>
+              <dd>
+                {{ (versions()[i]?.effectiveDate || release?.effectiveDate)?.slice(0, 10) ||
+                localizer.t('table.notRecorded') }}
+              </dd>
               <dt>{{ localizer.t('table.identifier') }}</dt>
               <dd>{{ constraintUri(c) || localizer.t('table.notRecorded') }}</dd>
-              @if (c.sourceType === 'ontology-branch') {
+              @if (resolved?.hit; as hit) { @if (hit.names?.length) {
+              <dt>{{ localizer.t('table.aliases') }}</dt>
+              <dd>
+                @for (name of hit.names; track $index) { @if (!$first) { · }<bdi [attr.lang]="name.language || null"
+                  >{{ name.label }}</bdi
+                >@if (name.language) { ({{ name.language }}) } }
+              </dd>
+              } @if (hit.definition?.trim(); as definition) {
+              <dt>{{ localizer.t('table.definition') }}</dt>
+              <dd>{{ definition }}</dd>
+              } @if (hit.parents?.length) {
+              <dt>{{ localizer.t('table.parents') }}</dt>
+              <dd>
+                @for (parent of hit.parents; track parent.termIri) { @if (!$first) { · }<bdi [title]="parent.termIri"
+                  >{{ parent.termLabel || parent.termIri }}</bdi
+                >
+                }
+              </dd>
+              } @if (hit.descendantCount >= 0) {
+              <dt>{{ localizer.t('table.descendants') }}</dt>
+              <dd>{{ localizer.number(hit.descendantCount) }}</dd>
+              } } @if (c.sourceType === 'ontology-branch') {
               <dt class="depth-caption">
                 <label [attr.for]="'branch-depth-' + i">{{ localizer.t('table.maximumDepth') }}</label>
               </dt>
@@ -43,26 +121,8 @@
               </dd>
               }
             </dl>
-          </details>
-        </td>
-        <td>
-          <span>{{ constraintAcronym(c) }}</span
-          ><small>
-            · {{ c.sourceSystem || 'bioportal' }} · @if (c.version?.id) { {{ c.version.declaredVersion ||
-            c.version.effectiveDate || localizer.t('common.pinned') }} } @else {
-            <em>{{ localizer.t('common.latest') }}</em> } @if (hashes()[i]; as hash) { ·
-            <code class="hash" [title]="hash">{{ shortHash(hash) }}</code> }
-          </small>
-        </td>
-        <td class="constraint-row-actions">
-          <button
-            type="button"
-            (click)="removeConstraint(i)"
-            [attr.aria-label]="localizer.t('table.removeConstraint', { number: i + 1 })"
-            [title]="localizer.t('table.removeConstraintTitle')"
-          >
-            <cetp-icon name="delete" />
-          </button>
+            }
+          </div>
         </td>
       </tr>
       } @empty {

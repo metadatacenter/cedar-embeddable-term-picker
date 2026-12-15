@@ -153,6 +153,7 @@ export function validSearchResponse(value: unknown): value is SearchResponse {
         return false;
       if (
         !refs(hit['path'], checkIri) ||
+        !refs(hit['parents'], checkIri) ||
         !refs(hit['examples'], checkIri) ||
         !refs(hit['matchedTerms'], checkIri) ||
         !absentOr(hit['imported'], 'boolean')

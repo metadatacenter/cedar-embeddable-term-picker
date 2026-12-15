@@ -213,7 +213,7 @@ test("the bar's two captions are headings, and the search's still names its fiel
 
   // In the table mode the table's heading is the same level as the bar's.
   await picker(page).evaluate((element) => element.setAttribute('selection-mode', 'constraints'));
-  await expect(headings).toHaveText(['Constraints', 'Find constraints', 'Term details']);
+  await expect(headings).toHaveText(['Constraints', 'Find constraints']);
   await expect(headings.first()).toHaveJSProperty('tagName', 'H2');
 
   await picker(page).evaluate((element) => element.setAttribute('language', 'hu'));

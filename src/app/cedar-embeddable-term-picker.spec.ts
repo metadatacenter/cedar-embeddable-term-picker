@@ -949,18 +949,18 @@ describe('CedarEmbeddableTermPicker', () => {
     await fixture.whenStable();
     let cancelled = 0;
     fixture.componentInstance.cancelled.subscribe(() => (cancelled += 1));
-    const details = shadow(fixture).querySelector<HTMLDetailsElement>('cetp-constraint-table details')!;
-    details.open = true;
-    const depth = details.querySelector<HTMLInputElement>('input')!;
+    const toggle = shadow(fixture).querySelector<HTMLButtonElement>('.constraint-toggle')!;
+    toggle.click();
+    await fixture.whenStable();
+    const depth = shadow(fixture).querySelector<HTMLInputElement>('.constraint-details input')!;
     const escape = () =>
-      depth.dispatchEvent(
-        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true, cancelable: true }),
-      );
-    escape();
-    expect(details.open).toBe(false);
-    expect(shadow(fixture).activeElement).toBe(details.querySelector('summary'));
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true, cancelable: true });
+    depth.dispatchEvent(escape());
+    await fixture.whenStable();
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(shadow(fixture).activeElement).toBe(toggle);
     expect(cancelled).toBe(0);
-    escape();
+    toggle.dispatchEvent(escape());
     expect(cancelled).toBe(1);
   });
 
@@ -978,7 +978,11 @@ describe('CedarEmbeddableTermPicker', () => {
       actions: [],
     });
     await fixture.whenStable();
-    const depths = shadow(fixture).querySelectorAll<HTMLInputElement>('cetp-constraint-table details input');
+    shadow(fixture)
+      .querySelectorAll<HTMLButtonElement>('.constraint-toggle')
+      .forEach((button) => button.click());
+    await fixture.whenStable();
+    const depths = shadow(fixture).querySelectorAll<HTMLInputElement>('.constraint-details input');
     const first = at(depths, 0);
     const second = at(depths, 1);
     const message = shadow(fixture).querySelector('#cetp-draft-error');
@@ -1065,13 +1069,16 @@ describe('CedarEmbeddableTermPicker', () => {
       actions: [],
     });
     await fixture.whenStable();
-    const details = () => [...shadow(fixture).querySelectorAll<HTMLDetailsElement>('cetp-constraint-table details')];
-    at(details(), 1).open = true;
+    const details = () => [...shadow(fixture).querySelectorAll<HTMLButtonElement>('.constraint-toggle')];
+    at(details(), 1).click();
     (fixture.componentInstance as unknown as { removeConstraint(index: number): void }).removeConstraint(0);
     await fixture.whenStable();
-    expect(details().map((row) => [row.querySelector('.constraint-label')?.textContent?.trim(), row.open])).toEqual([
-      ['Other', true],
-    ]);
+    expect(
+      details().map((row) => [
+        row.querySelector('.constraint-label')?.textContent?.trim(),
+        row.getAttribute('aria-expanded') === 'true',
+      ]),
+    ).toEqual([['Other', true]]);
   });
 
   it('keeps apart two rows naming one branch at two depths, and each keeps its details through an edit', async () => {
@@ -1092,15 +1099,19 @@ describe('CedarEmbeddableTermPicker', () => {
       actions: [],
     });
     await fixture.whenStable();
-    const details = () => [...shadow(fixture).querySelectorAll<HTMLDetailsElement>('cetp-constraint-table details')];
-    const state = () => details().map((row) => [row.querySelector('input')?.value, row.open]);
-    at(details(), 1).open = true;
+    const details = () => [...shadow(fixture).querySelectorAll<HTMLButtonElement>('.constraint-toggle')];
+    const state = () =>
+      details().map((row) => [
+        row.closest('tr')?.nextElementSibling?.querySelector('input')?.value,
+        row.getAttribute('aria-expanded') === 'true',
+      ]);
+    at(details(), 1).click();
     (
       fixture.componentInstance as unknown as { updateBranchDepth(index: number, depth: number): void }
     ).updateBranchDepth(0, 2);
     await fixture.whenStable();
     expect(state()).toEqual([
-      ['2', false],
+      [undefined, false],
       ['3', true],
     ]);
     (
@@ -1108,7 +1119,7 @@ describe('CedarEmbeddableTermPicker', () => {
     ).updateBranchDepth(1, 4);
     await fixture.whenStable();
     expect(state()).toEqual([
-      ['2', false],
+      [undefined, false],
       ['4', true],
     ]);
     expect(warnings.mock.calls.flat().join(' ')).not.toContain('NG0955');

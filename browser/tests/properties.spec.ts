@@ -88,10 +88,10 @@ test('property-only table enforces the maximum and browses parents at the select
   const treeBox = (await details.locator('.tree').boundingBox())!;
   expect(Math.abs(releaseBox.x - treeBox.x)).toBeLessThan(2);
   // The release the property was read at, named as the panel names it, then by its hash.
-  await expect(picker.locator('.selection-release .release-part:not(.from)')).toHaveText(['2', 'ro-v2']);
-  expect((await picker.locator('.selection-release').innerText()).trim()).not.toMatch(/^·/);
+  await expect(details.locator('.release-toolbar > span')).toContainText('2');
+  await expect(picker.locator('.chosen')).toHaveCount(0);
   await picker.getByRole('button', { name: 'Select', exact: true }).click();
-  await expect(picker.locator('.constraint-table tbody tr')).toHaveCount(1);
+  await expect(picker.locator('.constraint-table tbody tr:not(.constraint-details)')).toHaveCount(1);
   await picker.getByRole('button', { name: 'related to', exact: true }).click();
   await picker.getByRole('button', { name: 'Select', exact: true }).click();
   await expect(picker.getByRole('alert')).toContainText('Remove an entry');

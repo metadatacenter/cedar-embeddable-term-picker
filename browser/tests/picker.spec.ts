@@ -1579,32 +1579,34 @@ test('authors a constraint set in compact tables and applies it as one event', a
   await search(page, 'melanoma');
   await picker.locator('.rowhead').first().click();
   await picker.locator('.child.pick').first().click();
-  await expect(picker.locator('.chosen .hash')).toHaveAttribute('title', 'hash');
+  await expect(picker.locator('.chosen')).toHaveCount(0);
   await expect(picker.getByRole('button', { name: 'Close without choosing' })).toHaveCount(0);
   // The row's own button, beside where the term was picked. The selection heading
   // carried a second one reading the same word a few lines above it.
   await picker.locator('.hierarchy-choice').getByRole('button', { name: 'Select', exact: true }).click();
-  await expect(picker.locator('.constraint-table').first().locator('tbody tr')).toHaveCount(2);
+  await expect(picker.locator('.constraint-table').first().locator('tbody tr:not(.constraint-details)')).toHaveCount(2);
   // The 24px minimum target plus compact cell insets and the rule makes this short row 29px.
   await expect(picker.locator('.constraint-table td').first()).toHaveCSS('height', '29px');
   await expect(picker.locator('.constraint-table td').first()).toHaveCSS('padding-top', '2px');
-  await expect(picker.locator('.constraint-table tbody tr').last().locator('.hash')).toHaveAttribute('title', 'hash');
-  const added = picker.locator('.constraint-table tbody tr').last();
-  await added.locator('summary').click();
+  await expect(
+    picker.locator('.constraint-table tbody tr:not(.constraint-details)').last().locator('.hash'),
+  ).toHaveAttribute('title', 'hash');
+  await picker.locator('.constraint-toggle').last().click();
+  const added = picker.locator('.constraint-details').last();
   await expect(added).toContainText('Identifier');
-  await expect(added).toContainText('Source');
+  await expect(added).toContainText('Source system');
   await expect(added.getByRole('spinbutton')).toHaveCount(0);
   await expect(picker.getByRole('button', { name: 'Exclude a term', exact: true })).toHaveCount(0);
   await expect(picker.getByRole('button', { name: 'Move constraint earlier' })).toHaveCount(0);
   await picker.getByRole('button', { name: 'Remove constraint 2', exact: true }).click();
-  await expect(picker.locator('.constraint-table tbody tr')).toHaveCount(1);
+  await expect(picker.locator('.constraint-table tbody tr:not(.constraint-details)')).toHaveCount(1);
   await picker.getByRole('button', { name: 'Done', exact: true }).click();
   const applied = await page.evaluate(
     () => (window as unknown as { applied: { constraints: unknown[]; actions: { action: string }[] } }).applied,
   );
   expect(applied.constraints).toHaveLength(1);
   expect(applied.actions).toEqual([]);
-  await expect(picker.locator('.constraint-table summary')).toHaveCount(1);
+  await expect(picker.locator('.constraint-table .constraint-toggle')).toHaveCount(1);
   await expect(picker.getByRole('button', { name: /Replace constraint|Replace in table/ })).toHaveCount(0);
   await picker.screenshot({ path: '/tmp/ced-constraint-picker.png' });
 });
@@ -1681,15 +1683,15 @@ test('constraint table typography and actions follow the host styling contract',
       actions: [],
     };
   });
-  await picker.locator('.constraint-table summary').click();
+  await picker.locator('.constraint-table .constraint-toggle').click();
   // Expanded body text follows the host's font size, rather than freezing its line at 21px.
   for (const size of [14, 16, 20]) {
     await picker.evaluate(
       (element, value) => (element as HTMLElement).style.setProperty('--cetp-font-size', `${value}px`),
       size,
     );
-    await expect(picker.locator('.constraint-table dd').first()).toHaveCSS('font-size', `${size}px`);
-    await expect(picker.locator('.constraint-table dd').first()).toHaveCSS('line-height', `${size * 1.5}px`);
+    await expect(picker.locator('.constraint-table dd').first()).toHaveCSS('font-size', `${size - 2}px`);
+    await expect(picker.locator('.constraint-table dd').first()).toHaveCSS('line-height', `${(size - 2) * 1.5}px`);
   }
 });
 
@@ -1715,10 +1717,10 @@ for (const language of ['en', 'hu']) {
         actions: [],
       };
     }, language);
-    await picker.locator('.constraint-table summary').click();
+    await picker.locator('.constraint-table .constraint-toggle').click();
     const details = picker.locator('.constraint-table dl');
-    await expect(details.locator('dt').first()).toHaveText(language === 'hu' ? 'Forrás' : 'Source');
-    await expect(details.locator('dt').nth(1)).toHaveText(language === 'hu' ? 'Azonosító' : 'Identifier');
+    await expect(details.locator('dt').first()).toHaveText(language === 'hu' ? 'Ontológia' : 'Ontology');
+    await expect(details.locator('dt').nth(4)).toHaveText(language === 'hu' ? 'Azonosító' : 'Identifier');
     const initialText = (await details.textContent())!;
     for (const size of [14, 20]) {
       await picker.evaluate((element, size) => {
@@ -1730,16 +1732,10 @@ for (const language of ['en', 'hu']) {
         await page.setViewportSize({ width, height: 1000 });
         const label = (await details.locator('dt').first().boundingBox())!;
         const value = (await details.locator('dd').first().boundingBox())!;
-        // At 540px/14px the Hungarian cell is near the container breakpoint. Different engines'
-        // font metrics can legitimately stack it earlier; both arrangements must preserve its text.
-        // The narrow and enlarged-font cases must stack, and 900px must restore two columns.
-        const stacked =
-          width === 540 && size === 14
-            ? await details.evaluate((element) => {
-                const container = element.closest('details')!;
-                return container.getBoundingClientRect().width <= 14 * parseFloat(getComputedStyle(container).fontSize);
-              })
-            : width <= 375 || (width === 540 && size === 20);
+        const stacked = await details.evaluate((element) => {
+          const container = element.closest('.details-content')!;
+          return container.getBoundingClientRect().width <= 14 * parseFloat(getComputedStyle(container).fontSize);
+        });
         if (stacked) {
           expect(value.y).toBeGreaterThanOrEqual(label.y + label.height);
           expect(value.width).toBeCloseTo((await details.boundingBox())!.width, 1);
@@ -1750,7 +1746,7 @@ for (const language of ['en', 'hu']) {
         expect(value.width).toBeGreaterThan(0);
         expect(await details.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
         await expect(details).toHaveText(initialText);
-        await expect(details.locator('dd').first()).toHaveCSS('line-height', `${size * 1.5}px`);
+        await expect(details.locator('dd').first()).toHaveCSS('line-height', `${(size - 2) * 1.5}px`);
         expect(await picker.locator('.constraint-row-actions button').boundingBox()).toMatchObject({
           width: 24,
           height: 24,
@@ -1818,7 +1814,7 @@ for (const width of [375, 1440]) {
     await search(page, 'melanoma');
     const picker = page.locator('cedar-embeddable-term-picker');
     await picker.locator('.rowhead').first().click();
-    await expect(picker.getByRole('heading', { name: 'Term details', exact: true })).toBeVisible();
+    await expect(picker.getByRole('heading', { name: 'Term details', exact: true })).toHaveCount(0);
     for (const tab of ['Terms', 'Branches', 'Ontologies']) {
       await picker.getByRole('tab', { name: new RegExp(`^${tab}`) }).click();
       const panel = picker.getByRole('tabpanel', { name: new RegExp(`^${tab}`) });
@@ -2554,9 +2550,7 @@ test('phone source rows expose full names, providers, descendant counts and vers
 });
 
 for (const width of [1440, 375]) {
-  test(`tab details restore their own selection without narrowing the search at ${width}px`, async ({
-    page,
-  }, testInfo) => {
+  test(`table mode keeps the search aligned without duplicate details at ${width}px`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 1000 });
     await stubSearch(page, () => MELANOMA);
     await stubHierarchy(page, () => null);
@@ -2568,32 +2562,20 @@ for (const width of [1440, 375]) {
     const before = await input.boundingBox();
     await expect(picker.locator('.selection-heading')).toHaveCount(0);
     await picker.locator('.rowhead').first().click();
-    const details = picker.locator('.chosen');
-    await expect(details).toContainText('Melanoma');
-    const selected = await details.innerText();
+    await expect(picker.locator('.chosen')).toHaveCount(0);
     const after = await input.boundingBox();
     expect(after!.width).toBeCloseTo(before!.width, 0);
     if (width === 1440) {
-      const filter = await picker.locator('.bar > .narrowing').boundingBox();
-      expect(filter!.y - (after!.y + after!.height)).toBeGreaterThanOrEqual(8);
+      const filter = (await picker.locator('.filter-chip').boundingBox())!;
+      expect(filter.x).toBeGreaterThan(after!.x + after!.width);
+      expect(filter.y + filter.height / 2).toBeCloseTo(after!.y + after!.height / 2, 0);
     }
     await page.screenshot({ path: testInfo.outputPath('terms-selected.png') });
-    for (const name of ['Branches', 'Ontologies', 'Value sets', 'Properties']) {
+    for (const name of ['Branches', 'Ontologies', 'Value sets', 'Properties', 'Terms']) {
       await picker.getByRole('tab', { name: new RegExp(`^${name}`, 'i') }).click();
-      await expect(picker.locator('.selection-heading')).toHaveCount(0);
-      await expect(details).not.toContainText('Melanoma');
+      await expect(picker.locator('.chosen')).toHaveCount(0);
       expect((await input.boundingBox())!.width).toBeCloseTo(before!.width, 0);
-      await page.screenshot({ path: testInfo.outputPath(`unselected-${name.replaceAll(' ', '-')}.png`) });
     }
-    await page.screenshot({ path: testInfo.outputPath('other-tab-no-selection.png') });
-    await picker.getByRole('tab', { name: /^Terms/ }).click();
-    await expect(details).toHaveText(selected, { useInnerText: true });
-    await page.screenshot({ path: testInfo.outputPath('terms-restored.png') });
-    await picker.getByRole('tab', { name: /^Ontologies/ }).click();
-    await picker.locator('.row.pick', { hasText: 'MELO' }).click();
-    await expect(details).toContainText('Ontology details');
-    await expect(details).toContainText('Melanoma Ontology');
-    await picker.getByRole('tab', { name: /^Terms/ }).click();
-    await expect(details).toHaveText(selected, { useInnerText: true });
+    await expect(picker.locator('.rowhead').first()).toContainText('Melanoma');
   });
 }

@@ -52,13 +52,9 @@ async function flatten(entry) {
     entryPoints: [entry],
     bundle: true,
     format: 'iife',
-    /*
-     * Whitespace only. Angular has already minified, downleveled and tree-shaken
-     * this; re-mangling names would add risk for nothing. But esbuild re-prints
-     * what it parses, and printing minified input with default formatting
-     * inflates the result substantially, so this undoes that and touches nothing
-     * else.
-     */
+    // Flattening the Angular chunks into one scope renames colliding locals.
+    // Keep these identifiers short without mangling property names or changing syntax.
+    minifyIdentifiers: true,
     minifyWhitespace: true,
     write: false,
     logLevel: 'silent',

@@ -178,7 +178,7 @@ const scenarios: Record<string, (page: Page) => Promise<void>> = {
         actions: [],
       };
     });
-    await expect(picker(page).locator('.constraint-table tbody tr').first()).toBeVisible();
+    await expect(picker(page).locator('.constraint-table tbody tr:not(.constraint-details)').first()).toBeVisible();
   },
 };
 

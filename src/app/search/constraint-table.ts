@@ -1,3 +1,6 @@
+import { ConstraintMetadata } from './constraint-metadata';
+import type { VersionInfo } from './search-types';
+import { sourceSystemLabel } from './source-key';
 import { Icon } from '../icon';
 import { TranslatePipe } from '@ngx-translate/core';
 import {
@@ -10,6 +13,7 @@ import {
   inject,
   input,
   output,
+  signal,
 } from '@angular/core';
 import { Localizer } from '../i18n/localization';
 import type { ControlledTermConfig, ControlledTermSet } from './constraint-set';
@@ -20,7 +24,7 @@ const CONTROLS = 'button:not(:disabled), input:not(:disabled), select:not(:disab
 
 /** Displays a draft and emits editing intents; the picker owns application and cancellation, and their buttons. */
 @Component({
-  imports: [Icon, TranslatePipe],
+  imports: [Icon, TranslatePipe, ConstraintMetadata],
   selector: 'cetp-constraint-table',
   templateUrl: './constraint-table.html',
   styleUrl: './constraint-table.scss',
@@ -31,7 +35,8 @@ export class ConstraintTableComponent {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
   readonly set = input.required<ControlledTermSet>();
-  readonly hashes = input<readonly (string | undefined)[]>([]);
+  readonly endpoint = input<string | null | undefined>();
+  readonly versions = input<readonly (VersionInfo | undefined)[]>([]);
   /** The rows whose depth the picker refuses, so the depth field can say it is invalid. */
   readonly invalidDepths = input<ReadonlySet<number>>(new Set());
   /** The row the picker's message about the draft is about, and the message's id, to describe it. */
@@ -40,6 +45,7 @@ export class ConstraintTableComponent {
   readonly removed = output<number>();
   readonly actionRemoved = output<number>();
   readonly depthChanged = output<{ index: number; depth: number }>();
+  protected readonly sourceSystemLabel = sourceSystemLabel;
   protected readonly constraintKind = constraintKind;
   protected readonly constraintLabel = constraintLabel;
   protected readonly constraintUri = constraintUri;
@@ -75,6 +81,23 @@ export class ConstraintTableComponent {
   protected rowKey(c: ControlledTermConfig): number {
     this.keyedRows();
     return this.rowIds.get(c) ?? -1;
+  }
+
+  // Use the same stable identity as @for, so expanding a row survives depth edits and reordering.
+  protected readonly expandedRows = signal<ReadonlySet<number>>(new Set());
+
+  protected collapse(event: Event, key: number, toggle: HTMLButtonElement): void {
+    if (!this.expandedRows().has(key) || (event as KeyboardEvent).isComposing) return;
+    event.preventDefault();
+    event.stopPropagation();
+    this.toggleDetails(key);
+    toggle.focus();
+  }
+
+  protected toggleDetails(key: number): void {
+    const next = new Set(this.expandedRows());
+    if (!next.delete(key)) next.add(key);
+    this.expandedRows.set(next);
   }
 
   private readonly rowIds = new WeakMap<ControlledTermConfig, number>();
