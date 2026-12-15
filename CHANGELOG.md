@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.12] - 2026-12-14
+
+Aligns with `cedar-model-typescript-library@1.0.38`.
+
+### Added
+
+- Authors can include a branch's root term among the field's choices and preview only the selected constraints.
+- Shows release-specific details for each constraint, including its source and identifier, and expands each constraint on request.
+
+### Changed
+
+- Opens directly on the selected terms and search, without a separate preview and workbench.
+- Asks for the ontology before searching, and keeps ontology discovery separate from filtering terms.
+- Uses the source system as the authority when a term names none, and covers release metadata and parent lists.
+- Keeps the ontology finder prompt readable at 320 CSS pixels, sizes the filter chip with the shared tokens, and adopts the newest design tokens.
+
 ## [1.0.11] - 2026-12-13
 
 Aligns with `cedar-model-typescript-library@1.0.38`.
