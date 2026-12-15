@@ -217,8 +217,8 @@ test("the bar's two captions are headings, and the search's still names its fiel
   await expect(headings.first()).toHaveJSProperty('tagName', 'H2');
 
   await picker(page).evaluate((element) => element.setAttribute('language', 'hu'));
-  await expect(picker(page).getByRole('searchbox', { name: 'Fogalmak keresése', exact: true })).toBeVisible();
-  await expect(headings.nth(1)).toHaveText('Fogalmak keresése');
+  await expect(picker(page).getByRole('searchbox', { name: 'Megkötések keresése', exact: true })).toBeVisible();
+  await expect(headings.nth(1)).toHaveText('Megkötések keresése');
 });
 
 test("the history's head names its list, and each release's date and hash", async ({ page }) => {

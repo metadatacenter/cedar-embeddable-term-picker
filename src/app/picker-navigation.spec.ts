@@ -1552,7 +1552,7 @@ describe('picker selection and browsing', () => {
       fixture.detectChanges();
       await vi.advanceTimersByTimeAsync(1000);
       expect(client.search).toHaveBeenCalledWith(
-        expect.objectContaining({ query: 'melanoma', sources: [bp('DOID')] }),
+        expect.objectContaining({ query: 'melanoma', sources: [{ sourceAcronym: 'DOID' }] }),
         expect.any(AbortSignal),
       );
     });

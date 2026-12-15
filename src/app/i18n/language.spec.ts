@@ -73,12 +73,12 @@ describe('the language input', () => {
     fixture.componentRef.setInput('terminologyBaseUrl', 'https://terms.example/');
     fixture.componentRef.setInput('query', 'melanoma');
     await settle(fixture);
-    expect(text(fixture, '.search .label')).toBe('Find terms');
+    expect(text(fixture, '.search .label')).toBe('Find constraints');
     expect(text(fixture, '.tab')).toBe('Terms 12,552');
 
     fixture.componentRef.setInput('language', 'hu');
     await fixture.whenStable();
-    expect(text(fixture, '.search .label')).toBe('Fogalmak keresése');
+    expect(text(fixture, '.search .label')).toBe('Megkötések keresése');
     // Hungarian groups digits with a no-break space, where English uses a comma.
     expect(text(fixture, '.tab')).toBe('Fogalmak 12 552');
     expect(text(fixture, '.results .rowhead')).toContain('1 ontológiában');
@@ -86,7 +86,7 @@ describe('the language input', () => {
 
     fixture.componentRef.setInput('language', 'en');
     await fixture.whenStable();
-    expect(text(fixture, '.search .label')).toBe('Find terms');
+    expect(text(fixture, '.search .label')).toBe('Find constraints');
     expect(text(fixture, '.tab')).toBe('Terms 12,552');
     expect(text(fixture, '.results .rowhead')).toContain('in 1 ontology');
     expect(shadow(fixture).querySelector('.actions .primary')?.textContent?.trim()).toBe('Done');
@@ -107,7 +107,7 @@ describe('the language input', () => {
     const fixture = TestBed.createComponent(CedarEmbeddableTermPicker);
     fixture.componentRef.setInput('language', 'de');
     await fixture.whenStable();
-    expect(text(fixture, '.search .label')).toBe('Find terms');
+    expect(text(fixture, '.search .label')).toBe('Find constraints');
   });
 
   it('reads a language tag with a region, or in capitals, by its language', async () => {
@@ -115,12 +115,12 @@ describe('the language input', () => {
     for (const tag of ['hu-HU', 'HU', ' hu ', 'hu_HU']) {
       fixture.componentRef.setInput('language', tag);
       await fixture.whenStable();
-      expect(text(fixture, '.search .label'), tag).toBe('Fogalmak keresése');
+      expect(text(fixture, '.search .label'), tag).toBe('Megkötések keresése');
     }
     for (const tag of ['en-GB', 'de-AT', 'hungarian']) {
       fixture.componentRef.setInput('language', tag);
       await fixture.whenStable();
-      expect(text(fixture, '.search .label'), tag).toBe('Find terms');
+      expect(text(fixture, '.search .label'), tag).toBe('Find constraints');
     }
   });
 
@@ -130,8 +130,8 @@ describe('the language input', () => {
     hungarian.componentRef.setInput('language', 'hu');
     await english.whenStable();
     await hungarian.whenStable();
-    expect(text(english, '.search .label')).toBe('Find terms');
-    expect(text(hungarian, '.search .label')).toBe('Fogalmak keresése');
+    expect(text(english, '.search .label')).toBe('Find constraints');
+    expect(text(hungarian, '.search .label')).toBe('Megkötések keresése');
   });
 });
 

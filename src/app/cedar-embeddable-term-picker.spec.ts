@@ -1069,8 +1069,8 @@ describe('CedarEmbeddableTermPicker', () => {
     at(details(), 1).open = true;
     (fixture.componentInstance as unknown as { removeConstraint(index: number): void }).removeConstraint(0);
     await fixture.whenStable();
-    expect(details().map((row) => [row.querySelector('summary')?.textContent?.trim(), row.open])).toEqual([
-      ['Branch Other', true],
+    expect(details().map((row) => [row.querySelector('.constraint-label')?.textContent?.trim(), row.open])).toEqual([
+      ['Other', true],
     ]);
   });
 
