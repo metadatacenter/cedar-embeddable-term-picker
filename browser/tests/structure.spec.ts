@@ -245,16 +245,18 @@ test("the history's head names its list, and each release's date and hash", asyn
   const releases = picker(page).getByRole('list', { name: '2 releases, newest first', exact: true });
   await expect(releases.getByRole('button')).toHaveCount(2);
   const [latest, earlier] = [releases.getByRole('button').first(), releases.getByRole('button').nth(1)];
-  await expect(latest).toHaveAccessibleDescription('effective date 2026-07-01, content hash hash-c-01234');
-  // A release with no date is described by its hash alone.
-  await expect(earlier).toHaveAccessibleDescription('content hash hash-b-01234');
+  await expect(latest).toHaveAccessibleDescription(
+    'Source BioPortal, Effective date 2026-07-01, Content hash hash-c-01234',
+  );
+  // A release with no date is described by its source and hash.
+  await expect(earlier).toHaveAccessibleDescription('Source BioPortal, Content hash hash-b-01234');
   // The name is still the text the button shows.
-  await expect(latest).toHaveAccessibleName(/^26\.07d\s*2026-07-01\s*hash-c-01234\s*latest$/);
+  await expect(latest).toHaveAccessibleName(/^26\.07d\s*BioPortal\s*2026-07-01\s*hash-c-01234\s*latest$/);
 
   await picker(page).evaluate((element) => element.setAttribute('language', 'hu'));
   const inHungarian = picker(page).getByRole('list', { name: '2 kiadás, a legújabb elöl', exact: true });
   await expect(inHungarian.getByRole('button').first()).toHaveAccessibleDescription(
-    'hatálybalépés dátuma 2026-07-01, tartalmi hash hash-c-01234',
+    'Forrás BioPortal, Hatálybalépés dátuma 2026-07-01, Tartalmi hash hash-c-01234',
   );
 });
 
@@ -275,14 +277,16 @@ test("the narrowing panel's head names its group of boxes, and its column each b
   await picker(page).locator('.filter-chip > button').first().click();
   const group = picker(page).getByRole('group', { name: '2 ontologies', exact: true });
   await expect(group.getByRole('checkbox')).toHaveCount(2);
-  await expect(group.getByRole('checkbox').first()).toHaveAccessibleName('MELO Melanoma Ontology 38 matching terms');
+  await expect(group.getByRole('checkbox').first()).toHaveAccessibleName(
+    'MELO Melanoma Ontology 38 Terms matching “melanoma”',
+  );
   await expect(group.getByRole('checkbox').nth(1)).toHaveAccessibleName(
-    'NCIT National Cancer Institute Thesaurus 950 matching terms',
+    'NCIT National Cancer Institute Thesaurus 950 Terms matching “melanoma”',
   );
 
   await picker(page).evaluate((element) => element.setAttribute('language', 'hu'));
   const inHungarian = picker(page).getByRole('group', { name: '2 ontológia', exact: true });
   await expect(inHungarian.getByRole('checkbox').first()).toHaveAccessibleName(
-    'MELO Melanoma Ontology 38 egyező fogalmak',
+    'MELO Melanoma Ontology 38 „melanoma” keresésnek megfelelő fogalmak',
   );
 });

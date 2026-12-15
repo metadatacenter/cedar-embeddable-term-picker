@@ -256,7 +256,7 @@
           The heading stays put while the list moves under it, which is what says the list moves.
           It also names the hash column: a bare row of hex beside a date explains nothing.
         -->
-    @let provider = authorityOf(hit) || '—';
+    @let provider = authorityOf(hit) || sourceSystemLabel(hit.sourceSystem);
     <p class="releases-count">{{ localizer.plural('history.count', releases.length) }}</p>
     <p class="releases-head">
       <span class="declared">{{ 'history.release' | translate }}</span>

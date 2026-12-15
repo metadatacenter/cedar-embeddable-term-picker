@@ -48,7 +48,12 @@
           </button>
         </td>
       </tr>
-      <tr (keydown.escape)="collapse($event, key, toggle)" class="constraint-details" [hidden]="!expanded" [id]="'constraint-details-' + key">
+      <tr
+        (keydown.escape)="collapse($event, key, toggle)"
+        class="constraint-details"
+        [hidden]="!expanded"
+        [id]="'constraint-details-' + key"
+      >
         <td colspan="3">
           <div class="details-content">
             @if (expanded) {
