@@ -668,6 +668,38 @@ test('a term selected in one release is looked for in the next, and falls back w
   await expect(chosen).not.toContainText('Gone Later');
 });
 
+test('an ontology can be chosen before a term, cancelled, applied and cleared', async ({ page }) => {
+  const sources = [source('DOID', { name: 'Human Disease Ontology' })];
+  const requests = await stubSearch(page, (body) =>
+    body.ontologyOrder
+      ? {
+          sources,
+          results: { ontology: results([ontologyHit('DOID', 1, true)]) },
+        }
+      : { sources, results: { class: results([classHit('DOID', 'melanoma')]) } },
+  );
+  await openPicker(page);
+  const picker = page.locator('cedar-embeddable-term-picker');
+  const chip = picker.locator('.filter-chip');
+  const panel = picker.locator('.filter-popover');
+  await expect(picker.getByRole('searchbox')).toHaveAttribute('autocomplete', 'off');
+  for (const query of ['human disease', 'doid']) {
+    await chip.locator('button').first().click();
+    const input = panel.getByRole('searchbox');
+    await expect(input).toHaveAttribute('autocomplete', 'off');
+    await input.fill(query);
+    await panel.locator('.candidate', { hasText: 'Human Disease Ontology' }).click();
+    await panel.getByRole('button', { name: query === 'doid' ? 'Apply' : 'Cancel', exact: true }).click();
+    await expect(chip).toContainText(query === 'doid' ? 'DOID' : 'Ontologies');
+  }
+  await search(page, 'melanoma');
+  expect(requests.bodies).toContainEqual(
+    expect.objectContaining({ query: 'melanoma', sources: [{ sourceAcronym: 'DOID' }] }),
+  );
+  await chip.locator('.clear').click();
+  await expect(chip).toHaveText('Ontologies');
+});
+
 test('narrowing changes what the rows hold, not how they are drawn', async ({ page }) => {
   const scoped = {
     sources: [source('DOID', { name: 'Human Disease Ontology' })],
@@ -1685,7 +1717,8 @@ for (const language of ['en', 'hu']) {
     }, language);
     await picker.locator('.constraint-table summary').click();
     const details = picker.locator('.constraint-table dl');
-    await expect(details.locator('dt').first()).toHaveText(language === 'hu' ? 'Azonosító' : 'Identifier');
+    await expect(details.locator('dt').first()).toHaveText(language === 'hu' ? 'Forrás' : 'Source');
+    await expect(details.locator('dt').nth(1)).toHaveText(language === 'hu' ? 'Azonosító' : 'Identifier');
     const initialText = (await details.textContent())!;
     for (const size of [14, 20]) {
       await picker.evaluate((element, size) => {
