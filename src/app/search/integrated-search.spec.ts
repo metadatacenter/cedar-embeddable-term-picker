@@ -88,6 +88,30 @@ describe('searching within a field', () => {
     expect(body.valueConstraints.branches[0]).not.toHaveProperty('maxDepth');
   });
 
+  it('forwards per-source exclusions on ontologies and value sets when present', () => {
+    const body = integratedSearchRequest(
+      'a',
+      {
+        constraints: [
+          { sourceType: 'ontology', ontologyId: 'DOID', exclusions: [`${DOID}DOID_4`] },
+          {
+            sourceType: 'value-set',
+            sourceId: 'http://vs/sex',
+            ontologyId: 'CEDARVS',
+            exclusions: ['http://vs/other'],
+          },
+        ],
+        actions: [],
+      },
+      10,
+      0,
+    );
+    expect(body.valueConstraints.ontologies).toEqual([{ acronym: 'DOID', exclusions: [`${DOID}DOID_4`] }]);
+    expect(body.valueConstraints.valueSets).toEqual([
+      { uri: 'http://vs/sex', vsCollection: 'CEDARVS', exclusions: ['http://vs/other'] },
+    ]);
+  });
+
   it('reads the answer as terms, keeping each one the picker can use', () => {
     const answer = integratedSearchResponse(
       {

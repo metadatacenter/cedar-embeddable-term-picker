@@ -72,6 +72,7 @@ function wireConstraint(c: ControlledTermConfig): { list: WireList; entry: objec
               ...(c.uri ? { uri: c.uri } : {}),
               ...(c.ontologyName ? { name: c.ontologyName } : {}),
               ...(typeof c.numTerms === 'number' ? { numTerms: c.numTerms } : {}),
+              ...(c.exclusions?.length ? { exclusions: [...c.exclusions] } : {}),
               ...common,
             },
           }
@@ -117,6 +118,7 @@ function wireConstraint(c: ControlledTermConfig): { list: WireList; entry: objec
               vsCollection: c.ontologyId,
               ...(c.sourceName ? { name: c.sourceName } : {}),
               ...(typeof c.numTerms === 'number' ? { numTerms: c.numTerms } : {}),
+              ...(c.exclusions?.length ? { exclusions: [...c.exclusions] } : {}),
               ...common,
             },
           }
