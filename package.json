@@ -39,7 +39,7 @@
     "@angular/elements": "^22.3.0",
     "@angular/platform-browser": "^22.3.0",
     "@ngx-translate/core": "~18.1.0",
-    "cedar-model-typescript-library": "npm:@org.metadatacenter/cedar-model-typescript-library@1.0.39-dev.20261216.9361d5f",
+    "cedar-model-typescript-library": "npm:@org.metadatacenter/cedar-model-typescript-library@1.0.39-dev.20261216.6089306",
     "rxjs": "~7.8.0",
     "tslib": "^2.8.1"
   },
