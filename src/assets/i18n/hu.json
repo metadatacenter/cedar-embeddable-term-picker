@@ -235,7 +235,7 @@
       "many": "{{count}} kizárva"
     },
     "exclusionInputLabel": "Kizárandó fogalom IRI-je",
-    "exclusionPlaceholder": "https://pelda.hu/fogalom",
+    "exclusionPlaceholder": "Fogalom IRI",
     "addExclusion": "Kizárás",
     "removeExclusion": "Kizárás eltávolítása: {{iri}}",
     "removeExclusionTitle": "Kizárás eltávolítása",

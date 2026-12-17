@@ -255,9 +255,12 @@
 
 .exclusion-add {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--cedar-space-1);
   align-items: center;
   input {
+    flex: 1 1 8rem;
+    min-width: 0;
     flex: 1 1 auto;
     min-width: 0;
     box-sizing: border-box;

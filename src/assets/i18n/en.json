@@ -235,7 +235,7 @@
       "many": "{{count}} excluded"
     },
     "exclusionInputLabel": "Term IRI to exclude",
-    "exclusionPlaceholder": "https://example.org/term",
+    "exclusionPlaceholder": "Term IRI",
     "addExclusion": "Exclude",
     "removeExclusion": "Remove exclusion {{iri}}",
     "removeExclusionTitle": "Remove exclusion",
