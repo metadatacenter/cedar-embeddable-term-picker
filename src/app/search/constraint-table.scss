@@ -233,7 +233,7 @@
   align-items: center;
   gap: var(--cedar-space-1);
   max-width: 100%;
-  padding: 2px var(--cedar-space-1);
+  padding: var(--cedar-space-1);
   border: 1px solid var(--_cetp-color-border);
   border-radius: var(--cedar-radius);
   background: var(--_cetp-color-surface);
@@ -245,7 +245,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    padding: 2px;
+    padding: var(--cedar-space-1);
     border: 0;
     background: transparent;
     color: var(--_cetp-color-muted);
