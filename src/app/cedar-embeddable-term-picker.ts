@@ -1801,7 +1801,12 @@ export class CedarEmbeddableTermPicker {
         nameParts: splitMatch(name, q, fq),
         acronymParts: splitMatch(hit.sourceAcronym, q, fq),
         authority,
-        countText: hit.matchCount ? this.localizer.plural('counts.terms', hit.matchCount) : noTermsMatch,
+        countText:
+          hit.matchCount === undefined
+            ? ''
+            : hit.matchCount === 0
+              ? noTermsMatch
+              : this.localizer.plural('counts.terms', hit.matchCount),
       };
     });
   });

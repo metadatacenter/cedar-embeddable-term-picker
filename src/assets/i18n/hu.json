@@ -55,10 +55,10 @@
   },
   "bar": {
     "findTerms": "Fogalmak keresése",
-    "findConstraints": "Megkötések keresése",
+    "findConstraints": "Fogalmak, ágak vagy ontológiák keresése",
     "placeholderDefaultTerm": "Alapértelmezett fogalom keresése",
     "placeholderTerms": "Fogalom keresése",
-    "placeholderConstraints": "Megkötés keresése",
+    "placeholderConstraints": "Fogalmak, ágak vagy ontológiák keresése",
     "close": "Bezárás választás nélkül"
   },
   "selection": {
@@ -82,6 +82,8 @@
   "narrowing": {
     "searchingOnly": "Keresés csak ezekben:",
     "searchingWithin": "Keresés csak ezeken belül:",
+    "narrowTo": "Keresés szűkítése:",
+    "allOntologies": "Összes ontológia",
     "chip": "Ontológiák",
     "chipNarrowed": {
       "one": "ontológia",

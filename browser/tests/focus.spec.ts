@@ -69,7 +69,7 @@ test('clearing the narrowing chip leaves focus on the chip', async ({ page }) =>
     await clear.focus();
     await press(clear);
     await expect(clear).toHaveCount(0);
-    await expect(chip).toHaveAccessibleName('Ontologies');
+    await expect(chip).toHaveAccessibleName('All ontologies');
     expect(await focused(chip)).toBe(true);
   }
 });

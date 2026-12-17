@@ -535,6 +535,7 @@
     acronyms for a pointer, and an empty description keeps them from being read a second time.
   -->
     <div class="narrowing">
+      <span class="meta inline">{{ 'narrowing.narrowTo' | translate }}</span>
       <span #narrowingChip class="filter-chip" [class.active]="narrowedTo().length > 0">
         <button
           type="button"
@@ -545,7 +546,9 @@
           [title]="narrowedNames()"
           (click)="openNarrowing()"
         >
-          <span class="value">{{ narrowedTo().length ? narrowedNames() : ('narrowing.chip' | translate) }}</span>
+          <span class="value"
+            >{{ narrowedTo().length ? narrowedNames() : ('narrowing.allOntologies' | translate) }}</span
+          >
           @if (narrowedTo().length) {
           <span class="sr-only"> {{ localizer.plural('narrowing.chipNarrowed', narrowedTo().length) }}</span>
           }

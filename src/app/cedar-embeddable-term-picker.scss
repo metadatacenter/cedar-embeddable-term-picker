@@ -288,7 +288,7 @@ button {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: var(--cedar-space-1);
+  gap: var(--cedar-space-2);
   margin-top: var(--cedar-space-2);
 }
 
@@ -540,6 +540,7 @@ button {
 // in an ellipsis, and its title holds the whole. The count and the release count keep their widths.
 .results {
   display: grid;
+  align-content: start;
   // Scrollable history panels must contribute their bounded content height even
   // when the results exceed the host and their rows are shared through subgrids.
   grid-auto-rows: minmax(max-content, auto);

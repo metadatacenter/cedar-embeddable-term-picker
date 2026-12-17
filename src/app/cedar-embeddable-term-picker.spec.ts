@@ -595,7 +595,7 @@ describe('CedarEmbeddableTermPicker', () => {
     expect(client.lastQuery?.sources).toBeUndefined();
     // The chip stays — it is the way back in — but its clearing segment goes with the filter.
     expect(shadow(fixture).querySelectorAll('.filter-chip .clear').length).toBe(0);
-    expect(shadow(fixture).querySelector('.narrowing')?.textContent).toContain('Ontologies');
+    expect(shadow(fixture).querySelector('.narrowing')?.textContent).toContain('All ontologies');
   });
 
   it('names the system of a source outside BioPortal when it narrows to one', async () => {
@@ -641,6 +641,59 @@ describe('CedarEmbeddableTermPicker', () => {
     // Reopened, the panel starts from the filter as it stands, not from the draft it dropped.
     void picker['openNarrowing']();
     expect(picker['narrowingDraft']()).toEqual([]);
+  });
+
+  it('distinguishes positive, zero, and omitted match counts on ontology rows', async () => {
+    vi.spyOn(client, 'search').mockResolvedValue({
+      query: 'disease',
+      sources: [
+        {
+          sourceSystem: 'bioportal',
+          sourceAcronym: 'DOID',
+          sourceName: 'Human Disease Ontology',
+          served: 'local',
+          pinnable: true,
+        },
+        {
+          sourceSystem: 'bioportal',
+          sourceAcronym: 'EMPTY',
+          sourceName: 'Empty Disease Ontology',
+          served: 'local',
+          pinnable: true,
+        },
+        {
+          sourceSystem: 'bioportal',
+          sourceAcronym: 'PINNED',
+          sourceName: 'Pinned Disease Ontology',
+          served: 'local',
+          pinnable: true,
+        },
+      ],
+      results: {
+        ontology: {
+          collection: [
+            { type: 'ontology', sourceSystem: 'bioportal', sourceAcronym: 'DOID', matchCount: 1579 },
+            { type: 'ontology', sourceSystem: 'bioportal', sourceAcronym: 'EMPTY', matchCount: 0 },
+            { type: 'ontology', sourceSystem: 'bioportal', sourceAcronym: 'PINNED' },
+          ],
+          totalCount: 3,
+          countCapped: false,
+          page: 1,
+          pageSize: 50,
+        },
+      },
+    });
+    const fixture = createPicker();
+    fixture.componentRef.setInput('query', 'disease');
+    await fixture.whenStable();
+    await settle();
+    await fixture.whenStable();
+    const rows = fixture.componentInstance['ontologyRows']();
+    expect(rows.map((r) => [r.hit.sourceAcronym, r.countText])).toEqual([
+      ['DOID', '1,579 terms'],
+      ['EMPTY', 'no terms match'],
+      ['PINNED', ''],
+    ]);
   });
 
   it('finds and applies an ontology beyond the first thousand narrowing candidates', async () => {

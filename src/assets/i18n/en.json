@@ -55,10 +55,10 @@
   },
   "bar": {
     "findTerms": "Find terms",
-    "findConstraints": "Find constraints",
+    "findConstraints": "Find terms, branches, or ontologies",
     "placeholderDefaultTerm": "Search for a default term",
     "placeholderTerms": "Search for terms",
-    "placeholderConstraints": "Search for constraints",
+    "placeholderConstraints": "Search for terms, branches, or ontologies",
     "close": "Close without choosing"
   },
   "selection": {
@@ -82,6 +82,8 @@
   "narrowing": {
     "searchingOnly": "Searching only",
     "searchingWithin": "Searching within",
+    "narrowTo": "Narrow search to",
+    "allOntologies": "All ontologies",
     "chip": "Ontologies",
     "chipNarrowed": {
       "one": "ontology",

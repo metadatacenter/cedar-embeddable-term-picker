@@ -213,12 +213,14 @@ test("the bar's two captions are headings, and the search's still names its fiel
 
   // In the table mode the table's heading is the same level as the bar's.
   await picker(page).evaluate((element) => element.setAttribute('selection-mode', 'constraints'));
-  await expect(headings).toHaveText(['Constraints', 'Find constraints']);
+  await expect(headings).toHaveText(['Constraints', 'Find terms, branches, or ontologies']);
   await expect(headings.first()).toHaveJSProperty('tagName', 'H2');
 
   await picker(page).evaluate((element) => element.setAttribute('language', 'hu'));
-  await expect(picker(page).getByRole('searchbox', { name: 'Megkötések keresése', exact: true })).toBeVisible();
-  await expect(headings.nth(1)).toHaveText('Megkötések keresése');
+  await expect(
+    picker(page).getByRole('searchbox', { name: 'Fogalmak, ágak vagy ontológiák keresése', exact: true }),
+  ).toBeVisible();
+  await expect(headings.nth(1)).toHaveText('Fogalmak, ágak vagy ontológiák keresése');
 });
 
 test("the history's head names its list, and each release's date and hash", async ({ page }) => {

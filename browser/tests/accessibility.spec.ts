@@ -405,7 +405,7 @@ test('a control that shows a value is named by that value, then by what it is fo
   await picker(page).locator('.picker').waitFor();
   await search(page, 'melanoma');
   const chip = picker(page).locator('.filter-chip > button').first();
-  await expect(chip).toHaveAccessibleName('Ontologies');
+  await expect(chip).toHaveAccessibleName('All ontologies');
 
   // Narrowed, the chip shows the acronyms, and speech input reaches it by them.
   await chip.click();

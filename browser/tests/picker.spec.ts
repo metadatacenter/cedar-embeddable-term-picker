@@ -441,7 +441,7 @@ test('the bar says what is selected, and nothing before anything is', async ({ p
   await expect(chosen).not.toContainText('Selected');
   const before = await page.locator('cedar-embeddable-term-picker .tabs').boundingBox();
   // Nothing narrowed: the chip names the filter, with no clearing segment for a filter that is off.
-  await expect(page.locator('cedar-embeddable-term-picker .filter-chip')).toHaveText('Ontologies');
+  await expect(page.locator('cedar-embeddable-term-picker .filter-chip')).toHaveText('All ontologies');
   await expect(page.locator('cedar-embeddable-term-picker .filter-chip .clear')).toHaveCount(0);
 
   await page.locator('cedar-embeddable-term-picker .tab').nth(2).click();
@@ -676,14 +676,14 @@ test('an ontology can be chosen before a term, cancelled, applied and cleared', 
     await input.fill(query);
     await panel.locator('.candidate', { hasText: 'Human Disease Ontology' }).click();
     await panel.getByRole('button', { name: query === 'doid' ? 'Apply' : 'Cancel', exact: true }).click();
-    await expect(chip).toContainText(query === 'doid' ? 'DOID' : 'Ontologies');
+    await expect(chip).toContainText(query === 'doid' ? 'DOID' : 'All ontologies');
   }
   await search(page, 'melanoma');
   expect(requests.bodies).toContainEqual(
     expect.objectContaining({ query: 'melanoma', sources: [{ sourceAcronym: 'DOID' }] }),
   );
   await chip.locator('.clear').click();
-  await expect(chip).toHaveText('Ontologies');
+  await expect(chip).toHaveText('All ontologies');
 });
 
 test('narrowing changes what the rows hold, not how they are drawn', async ({ page }) => {
@@ -1051,7 +1051,7 @@ test('the narrowing panel floats over the results, and Escape closes it and noth
   await page.locator('cedar-embeddable-term-picker .candidate').first().click();
   await page.mouse.click(5, 5);
   await expect(panel).toHaveCount(0);
-  await expect(page.locator('cedar-embeddable-term-picker .filter-chip')).toHaveText('Ontologies');
+  await expect(page.locator('cedar-embeddable-term-picker .filter-chip')).toHaveText('All ontologies');
 });
 
 test('a keystroke leaves the answered rows where they are until the next answer replaces them', async ({ page }) => {
