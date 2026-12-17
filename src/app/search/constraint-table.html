@@ -5,7 +5,9 @@
       <tr>
         <th scope="col">{{ 'table.term' | translate }}</th>
         <th scope="col">{{ 'table.sourceAndRelease' | translate }}</th>
+        @if (!readOnly()) {
         <th scope="col"><span class="sr-only">{{ 'table.remove' | translate }}</span></th>
+        }
       </tr>
     </thead>
     <tbody>
@@ -33,10 +35,12 @@
               · {{ sourceSystemLabel(c.sourceSystem) }} · @if (c.version?.id) { {{ c.version.declaredVersion ||
               c.version.effectiveDate || localizer.t('common.pinned') }} } @else {
               <em>{{ localizer.t('common.latest') }}</em> } @if (versions()[i]?.id; as hash) { ·
-              <code class="hash" [title]="hash">{{ shortHash(hash) }}</code> }
+              <code class="hash" [title]="hash">{{ shortHash(hash) }}</code> } @if (exclusionsOf(c).length; as
+              excludedCount) { · {{ localizer.plural('table.excludedCount', excludedCount) }} }
             </small>
           </div>
         </td>
+        @if (!readOnly()) {
         <td class="constraint-row-actions">
           <button
             type="button"
@@ -47,6 +51,7 @@
             <cetp-icon name="delete" />
           </button>
         </td>
+        }
       </tr>
       <tr
         (keydown.escape)="collapse($event, key, toggle)"
@@ -54,7 +59,7 @@
         [hidden]="!expanded"
         [id]="'constraint-details-' + key"
       >
-        <td colspan="3">
+        <td [attr.colspan]="readOnly() ? 2 : 3">
           <div class="details-content">
             @if (expanded) {
             <dl
@@ -108,9 +113,12 @@
               <dd>{{ localizer.number(hit.descendantCount) }}</dd>
               } } @if (c.sourceType === 'ontology-branch') {
               <dt class="depth-caption">
+                @if (readOnly()) { {{ localizer.t('table.maximumDepth') }} } @else {
                 <label [attr.for]="'branch-depth-' + i">{{ localizer.t('table.maximumDepth') }}</label>
+                }
               </dt>
               <dd class="depth-editor">
+                @if (readOnly()) { {{ c.searchDepth ?? 0 }} } @else {
                 <input
                   [id]="'branch-depth-' + i"
                   spellcheck="false"
@@ -123,6 +131,51 @@
                   (change)="changeDepth(i, $event)"
                 />
                 <p class="depth-hint" [id]="'depth-hint-' + i">{{ localizer.t('table.depthHint') }}</p>
+                }
+              </dd>
+              } @if (c.sourceType === 'ontology' || c.sourceType === 'value-set') {
+              <dt>{{ localizer.t('table.exclusions') }}</dt>
+              <dd class="exclusions-editor">
+                @let exclusions = exclusionsOf(c); @if (exclusions.length) {
+                <ul class="exclusion-list">
+                  @for (iri of exclusions; track iri) {
+                  <li class="exclusion-chip">
+                    <code class="exclusion-iri" [title]="iri">{{ iri }}</code>
+                    @if (!readOnly()) {
+                    <button
+                      type="button"
+                      class="exclusion-remove"
+                      (click)="removeExclusion(i, key, iri)"
+                      [attr.aria-label]="localizer.t('table.removeExclusion', { iri })"
+                      [title]="localizer.t('table.removeExclusionTitle')"
+                    >
+                      <cetp-icon name="close" size="small" />
+                    </button>
+                    }
+                  </li>
+                  }
+                </ul>
+                } @else if (readOnly()) {
+                <span>{{ localizer.t('table.noExclusions') }}</span>
+                } @if (!readOnly()) {
+                <div class="exclusion-add">
+                  <input
+                    #exclusionInput
+                    type="url"
+                    autocomplete="off"
+                    spellcheck="false"
+                    [attr.aria-label]="localizer.t('table.exclusionInputLabel')"
+                    [placeholder]="localizer.t('table.exclusionPlaceholder')"
+                    (input)="clearExclusionError(key)"
+                    (keydown.enter)="addExclusion(i, key, exclusionInput); $event.preventDefault()"
+                  />
+                  <button type="button" (click)="addExclusion(i, key, exclusionInput)">
+                    {{ localizer.t('table.addExclusion') }}
+                  </button>
+                </div>
+                @if (exclusionErrorKey().get(key); as errKey) {
+                <p class="exclusion-error" role="alert">{{ localizer.t(errKey) }}</p>
+                } }
               </dd>
               }
             </dl>
@@ -132,7 +185,9 @@
       </tr>
       } @empty {
       <tr>
-        <td colspan="3" class="constraint-empty">{{ 'table.empty' | translate }}</td>
+        <td [attr.colspan]="readOnly() ? 2 : 3" class="constraint-empty">
+          {{ (readOnly() ? 'table.emptyReadOnly' : 'table.empty') | translate }}
+        </td>
       </tr>
       }
     </tbody>
@@ -144,7 +199,7 @@
     <!-- The action is the model's own keyword, an English word shown as the set stores it. -->
     <p>
       <span lang="en">{{ action.action }}</span> · {{ action.termUri }}@if (action.to !== undefined) { · {{
-      localizer.t('table.position', { position: action.to }) }} }
+      localizer.t('table.position', { position: action.to }) }} } @if (!readOnly()) {
       <button
         type="button"
         (click)="removeAction($index)"
@@ -152,6 +207,7 @@
       >
         <cetp-icon name="delete" />
       </button>
+      }
     </p>
     }
   </details>

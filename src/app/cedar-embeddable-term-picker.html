@@ -18,12 +18,14 @@
   [set]="displayedDraft()"
   [versions]="constraintVersions()"
   [endpoint]="terminologyBaseUrl()"
+  [readOnly]="readOnly()"
   [invalidDepths]="invalidDepths()"
   [errorRow]="draftErrorRow()"
   errorId="cetp-draft-error"
   (removed)="removeConstraint($event)"
   (actionRemoved)="removeAction($event)"
   (depthChanged)="updateBranchDepth($event.index, $event.depth)"
+  (exclusionsChanged)="updateSourceExclusions($event.index, $event.exclusions)"
 />
 } @if (configurationError(); as message) {
 <p class="selection-error" role="alert" [attr.lang]="language()">{{ localizer.say(message) }}</p>
@@ -360,6 +362,7 @@
   </div>
 </ng-template>
 
+@if (!readOnly()) {
 <section class="picker" [class.set-mode]="tableMode()" [attr.lang]="language()">
   <header class="bar">
     <!--
@@ -1030,7 +1033,7 @@
     </p>
   </div>
 </section>
-@if (tableMode()) {
+} @if (tableMode() && !inline() && !readOnly()) {
 <!--
   Cancel and Done at the bottom right, as in the designer's and Workspace's dialogs, and held in view
   while the results scroll under them. Beside the table they sat at the top of a long dialog, in two

@@ -227,6 +227,20 @@
     "removeConstraint": "{{number}}. megkötés eltávolítása",
     "removeConstraintTitle": "Megkötés eltávolítása",
     "empty": "Nincs kiválasztott megkötés. Hozzáadáshoz keressen alább.",
+    "emptyReadOnly": "Nincs megadott megkötés.",
+    "exclusions": "Kizárt fogalmak",
+    "noExclusions": "Nincs",
+    "excludedCount": {
+      "one": "{{count}} kizárva",
+      "many": "{{count}} kizárva"
+    },
+    "exclusionInputLabel": "Kizárandó fogalom IRI-je",
+    "exclusionPlaceholder": "https://pelda.hu/fogalom",
+    "addExclusion": "Kizárás",
+    "removeExclusion": "Kizárás eltávolítása: {{iri}}",
+    "removeExclusionTitle": "Kizárás eltávolítása",
+    "exclusionInvalid": "Adjon meg érvényes abszolút fogalom-IRI-t.",
+    "exclusionDuplicate": "Ez a fogalom-IRI már ki van zárva.",
     "done": "Kész",
     "cancel": "Mégse",
     "savedActions": {

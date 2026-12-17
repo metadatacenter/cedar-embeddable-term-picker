@@ -18,6 +18,7 @@ import {
 import { Localizer } from '../i18n/localization';
 import type { ControlledTermConfig, ControlledTermSet } from './constraint-set';
 import { constraintKind, constraintLabel, constraintUri, constraintAcronym } from './constraint-presentation';
+import { validIri } from './constraint-validation';
 
 /** Whatever a keyboard can reach, in the order it reaches it. */
 const CONTROLS = 'button:not(:disabled), input:not(:disabled), select:not(:disabled), summary, [tabindex="0"]';
@@ -37,6 +38,7 @@ export class ConstraintTableComponent {
   readonly set = input.required<ControlledTermSet>();
   readonly endpoint = input<string | null | undefined>();
   readonly versions = input<readonly (VersionInfo | undefined)[]>([]);
+  readonly readOnly = input(false);
   /** The rows whose depth the picker refuses, so the depth field can say it is invalid. */
   readonly invalidDepths = input<ReadonlySet<number>>(new Set());
   /** The row the picker's message about the draft is about, and the message's id, to describe it. */
@@ -45,6 +47,8 @@ export class ConstraintTableComponent {
   readonly removed = output<number>();
   readonly actionRemoved = output<number>();
   readonly depthChanged = output<{ index: number; depth: number }>();
+  readonly exclusionsChanged = output<{ index: number; exclusions: string[] }>();
+  protected readonly exclusionErrorKey = signal<ReadonlyMap<number, string>>(new Map());
   protected readonly sourceSystemLabel = sourceSystemLabel;
   protected readonly constraintKind = constraintKind;
   protected readonly constraintLabel = constraintLabel;
@@ -141,9 +145,55 @@ export class ConstraintTableComponent {
     return id.slice(0, 12);
   }
   protected changeDepth(index: number, event: Event): void {
+    if (this.readOnly()) return;
     const value = (event.target as HTMLInputElement).value;
     const depth = value.trim() === '' ? Number.NaN : Number(value);
     this.depthChanged.emit({ index, depth });
+  }
+
+  protected exclusionsOf(c: ControlledTermConfig): readonly string[] {
+    if ((c.sourceType === 'ontology' || c.sourceType === 'value-set') && Array.isArray(c.exclusions)) {
+      return c.exclusions;
+    }
+    return [];
+  }
+
+  protected addExclusion(index: number, key: number, inputEl: HTMLInputElement): void {
+    if (this.readOnly()) return;
+    const raw = inputEl.value.trim();
+    if (!validIri(raw)) {
+      this.setExclusionError(key, 'table.exclusionInvalid');
+      return;
+    }
+    const row = this.set().constraints[index];
+    if (!row || (row.sourceType !== 'ontology' && row.sourceType !== 'value-set')) return;
+    const current = this.exclusionsOf(row);
+    if (current.includes(raw)) {
+      this.setExclusionError(key, 'table.exclusionDuplicate');
+      return;
+    }
+    this.setExclusionError(key, null);
+    inputEl.value = '';
+    this.exclusionsChanged.emit({ index, exclusions: [...current, raw] });
+  }
+
+  protected removeExclusion(index: number, key: number, iri: string): void {
+    if (this.readOnly()) return;
+    const row = this.set().constraints[index];
+    if (!row || (row.sourceType !== 'ontology' && row.sourceType !== 'value-set')) return;
+    this.setExclusionError(key, null);
+    this.exclusionsChanged.emit({ index, exclusions: this.exclusionsOf(row).filter((entry) => entry !== iri) });
+  }
+
+  protected clearExclusionError(key: number): void {
+    if (this.exclusionErrorKey().has(key)) this.setExclusionError(key, null);
+  }
+
+  private setExclusionError(key: number, errorKey: string | null): void {
+    const next = new Map(this.exclusionErrorKey());
+    if (errorKey === null) next.delete(key);
+    else next.set(key, errorKey);
+    this.exclusionErrorKey.set(next);
   }
 
   /**

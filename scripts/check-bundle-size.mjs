@@ -62,7 +62,10 @@ import { BUNDLES, HOST_FONTS_OUT, OUT, readManifest, sha256 } from './make-bundl
 // bring the bundles to 568,745 and 446,096 bytes (+3,147 and +3,146 over the Angular baseline).
 // Both share the same search code. Allow 3,000 more raw bytes each to keep similar headroom.
 // At 218,775 and 126,922 bytes gzip-9, both retain over 20 kB of compressed headroom.
-const RAW_LIMIT = 570_500;
+// 2026-12-16: inline authoring mode, read-only constraint table mode, and per-source exclusions
+// editing (with en/hu translations and IRI validation) add ~4.7 kB raw (~1.5 kB gzip-9).
+// Move both raw ceilings by 6,000 bytes; gzip ceilings stay fixed with >18 kB headroom.
+const RAW_LIMIT = 576_500;
 const GZIP_LIMIT = 240_000;
 
 // 2026-10-26: the host-fonts bundle, which leaves the CEDAR Roboto faces to its host. Measured on
@@ -71,7 +74,7 @@ const GZIP_LIMIT = 240_000;
 // less those differences, rounded up to the next thousand, so both bundles keep the same headroom.
 // Growth anywhere but in the faces reaches both bundles, so a raise for it moves both pairs. Both
 // 2026-12-07 raises above, and the 2026-12-14 one, move this raw ceiling by the same amounts.
-const HOST_FONTS_RAW_LIMIT = 448_500;
+const HOST_FONTS_RAW_LIMIT = 454_500;
 const HOST_FONTS_GZIP_LIMIT = 147_000;
 
 const LIMITS = {

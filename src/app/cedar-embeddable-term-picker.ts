@@ -378,7 +378,11 @@ interface ValueSetVM {
   // Lets the table mode fill a host that gives it a fixed height; see the stylesheet.
   // Language is marked inside the shadow tree rather than on the host element, matching CEE/CED.
   // An attribute rather than a class, which a host assigning `className` would remove.
-  host: { '[attr.cetp-table-mode]': 'tableMode() ? "" : null' },
+  host: {
+    '[attr.cetp-table-mode]': 'tableMode() ? "" : null',
+    '[attr.cetp-inline]': 'inline() ? "" : null',
+    '[attr.cetp-read-only]': 'readOnly() ? "" : null',
+  },
 })
 export class CedarEmbeddableTermPicker {
   private readonly client = inject(TerminologyClient);
@@ -434,6 +438,10 @@ export class CedarEmbeddableTermPicker {
    * otherwise fell between modes, offering every kind and emitting single picks with no table.
    */
   readonly selectionMode = input<SelectionMode, unknown>('constraints', { transform: selectionModeOf });
+  /** Inline authoring mode hides the Cancel/Done footer and emits `constraintsSelected` live on edit. */
+  readonly inline = input(false, { transform: booleanAttribute });
+  /** Read-only display mode shows only the constraint table without search or editing controls. */
+  readonly readOnly = input(false, { transform: booleanAttribute });
   /**
    * Any subset of the five selectable kinds. When it is omitted, the mode decides: `constraints`
    * enables all five, `constraint` every kind but `property`, and `term` `class` alone.
@@ -461,13 +469,16 @@ export class CedarEmbeddableTermPicker {
     return problem === null ? null : this.localizer.say(problem);
   });
   // Term mode chooses one default, so it never authors a table, whatever else the host sets.
+  // Read-only mode always presents the constraint table without search.
   protected readonly tableMode = computed(
     () =>
+      this.readOnly() ||
       this.selectionMode() === 'constraints' ||
       (this.selectionMode() !== 'term' && (this.termTypes() !== undefined || this.maximumTerms() !== undefined)),
   );
   protected readonly configurationError = computed<Message | null>(() => {
-    if (serverBase(this.terminologyBaseUrl()) === undefined) return phrase('errors.terminologyBaseUrl');
+    if (!this.readOnly() && serverBase(this.terminologyBaseUrl()) === undefined)
+      return phrase('errors.terminologyBaseUrl');
     const max = this.maximumTerms();
     if (max !== undefined && (!Number.isSafeInteger(max) || max < 1)) return phrase('errors.maximumTerms');
     const types = this.termTypes();
@@ -567,8 +578,12 @@ export class CedarEmbeddableTermPicker {
    * unsaved changes that the author had made one.
    */
   private editDraft(change: (draft: ControlledTermSet) => ControlledTermSet): void {
+    if (this.readOnly()) return;
     this.draft.update(change);
     this.constraintsChanged.emit();
+    if (this.inline()) {
+      this.constraintsSelected.emit(plainCopy(this.draft()));
+    }
   }
   protected readonly editing = signal<number | null>(null);
   protected readonly actionMode = signal<'delete' | 'move' | null>(null);
@@ -606,6 +621,21 @@ export class CedarEmbeddableTermPicker {
       constraints: d.constraints.map((c, i) =>
         i === index && c?.sourceType === 'ontology-branch' ? { ...c, searchDepth } : c,
       ),
+    }));
+  }
+
+  protected updateSourceExclusions(index: number, exclusions: string[]): void {
+    this.editDraft((d) => ({
+      ...d,
+      constraints: d.constraints.map((c, i) => {
+        if (i !== index || (c?.sourceType !== 'ontology' && c?.sourceType !== 'value-set')) return c;
+        if (exclusions.length === 0) {
+          const rest = { ...c };
+          delete rest.exclusions;
+          return rest;
+        }
+        return { ...c, exclusions: [...exclusions] };
+      }),
     }));
   }
 

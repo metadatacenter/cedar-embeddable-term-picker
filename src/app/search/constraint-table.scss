@@ -213,6 +213,67 @@
   }
 }
 
+.exclusions-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cedar-space-1);
+}
+
+.exclusion-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cedar-space-1);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.exclusion-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cedar-space-1);
+  max-width: 100%;
+  padding: 2px var(--cedar-space-1);
+  border: 1px solid var(--_cetp-color-border);
+  border-radius: var(--cedar-radius);
+  background: var(--_cetp-color-surface);
+  .exclusion-iri {
+    font-size: inherit;
+    overflow-wrap: anywhere;
+  }
+  .exclusion-remove {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 2px;
+    border: 0;
+    background: transparent;
+    color: var(--_cetp-color-muted);
+    --cedar-icon-color: var(--_cetp-color-muted);
+  }
+}
+
+.exclusion-add {
+  display: flex;
+  gap: var(--cedar-space-1);
+  align-items: center;
+  input {
+    flex: 1 1 auto;
+    min-width: 0;
+    box-sizing: border-box;
+    min-height: spacing.$target-size-minimum;
+    height: tokens.$row-height-compact;
+    padding: 0 var(--cedar-space-1);
+    border: 1px solid tokens.$control-border-default;
+    font-size: inherit;
+  }
+}
+
+.exclusion-error {
+  margin: 0;
+  color: var(--_cetp-color-warning);
+}
+
 @container constraint-details (max-width: 14em) {
   .constraint-table {
     dl {

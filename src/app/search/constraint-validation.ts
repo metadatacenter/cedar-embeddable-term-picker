@@ -97,6 +97,12 @@ export function validateConstraints(
     )
       add('identifier');
     if (
+      (c['sourceType'] === 'ontology' || c['sourceType'] === 'value-set') &&
+      c['exclusions'] !== undefined &&
+      (!Array.isArray(c['exclusions']) || !c['exclusions'].every((entry) => validIri(entry)))
+    )
+      add('exclusions');
+    if (
       c['sourceType'] === 'ontology-term' &&
       c['termType'] !== undefined &&
       !['OntologyClass', 'Value'].includes(c['termType'] as string)

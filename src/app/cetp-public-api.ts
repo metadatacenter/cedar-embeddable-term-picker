@@ -98,6 +98,16 @@ export interface CedarEmbeddableTermPickerElement extends HTMLElement {
    * `constraints`, the default.
    */
   selectionMode: 'constraint' | 'constraints' | 'term';
+  /**
+   * Inline authoring mode: hides the modal Cancel/Done footer and emits `constraintsSelected`
+   * live after each edit. Also settable as the `inline` attribute. Defaults to false.
+   */
+  inline: boolean;
+  /**
+   * Read-only display mode: shows only the constraint table without search or editing controls.
+   * Also settable as the `read-only` attribute. Defaults to false.
+   */
+  readOnly: boolean;
   constraintSet: ControlledTermSet;
   /** Fixed vocabulary scope; empty means search all sources. */
   sources: readonly SourceSelector[];

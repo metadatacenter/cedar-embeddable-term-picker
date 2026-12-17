@@ -143,6 +143,13 @@ describe('validating a constraint draft', () => {
     expect(codes([{ ...ontology, version: { id: 'hash' } }])).toEqual([]);
   });
 
+  it('validates per-source exclusions as absolute IRIs on ontologies and value sets', () => {
+    expect(codes([{ ...ontology, exclusions: ['https://example.org/term/1'] }])).toEqual([]);
+    expect(codes([{ ...valueSet, exclusions: ['https://example.org/term/2'] }])).toEqual([]);
+    expect(codes([{ ...ontology, exclusions: ['not-an-iri'] }])).toEqual(['exclusions']);
+    expect(codes([{ ...valueSet, exclusions: 'https://example.org/term/1' }])).toEqual(['exclusions']);
+  });
+
   it('refuses a release whose date or declared version is not text, which the picker shows', () => {
     expect(
       codes([{ ...ontology, version: { id: 'hash', effectiveDate: '2026-01-01', declaredVersion: '1.2' } }]),

@@ -1816,6 +1816,122 @@ describe('CedarEmbeddableTermPicker', () => {
     fixture.componentRef.setInput('maximumTerms', 'nope');
     expect(picker['configurationError']()).not.toBeNull();
   });
+
+  it('hides the modal footer and emits constraintsSelected live in inline mode', () => {
+    const fixture = createPicker();
+    fixture.componentRef.setInput('inline', true);
+    fixture.componentRef.setInput('constraintSet', {
+      constraints: [
+        {
+          sourceType: 'ontology',
+          ontologyId: 'DOID',
+          ontologyName: 'Human Disease Ontology',
+          sourceSystem: 'bioportal',
+        },
+      ],
+      actions: [],
+    });
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement.shadowRoot as ShadowRoot;
+    expect(root.querySelector('footer.actions')).toBeNull();
+
+    const selected: unknown[] = [];
+    const sub = fixture.componentInstance.constraintsSelected.subscribe((set) => selected.push(set));
+    fixture.componentInstance['updateSourceExclusions'](0, ['https://example.org/excluded/1']);
+    expect(selected).toHaveLength(1);
+    expect((selected[0] as { constraints: Array<{ exclusions?: string[] }> }).constraints[0]?.exclusions).toEqual([
+      'https://example.org/excluded/1',
+    ]);
+
+    fixture.componentInstance['updateSourceExclusions'](0, []);
+    expect(selected).toHaveLength(2);
+    expect(
+      (selected[1] as { constraints: Array<{ exclusions?: string[] }> }).constraints[0]?.exclusions,
+    ).toBeUndefined();
+    sub.unsubscribe();
+  });
+
+  it('shows only the read-only constraint table in readOnly mode without requiring terminologyBaseUrl', () => {
+    const fixture = createPicker();
+    fixture.componentRef.setInput('terminologyBaseUrl', null);
+    fixture.componentRef.setInput('readOnly', true);
+    fixture.componentRef.setInput('constraintSet', {
+      constraints: [
+        {
+          sourceType: 'ontology',
+          ontologyId: 'DOID',
+          ontologyName: 'Human Disease Ontology',
+          sourceSystem: 'bioportal',
+          exclusions: ['https://example.org/excluded/1'],
+        },
+      ],
+      actions: [],
+    });
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement.shadowRoot as ShadowRoot;
+    expect(fixture.componentInstance['configurationError']()).toBeNull();
+    expect(root.querySelector('section.picker')).toBeNull();
+    expect(root.querySelector('footer.actions')).toBeNull();
+    const table = root.querySelector('cetp-constraint-table') as HTMLElement;
+    expect(table).not.toBeNull();
+    expect(table.querySelector('.constraint-row-actions')).toBeNull();
+    expect(table.textContent).toContain('1 excluded');
+
+    const toggle = table.querySelector('button.constraint-toggle') as HTMLButtonElement;
+    toggle.click();
+    fixture.detectChanges();
+    expect(table.textContent).toContain('https://example.org/excluded/1');
+    expect(table.querySelector('.exclusion-add')).toBeNull();
+    expect(table.querySelector('.exclusion-remove')).toBeNull();
+  });
+
+  it('adds and removes per-source exclusions from the constraint table details panel', () => {
+    const fixture = createPicker();
+    fixture.componentRef.setInput('inline', true);
+    fixture.componentRef.setInput('constraintSet', {
+      constraints: [
+        {
+          sourceType: 'ontology',
+          ontologyId: 'DOID',
+          ontologyName: 'Human Disease Ontology',
+          sourceSystem: 'bioportal',
+        },
+      ],
+      actions: [],
+    });
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement.shadowRoot as ShadowRoot;
+    const table = root.querySelector('cetp-constraint-table') as HTMLElement;
+    (table.querySelector('button.constraint-toggle') as HTMLButtonElement).click();
+    fixture.detectChanges();
+
+    const input = table.querySelector('.exclusion-add input') as HTMLInputElement;
+    const addBtn = table.querySelector('.exclusion-add button') as HTMLButtonElement;
+
+    input.value = 'not-an-iri';
+    addBtn.click();
+    fixture.detectChanges();
+    expect(table.querySelector('.exclusion-error')?.textContent).toContain('valid absolute');
+
+    input.value = 'https://example.org/term/excluded';
+    addBtn.click();
+    fixture.detectChanges();
+    expect(table.querySelector('.exclusion-error')).toBeNull();
+    expect(table.querySelectorAll('.exclusion-chip')).toHaveLength(1);
+    expect(fixture.componentInstance['draft']().constraints[0]).toMatchObject({
+      exclusions: ['https://example.org/term/excluded'],
+    });
+
+    (table.querySelector('.exclusion-remove') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(table.querySelectorAll('.exclusion-chip')).toHaveLength(0);
+    expect(
+      (fixture.componentInstance['draft']().constraints[0] as { exclusions?: string[] }).exclusions,
+    ).toBeUndefined();
+  });
 });
 
 function tabsLabel(kind: string): string {

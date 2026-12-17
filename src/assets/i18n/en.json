@@ -227,6 +227,20 @@
     "removeConstraint": "Remove constraint {{number}}",
     "removeConstraintTitle": "Remove constraint",
     "empty": "No constraints selected. Search below to add one.",
+    "emptyReadOnly": "No constraints defined.",
+    "exclusions": "Excluded terms",
+    "noExclusions": "None",
+    "excludedCount": {
+      "one": "{{count}} excluded",
+      "many": "{{count}} excluded"
+    },
+    "exclusionInputLabel": "Term IRI to exclude",
+    "exclusionPlaceholder": "https://example.org/term",
+    "addExclusion": "Exclude",
+    "removeExclusion": "Remove exclusion {{iri}}",
+    "removeExclusionTitle": "Remove exclusion",
+    "exclusionInvalid": "Enter a valid absolute term IRI.",
+    "exclusionDuplicate": "This term IRI is already excluded.",
     "done": "Done",
     "cancel": "Cancel",
     "savedActions": {
