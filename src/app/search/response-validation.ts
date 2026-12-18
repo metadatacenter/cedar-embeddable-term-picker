@@ -250,7 +250,12 @@ export interface PropertySearchAnswer {
   readonly totalCount: number;
   readonly currentOffset?: number;
   readonly request?: { readonly limit?: number; readonly offset?: number };
-  readonly items: readonly { sourceAcronym: string; versionId: string; property: PropertySummary }[];
+  readonly items: readonly {
+    sourceSystem?: string;
+    sourceAcronym: string;
+    versionId: string;
+    property: PropertySummary;
+  }[];
 }
 export function validPropertySearch(value: unknown): value is PropertySearchAnswer {
   if (!object(value) || !count(value['totalCount']) || !Array.isArray(value['items'])) return false;
@@ -262,7 +267,12 @@ export function validPropertySearch(value: unknown): value is PropertySearchAnsw
         (request['limit'] === undefined || count(request['limit'])) &&
         (request['offset'] === undefined || count(request['offset'])))) &&
     value['items'].every(
-      (item) => object(item) && text(item['sourceAcronym']) && text(item['versionId']) && summary(item['property']),
+      (item) =>
+        object(item) &&
+        textOrNull(item['sourceSystem']) &&
+        text(item['sourceAcronym']) &&
+        text(item['versionId']) &&
+        summary(item['property']),
     )
   );
 }

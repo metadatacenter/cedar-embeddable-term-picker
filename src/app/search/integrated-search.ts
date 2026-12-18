@@ -216,9 +216,13 @@ function hitOf(item: Wire, set: ControlledTermSet): ClassHit | null {
   const acronym = acronymOf(item['source']);
   if (!validIri(iri) || !text(label) || acronym === null) return null;
   const definition = item['definition'];
+  const serverSourceSystem = item['sourceSystem'];
   return {
     type: 'class',
-    sourceSystem: constraintFor(acronym, set)?.sourceSystem || DEFAULT_SOURCE_SYSTEM,
+    sourceSystem:
+      (text(serverSourceSystem) ? serverSourceSystem : undefined) ||
+      constraintFor(acronym, set)?.sourceSystem ||
+      DEFAULT_SOURCE_SYSTEM,
     sourceAcronym: acronym,
     termIri: iri,
     termType: item['type'] === 'Value' ? 'value' : 'class',

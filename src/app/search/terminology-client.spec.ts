@@ -814,3 +814,78 @@ it('fails closed on selection telemetry when unconfigured and swallows fetch fai
   await Promise.resolve();
   expect(fetcher).toHaveBeenCalledTimes(1);
 });
+
+it('forwards non-default source_system on hierarchy, property search, property hierarchy, and property versions', async () => {
+  const sent = recorder((url) => {
+    if (url.includes('/properties/search')) {
+      return {
+        totalCount: 1,
+        items: [
+          {
+            sourceSystem: 'agroportal',
+            sourceAcronym: 'AGROVOC',
+            versionId: 'v1',
+            property: { iri: 'urn:hasCrop', label: 'hasCrop', kind: 'object', obsolete: false, hasChildren: false },
+          },
+        ],
+      };
+    }
+    if (url.includes('/properties/hierarchy')) {
+      return {
+        selected: {
+          sourceSystem: 'agroportal',
+          sourceAcronym: 'AGROVOC',
+          versionId: 'v1',
+          property: {
+            iri: 'urn:hasCrop',
+            label: 'hasCrop',
+            kind: 'object',
+            obsolete: false,
+            parents: [],
+            literals: [],
+          },
+        },
+        ancestors: [],
+        children: [],
+        currentOffset: 0,
+      };
+    }
+    if (url.includes('/properties/versions')) {
+      return [{ id: 'v1', propertiesAvailable: true }];
+    }
+    return {
+      sourceSystem: 'agroportal',
+      sourceAcronym: 'AGROVOC',
+      source: { sourceSystem: 'agroportal', sourceAcronym: 'AGROVOC', served: 'local', pinnable: true },
+      termIri: 'urn:crop',
+      termLabel: 'Crop',
+      totalCount: 0,
+      currentOffset: 0,
+    };
+  });
+
+  const client = configured();
+  const propRes = await client.search({
+    query: 'hasCrop',
+    types: ['property'],
+    sources: [{ sourceSystem: 'agroportal', sourceAcronym: 'AGROVOC', version: { id: 'v1' } }],
+  });
+  expect(propRes.results.property?.collection[0]?.sourceSystem).toBe('agroportal');
+  expect(JSON.parse(String(at(sent, 0).init?.body)).sources).toEqual([
+    { sourceSystem: 'agroportal', sourceAcronym: 'AGROVOC', versionId: 'v1' },
+  ]);
+
+  const propHit = at(propRes.results.property?.collection ?? [], 0);
+  if (propHit.type !== 'property') throw new Error('expected property hit');
+  await client.propertyHierarchy(propHit);
+  expect(at(sent, 1).url).toContain('source_system=agroportal');
+
+  await client.propertyVersions('AGROVOC', undefined, 'agroportal');
+  expect(at(sent, 2).url).toContain('source_system=agroportal');
+
+  await client.hierarchy('AGROVOC', 'urn:crop', 'v1', undefined, undefined, undefined, 'agroportal');
+  expect(at(sent, 3).url).toContain('source_system=agroportal');
+
+  await client.hierarchy('DOID', 'urn:crop', 'v1', undefined, undefined, undefined, 'bioportal');
+  expect(at(sent, 4).url).not.toContain('source_system=');
+});

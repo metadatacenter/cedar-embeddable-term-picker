@@ -41,6 +41,7 @@ import { toControlledTermConfig, valueSetName } from './search/picked-constraint
 import { plainCopy } from './search/plain-copy';
 import { serverBase } from './search/server-base';
 import {
+  DEFAULT_SOURCE_SYSTEM,
   SourceRef,
   providerLabel,
   sourceSystemLabel,
@@ -1842,6 +1843,20 @@ export class CedarEmbeddableTermPicker {
    * search, and where the field pins the source at several, the tree on screen is at the one its term
    * was found in.
    */
+  private nonDefaultSystem(sourceSystem: string | undefined): string | undefined {
+    return sourceSystem && sourceSystem !== DEFAULT_SOURCE_SYSTEM ? sourceSystem : undefined;
+  }
+
+  private hierarchySourceSystem(acronym: string): string | undefined {
+    const marked = this.marked();
+    const system =
+      marked?.sourceAcronym === acronym
+        ? marked.sourceSystem
+        : (this.effectiveSources().find((source) => source.sourceAcronym === acronym)?.sourceSystem ??
+          this.sourcesList().find((source) => source.sourceAcronym === acronym)?.sourceSystem);
+    return this.nonDefaultSystem(system);
+  }
+
   private hierarchyVersion(acronym: string): string | undefined {
     const several = this.severalReleases().get(acronym);
     if (several) {
@@ -3440,7 +3455,18 @@ export class CedarEmbeddableTermPicker {
     const signal = this.readSignal(hit.sourceAcronym, version);
     let outcome: HierarchyOutcome;
     try {
-      outcome = await this.client.hierarchy(hit.sourceAcronym, hit.termBaseIri, version, signal, undefined, 'valueSet');
+      const system = this.nonDefaultSystem(hit.sourceSystem);
+      outcome = system
+        ? await this.client.hierarchy(
+            hit.sourceAcronym,
+            hit.termBaseIri,
+            version,
+            signal,
+            undefined,
+            'valueSet',
+            system,
+          )
+        : await this.client.hierarchy(hit.sourceAcronym, hit.termBaseIri, version, signal, undefined, 'valueSet');
     } catch (error) {
       // As for a tree, a read that failed says nothing about the release, and the bar says so.
       outcome = { kind: 'failed', reason: messageOf(error, String(error)) };
@@ -3493,7 +3519,10 @@ export class CedarEmbeddableTermPicker {
     const signal = this.readSignal(hit.sourceAcronym, release);
     let outcome: HierarchyOutcome;
     try {
-      outcome = await this.client.hierarchy(hit.sourceAcronym, iri, release, signal);
+      const system = this.nonDefaultSystem(hit.sourceSystem);
+      outcome = system
+        ? await this.client.hierarchy(hit.sourceAcronym, iri, release, signal, undefined, undefined, system)
+        : await this.client.hierarchy(hit.sourceAcronym, iri, release, signal);
     } catch (error) {
       // A hierarchy is context, not the answer, so a failure leaves the panel without it rather
       // than replacing the results. What it must not do is claim the store holds nothing: nothing
@@ -3673,7 +3702,18 @@ export class CedarEmbeddableTermPicker {
     const attempt = new AbortController();
     this.nodeInFlight.set(key, attempt);
     try {
-      const outcome = await this.client.hierarchy(acronym, iri, this.hierarchyVersion(acronym), attempt.signal, offset);
+      const system = this.hierarchySourceSystem(acronym);
+      const outcome = system
+        ? await this.client.hierarchy(
+            acronym,
+            iri,
+            this.hierarchyVersion(acronym),
+            attempt.signal,
+            offset,
+            undefined,
+            system,
+          )
+        : await this.client.hierarchy(acronym, iri, this.hierarchyVersion(acronym), attempt.signal, offset);
       if (!operation.current() || attempt.signal.aborted) return;
       if (outcome.kind !== 'found') {
         operation.fail();
@@ -3744,7 +3784,10 @@ export class CedarEmbeddableTermPicker {
     const release = this.hierarchyVersion(acronym);
     const signal = this.readSignal(acronym, release);
     try {
-      const outcome = await this.client.hierarchy(acronym, iri, release, signal);
+      const system = this.hierarchySourceSystem(acronym);
+      const outcome = system
+        ? await this.client.hierarchy(acronym, iri, release, signal, undefined, undefined, system)
+        : await this.client.hierarchy(acronym, iri, release, signal);
       if (!operation.current() || signal.aborted) {
         closeIfUnread();
         return;

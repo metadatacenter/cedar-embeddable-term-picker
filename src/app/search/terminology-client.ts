@@ -197,6 +197,9 @@ export class TerminologyClient {
         query: query.query,
         ...paging,
         sources: query.sources?.map((source) => ({
+          ...(source.sourceSystem && source.sourceSystem !== DEFAULT_SOURCE_SYSTEM
+            ? { sourceSystem: source.sourceSystem }
+            : {}),
           sourceAcronym: source.sourceAcronym,
           versionId: typeof source.version === 'object' ? source.version.id : undefined,
         })),
@@ -214,9 +217,9 @@ export class TerminologyClient {
           countCapped: false,
           page: Math.floor(offset / pageSize) + 1,
           pageSize,
-          collection: result.items.map(({ sourceAcronym, versionId, property }): PropertyHit => ({
+          collection: result.items.map(({ sourceSystem, sourceAcronym, versionId, property }): PropertyHit => ({
             type: 'property',
-            sourceSystem: DEFAULT_SOURCE_SYSTEM,
+            sourceSystem: sourceSystem || DEFAULT_SOURCE_SYSTEM,
             sourceAcronym,
             versionId,
             termIri: property.iri,
@@ -238,25 +241,30 @@ export class TerminologyClient {
    * read as the last and a property's children past the first 100 could not be reached.
    */
   propertyHierarchy(hit: PropertyHit, signal?: AbortSignal, offset = 0): Promise<PropertyHierarchy> {
-    return this.propertyRequest(
-      `/hierarchy?${new URLSearchParams({
-        source_acronym: hit.sourceAcronym,
-        version_id: hit.versionId,
-        property_iri: hit.termIri,
-        kind: hit.propertyKind,
-        offset: String(offset),
-        limit: String(PROPERTY_CHILD_PAGE),
-      })}`,
-      (body) => readPropertyHierarchy(body, hit),
-      { signal: signal ?? null },
-    );
+    const query = new URLSearchParams({
+      ...(hit.sourceSystem && hit.sourceSystem !== DEFAULT_SOURCE_SYSTEM ? { source_system: hit.sourceSystem } : {}),
+      source_acronym: hit.sourceAcronym,
+      version_id: hit.versionId,
+      property_iri: hit.termIri,
+      kind: hit.propertyKind,
+      offset: String(offset),
+      limit: String(PROPERTY_CHILD_PAGE),
+    });
+    return this.propertyRequest(`/hierarchy?${query}`, (body) => readPropertyHierarchy(body, hit), {
+      signal: signal ?? null,
+    });
   }
 
   propertyVersions(
     acronym: string,
     signal?: AbortSignal,
+    sourceSystem?: string,
   ): Promise<readonly (VersionInfo & { propertiesAvailable: boolean })[]> {
-    return this.propertyRequest(`/versions?${new URLSearchParams({ source_acronym: acronym })}`, readPropertyVersions, {
+    const query = new URLSearchParams({
+      ...(sourceSystem && sourceSystem !== DEFAULT_SOURCE_SYSTEM ? { source_system: sourceSystem } : {}),
+      source_acronym: acronym,
+    });
+    return this.propertyRequest(`/versions?${query}`, readPropertyVersions, {
       signal: signal ?? null,
     });
   }
@@ -284,8 +292,12 @@ export class TerminologyClient {
     signal?: AbortSignal,
     offset?: number,
     type?: 'valueSet',
+    sourceSystem?: string,
   ): Promise<HierarchyOutcome> {
     const query = new URLSearchParams({ source_acronym: sourceAcronym, term_iri: termIri });
+    if (sourceSystem && sourceSystem !== DEFAULT_SOURCE_SYSTEM) {
+      query.set('source_system', sourceSystem);
+    }
     if (versionId) {
       query.set('version_id', versionId);
     }

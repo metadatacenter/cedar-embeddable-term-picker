@@ -412,6 +412,28 @@ describe('reading the integrated search answer', () => {
     expect(read({ request: { limit: 7 }, currentOffset: 13 })?.results.class).toMatchObject({ page: 2, pageSize: 7 });
   });
 
+  it('prefers server-returned sourceSystem on integrated-search hits over constraint fallback', () => {
+    const answer = integratedSearchResponse(
+      {
+        totalCount: 1,
+        collection: [
+          {
+            '@id': 'http://agro.ex/crop',
+            prefLabel: 'Crop',
+            source: 'https://data.bioontology.org/ontologies/EX',
+            sourceSystem: 'agroportal',
+          },
+        ],
+      },
+      'crop',
+      { constraints: [{ sourceType: 'ontology', ontologyId: 'EX' }], actions: [] },
+      20,
+      0,
+    );
+    expect(answer?.results.class?.collection[0]?.sourceSystem).toBe('agroportal');
+    expect(answer?.sources[0]?.sourceSystem).toBe('agroportal');
+  });
+
   it('is not an answer with a count no server states', () => {
     for (const totalCount of [-1, 1.5, '3', Number.MAX_SAFE_INTEGER + 1])
       expect(integratedSearchResponse({ totalCount, collection: [] }, 'q', field, 20, 0)).toBeNull();

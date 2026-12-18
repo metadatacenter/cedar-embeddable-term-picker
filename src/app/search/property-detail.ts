@@ -195,8 +195,11 @@ export class PropertyDetailComponent {
       const controller = new AbortController();
       this.versions.set([{ id: hit.versionId }]);
       if (this.allowVersions())
-        void this.client
-          .propertyVersions(hit.sourceAcronym, controller.signal)
+        void (
+          hit.sourceSystem && hit.sourceSystem !== 'bioportal'
+            ? this.client.propertyVersions(hit.sourceAcronym, controller.signal, hit.sourceSystem)
+            : this.client.propertyVersions(hit.sourceAcronym, controller.signal)
+        )
           .then((versions) => {
             if (controller.signal.aborted) return;
             this.versions.set(versions.filter((v) => v.propertiesAvailable));
