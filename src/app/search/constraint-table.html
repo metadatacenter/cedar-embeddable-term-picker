@@ -2,7 +2,12 @@
   <h2>{{ 'table.heading' | translate }}</h2>
   @if (!readOnly()) {
   <label class="include-inactive">
-    <input type="checkbox" [checked]="set().includeInactive === true" (change)="changeIncludeInactive($event)" />
+    <input
+      type="checkbox"
+      spellcheck="false"
+      [checked]="set().includeInactive === true"
+      (change)="changeIncludeInactive($event)"
+    />
     {{ localizer.t('table.includeInactive') }}
   </label>
   } @else if (set().includeInactive === true) {
