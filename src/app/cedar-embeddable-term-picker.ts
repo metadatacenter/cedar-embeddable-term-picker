@@ -36,7 +36,7 @@ import {
   untracked,
 } from '@angular/core';
 import type { CetpDiagnostic, CetpValidationReport } from './cetp-public-api';
-import { ControlledTermSet, ControlledTermConfig, ControlledTermAction } from './search/constraint-set';
+import { BranchOperator, ControlledTermSet, ControlledTermConfig, ControlledTermAction } from './search/constraint-set';
 import { toControlledTermConfig, valueSetName } from './search/picked-constraint';
 import { plainCopy } from './search/plain-copy';
 import { serverBase } from './search/server-base';
@@ -625,6 +625,39 @@ export class CedarEmbeddableTermPicker {
     }));
   }
 
+  /**
+   * Which terms of one branch the field accepts. The default, `is-a`, is written by leaving the
+   * operator out, as a set that never chose one states it.
+   */
+  protected updateBranchOperator(index: number, operator: BranchOperator): void {
+    this.editDraft((d) => ({
+      ...d,
+      constraints: d.constraints.map((c, i) => {
+        if (i !== index || c?.sourceType !== 'ontology-branch') return c;
+        if (operator !== 'is-a') return { ...c, operator };
+        const rest = { ...c };
+        delete rest.operator;
+        return rest;
+      }),
+    }));
+  }
+
+  /** Whether the field accepts retired terms. Off is written by leaving the flag out. */
+  protected updateIncludeInactive(include: boolean): void {
+    this.editDraft((d) => {
+      if (include) return { ...d, includeInactive: true };
+      const rest = { ...d };
+      delete rest.includeInactive;
+      return rest;
+    });
+  }
+
+  /**
+   * The identities of the term constraints chosen from a hit the search marked retired. Held beside
+   * the draft rather than in it, since the saved constraint has no place for it.
+   */
+  protected readonly obsoletePicks = signal<ReadonlySet<string>>(new Set());
+
   protected updateSourceExclusions(index: number, exclusions: string[]): void {
     this.editDraft((d) => ({
       ...d,
@@ -714,7 +747,9 @@ export class CedarEmbeddableTermPicker {
       if (this.selectionMode() !== 'term' || !CedarEmbeddableTermPicker.isConstraintSet(set)) return null;
       // A constraint the set repeats is searched and shown once; two pins of one ontology stay two.
       const constraints = [...new Map(searchableConstraints(set).map((c) => [constraintIdentity(c), c])).values()];
-      return constraints.length ? { constraints, actions: set.actions } : null;
+      return constraints.length
+        ? { constraints, actions: set.actions, ...(set.includeInactive === true ? { includeInactive: true } : {}) }
+        : null;
     },
     { equal: sameContent },
   );
@@ -4157,14 +4192,34 @@ export class CedarEmbeddableTermPicker {
       return;
     }
     this.recordHitSelection(hit);
+    if (hit.type === 'class') {
+      const identity = constraintIdentity(config);
+      if (hit.obsolete !== this.obsoletePicks().has(identity)) {
+        const next = new Set(this.obsoletePicks());
+        if (hit.obsolete) next.add(identity);
+        else next.delete(identity);
+        this.obsoletePicks.set(next);
+      }
+    }
     this.editDraft((d) => ({
       ...d,
       constraints:
         index === null ? [...d.constraints, config] : d.constraints.map((c, i) => (i === index ? config : c)),
     }));
     this.editing.set(null);
-    if (index === null)
-      this.announcement.set([passage(this.localizer.t('table.added', { label: this.constraintLabel(config) }))]);
+    if (index === null) {
+      const added = this.localizer.t('table.added', { label: this.constraintLabel(config) });
+      // The table's warning is not live, so adding a retired term while retired terms are excluded
+      // says what the warning says.
+      const excluded =
+        hit.type === 'class' && hit.obsolete && this.draft().includeInactive !== true
+          ? [
+              this.localizer.plural('table.obsoleteWarning', 1, { labels: this.constraintLabel(config) }),
+              this.localizer.t('table.obsoleteExcluded'),
+            ]
+          : [];
+      this.announcement.set([passage([added, ...excluded].join(' '))]);
+    }
   }
 
   /** Shadow-logs a committed class, branch, or ontology pick together with its shown position. */

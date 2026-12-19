@@ -40,6 +40,15 @@ export interface OntologyConstraint extends ControlledTermCommon {
   exclusions?: string[];
 }
 
+/**
+ * Which terms of a branch a field accepts.
+ *
+ * `is-a` accepts the root and every term under it. `descendant-of` accepts the terms under the
+ * root but not the root itself. `descendant-leaf` accepts only the terms under the root that have
+ * no children of their own.
+ */
+export type BranchOperator = 'is-a' | 'descendant-of' | 'descendant-leaf';
+
 /** Every term under one root, to a chosen depth. */
 export interface BranchConstraint extends ControlledTermCommon {
   sourceType: 'ontology-branch';
@@ -51,6 +60,8 @@ export interface BranchConstraint extends ControlledTermCommon {
   source?: string;
   ontologyName?: string;
   searchDepth?: number;
+  /** Which terms of the branch the field accepts. Absent means `is-a`. */
+  operator?: BranchOperator;
 }
 
 /** One term, named exactly. */
@@ -107,4 +118,9 @@ export interface ControlledTermAction {
 export interface ControlledTermSet {
   constraints: ControlledTermConfig[];
   actions: ControlledTermAction[];
+  /**
+   * Whether the field accepts terms their ontology marks retired or obsolete. Absent means it
+   * does not.
+   */
+  includeInactive?: boolean;
 }

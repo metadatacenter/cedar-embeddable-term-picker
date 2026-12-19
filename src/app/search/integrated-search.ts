@@ -39,6 +39,8 @@ export function integratedSearchRequest(query: string, set: ControlledTermSet, l
     classes: [] as object[],
     valueSets: [] as object[],
     actions: set.actions.map(wireAction),
+    // Sent only when on: the server excludes retired terms unless asked to include them.
+    ...(set.includeInactive === true ? { includeInactive: true } : {}),
   };
   for (const constraint of set.constraints) {
     const wire = wireConstraint(constraint);
@@ -88,6 +90,7 @@ function wireConstraint(c: ControlledTermConfig): { list: WireList; entry: objec
               source: c.source || acronym,
               ...(c.branchRootName ? { name: c.branchRootName } : {}),
               ...(c.searchDepth !== undefined ? { maxDepth: c.searchDepth } : {}),
+              ...(c.operator ? { operator: c.operator } : {}),
               ...common,
             },
           }
@@ -227,7 +230,8 @@ function hitOf(item: Wire, set: ControlledTermSet): ClassHit | null {
     termIri: iri,
     termType: item['type'] === 'Value' ? 'value' : 'class',
     termLabel: label,
-    obsolete: false,
+    // A field that includes retired terms can be answered with one, and the server says which.
+    obsolete: item['obsolete'] === true,
     hasChildren: false,
     descendantCount: 0,
     ...(text(definition) ? { definition } : {}),

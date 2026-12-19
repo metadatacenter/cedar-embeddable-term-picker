@@ -1,3 +1,4 @@
+@use '@org.metadatacenter/cedar-design-tokens/controls';
 @use '@org.metadatacenter/cedar-design-tokens/patterns';
 @use '@org.metadatacenter/cedar-design-tokens/spacing';
 @use '@org.metadatacenter/cedar-design-tokens/tokens';
@@ -42,21 +43,26 @@
   button:hover:enabled {
     background: var(--_cetp-color-surface);
   }
-  // The depth field is a control, so it takes the control outline rather than the table's rule.
-  .depth-caption label {
+  // The depth field and the scope menu are controls, so they take the control outline rather than
+  // the table's rule.
+  .depth-caption label,
+  .operator-caption label {
     display: flex;
     align-items: center;
     min-height: tokens.$row-height-compact;
   }
-  .depth-editor input {
-    display: block;
+  .depth-editor input,
+  .operator-editor select {
     box-sizing: border-box;
-    width: 4.75em;
     max-width: 100%;
     min-height: spacing.$target-size-minimum;
     height: tokens.$row-height-compact;
     padding: 0 var(--cedar-space-1);
     border: 1px solid tokens.$control-border-default;
+  }
+  .depth-editor input {
+    display: block;
+    width: 4.75em;
   }
   dt {
     font-weight: var(--cedar-font-weight-medium);
@@ -173,6 +179,57 @@
   background: var(--_cetp-color-surface);
   border-radius: var(--cedar-radius);
   @include spacing.apply(padding, compact-cell);
+}
+
+// A collapsed branch row's scope, where it accepts less than its whole tree, and a read-only set's
+// inclusion of retired terms.
+.branch-scope,
+.include-inactive-status {
+  border-radius: var(--cedar-radius);
+  background: var(--_cetp-color-surface);
+  color: var(--_cetp-color-text);
+  @include spacing.apply(padding, compact-cell);
+}
+
+.include-inactive-status {
+  display: inline-block;
+  margin-bottom: var(--cedar-space-1);
+}
+
+// The set-wide choice above the table, a checkbox with its words beside it.
+.include-inactive {
+  display: flex;
+  align-items: center;
+  gap: var(--cedar-space-1);
+  width: fit-content;
+  min-height: spacing.$target-size-minimum;
+  margin-bottom: var(--cedar-space-1);
+  // The picker's text fields are sized as controls; a checkbox keeps the size the filter's take.
+  input {
+    @include controls.native-choice;
+    flex: none;
+    width: var(--cedar-icon-size-small);
+    height: var(--cedar-icon-size-small);
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+  }
+}
+
+// After the section's own paragraph and button rules, which it overrides at equal specificity.
+.obsolete-warning {
+  @include patterns.notice(warning, $inset: var(--cedar-space-2), $boxed: true);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cedar-space-1) var(--cedar-space-2);
+  margin-bottom: var(--cedar-space-2);
+  font-size: inherit;
+  p {
+    flex: 1 1 12em;
+    margin: 0;
+    color: inherit;
+  }
 }
 
 .saved-actions {

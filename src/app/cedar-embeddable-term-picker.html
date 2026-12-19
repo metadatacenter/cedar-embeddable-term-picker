@@ -22,9 +22,12 @@
   [invalidDepths]="invalidDepths()"
   [errorRow]="draftErrorRow()"
   errorId="cetp-draft-error"
+  [obsoleteTerms]="obsoletePicks()"
   (removed)="removeConstraint($event)"
   (actionRemoved)="removeAction($event)"
   (depthChanged)="updateBranchDepth($event.index, $event.depth)"
+  (operatorChanged)="updateBranchOperator($event.index, $event.operator)"
+  (includeInactiveChanged)="updateIncludeInactive($event)"
   (exclusionsChanged)="updateSourceExclusions($event.index, $event.exclusions)"
 />
 } @if (configurationError(); as message) {

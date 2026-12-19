@@ -104,5 +104,7 @@ export function constraintIdentity(c: ControlledTermConfig): string {
     c.sourceType === 'ontology-term' ? (c.termType ?? 'OntologyClass') : null,
     // OWL lets one IRI name a property of two kinds, and the server keeps each kind apart.
     c.sourceType === 'ontology-property' ? c.propertyKind : null,
+    // A branch that accepts its root and one that accepts only its leaves accept different terms.
+    c.sourceType === 'ontology-branch' ? (c.operator ?? 'is-a') : null,
   ]);
 }

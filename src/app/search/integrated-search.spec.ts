@@ -442,3 +442,43 @@ describe('reading the integrated search answer', () => {
     expect(integratedSearchResponse({ totalCount: 0, collection: [] }, 'q', field, 20, 0)?.query).toBe('q');
   });
 });
+
+describe('searching within a field that narrows its branches or includes retired terms', () => {
+  const branch = at(field.constraints, 0);
+
+  it('sends a branch operator wherever the set states one, and leaves it out where it states none', () => {
+    for (const operator of ['is-a', 'descendant-of', 'descendant-leaf'] as const) {
+      const set: ControlledTermSet = { constraints: [{ ...branch, operator } as typeof branch], actions: [] };
+      const body = integratedSearchRequest('asthma', set, 20, 0);
+      expect(at(body.valueConstraints.branches, 0)).toMatchObject({ uri: `${DOID}DOID_4`, operator });
+    }
+    const body = integratedSearchRequest('asthma', { constraints: [branch], actions: [] }, 20, 0);
+    expect(at(body.valueConstraints.branches, 0)).not.toHaveProperty('operator');
+  });
+
+  it('asks for retired terms only when the set includes them', () => {
+    const on = integratedSearchRequest('asthma', { ...field, includeInactive: true }, 20, 0);
+    expect(on.valueConstraints).toMatchObject({ includeInactive: true });
+    for (const set of [field, { ...field, includeInactive: false }]) {
+      expect(integratedSearchRequest('asthma', set, 20, 0).valueConstraints).not.toHaveProperty('includeInactive');
+    }
+  });
+
+  it('marks a term the server says is retired', () => {
+    const response = integratedSearchResponse(
+      {
+        totalCount: 2,
+        collection: [
+          { '@id': `${DOID}DOID_old`, prefLabel: 'old disease', source: `${DOID}DOID`, obsolete: true },
+          { '@id': `${DOID}DOID_new`, prefLabel: 'new disease', source: `${DOID}DOID` },
+        ],
+      },
+      'disease',
+      field,
+      20,
+      0,
+    );
+    const hits = response?.results.class?.collection ?? [];
+    expect(hits.map((hit) => (hit.type === 'class' ? hit.obsolete : null))).toEqual([true, false]);
+  });
+});

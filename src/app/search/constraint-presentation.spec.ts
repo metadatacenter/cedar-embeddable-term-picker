@@ -90,6 +90,12 @@ describe('when two constraints say the same thing', () => {
     expect(same(term, { ...term, sourceSystem: 'bioportal' })).toBe(true);
     expect(same(term, { ...term, termType: 'OntologyClass' })).toBe(true);
     expect(same(branch, { ...branch, searchDepth: 0 })).toBe(true);
+    expect(same(branch, { ...branch, operator: 'is-a' })).toBe(true);
+  });
+
+  it('tells apart two operators on one branch', () => {
+    expect(same(branch, { ...branch, operator: 'descendant-of' })).toBe(false);
+    expect(same({ ...branch, operator: 'descendant-of' }, { ...branch, operator: 'descendant-leaf' })).toBe(false);
   });
 
   it('tells apart two systems, releases, depths, term types, ontologies and terms', () => {

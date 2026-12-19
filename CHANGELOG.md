@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Authors can choose which terms of a branch a field accepts: the root and its descendants, the descendants alone, or only the leaf terms. A collapsed branch row shows a scope or depth other than the default.
+- Authors can include retired and obsolete terms in a field. While they are excluded, the table warns about a retired term in the set and offers to include them in one click.
+
 ## [1.0.12] - 2026-12-14
 
 Aligns with `cedar-model-typescript-library@1.0.38`.

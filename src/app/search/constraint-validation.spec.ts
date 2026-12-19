@@ -242,3 +242,41 @@ describe('the draft as the table shows it', () => {
     expect(displayConstraints(null)).toEqual({ constraints: [], actions: [] });
   });
 });
+
+describe('validating how a branch is read and whether retired terms are included', () => {
+  const branch = { sourceType: 'ontology-branch', sourceId: 'DOID', branchRootId: 'urn:root' };
+
+  it.each([undefined, 'is-a', 'descendant-of', 'descendant-leaf'])('accepts the branch operator %j', (operator) => {
+    expect(validateConstraints({ constraints: [{ ...branch, operator }], actions: [] })).toEqual([]);
+  });
+
+  it.each(['child-of', 'descendent-of', 'descendent-leaf', 'IS-A', '', 1, null])(
+    'refuses the branch operator %j as a fault of its row',
+    (operator) => {
+      expect(validateConstraints({ constraints: [{ ...branch, operator }], actions: [] })).toEqual([
+        { path: 'constraints/0', row: 1, code: 'operator' },
+      ]);
+    },
+  );
+
+  it('accepts includeInactive as true, false or absent, and refuses anything else', () => {
+    for (const includeInactive of [true, false, undefined])
+      expect(validateConstraints({ constraints: [], actions: [], includeInactive })).toEqual([]);
+    for (const includeInactive of ['true', 1, null])
+      expect(validateConstraints({ constraints: [], actions: [], includeInactive })).toEqual([
+        { path: 'includeInactive', code: 'shape' },
+      ]);
+  });
+
+  it('keeps includeInactive in the set it shows only when it is on', () => {
+    expect(displayConstraints({ constraints: [], actions: [], includeInactive: true })).toEqual({
+      constraints: [],
+      actions: [],
+      includeInactive: true,
+    });
+    expect(displayConstraints({ constraints: [], actions: [], includeInactive: 'yes' })).toEqual({
+      constraints: [],
+      actions: [],
+    });
+  });
+});

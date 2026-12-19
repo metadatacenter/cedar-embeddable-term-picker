@@ -226,6 +226,17 @@
     "notRecorded": "Not recorded",
     "maximumDepth": "Branch depth",
     "depthHint": "A value of 0 indicates the entire branch.",
+    "branchScope": "Branch scope",
+    "operator": {
+      "isA": "Include root and descendants",
+      "descendantOf": "Descendants only (exclude root)",
+      "descendantLeaf": "Leaf terms only"
+    },
+    "operatorBadge": {
+      "descendantOf": "descendants only",
+      "descendantLeaf": "leaf terms only"
+    },
+    "depthBadge": "depth {{depth}}",
     "removeConstraint": "Remove constraint {{number}}",
     "removeConstraintTitle": "Remove constraint",
     "empty": "No constraints selected. Search below to add one.",
@@ -243,6 +254,14 @@
     "removeExclusionTitle": "Remove exclusion",
     "exclusionInvalid": "Enter a valid absolute term IRI.",
     "exclusionDuplicate": "This term IRI is already excluded.",
+    "includeInactive": "Include retired / obsolete terms",
+    "includesInactive": "Includes retired / obsolete terms",
+    "includeInactiveEnable": "Include retired terms",
+    "obsoleteWarning": {
+      "one": "{{labels}} is retired or obsolete.",
+      "many": "{{labels}} are retired or obsolete."
+    },
+    "obsoleteExcluded": "Retired and obsolete terms are excluded while “Include retired / obsolete terms” is off.",
     "done": "Done",
     "cancel": "Cancel",
     "savedActions": {

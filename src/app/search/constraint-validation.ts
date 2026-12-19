@@ -40,6 +40,8 @@ const JAVA_INT_MAX = 2147483647;
 const position = (value: unknown): value is number =>
   Number.isSafeInteger(value) && (value as number) >= 0 && (value as number) <= JAVA_INT_MAX;
 const VERSION_KEYS = new Set(['id', 'effectiveDate', 'declaredVersion']);
+/** The branch operators, spelled as the model spells them. */
+const BRANCH_OPERATORS: readonly unknown[] = ['is-a', 'descendant-of', 'descendant-leaf'];
 /** A version holds only the triple, with text labels wherever given, matching the Java reader. */
 const validVersion = (version: unknown): boolean => {
   if (!record(version) || !text(version['id'])) return false;
@@ -60,6 +62,8 @@ export function validateConstraints(
   const issues: ConstraintIssue[] = [];
   if (!record(value) || !Array.isArray(value['constraints']) || !Array.isArray(value['actions']))
     return [{ path: '', code: 'shape' }];
+  if (value['includeInactive'] !== undefined && typeof value['includeInactive'] !== 'boolean')
+    issues.push({ path: 'includeInactive', code: 'shape' });
   if (maximum !== undefined && value['constraints'].length > maximum)
     issues.push({ path: 'constraints', code: 'maximum' });
   const identities = new Set<string>();
@@ -112,6 +116,12 @@ export function validateConstraints(
     if (c['sourceType'] === 'ontology-branch' && c['searchDepth'] !== undefined && !position(c['searchDepth']))
       add('depth');
     if (
+      c['sourceType'] === 'ontology-branch' &&
+      c['operator'] !== undefined &&
+      !BRANCH_OPERATORS.includes(c['operator'])
+    )
+      add('operator');
+    if (
       c['sourceType'] === 'ontology-property' &&
       (!text(c['ontologyId']) || !['object', 'datatype', 'annotation'].includes(c['propertyKind'] as string))
     )
@@ -141,6 +151,7 @@ export function validateConstraints(
 export function displayConstraints(value: unknown): ControlledTermSet {
   if (!record(value)) return { constraints: [], actions: [] };
   return {
+    ...(value['includeInactive'] === true ? { includeInactive: true } : {}),
     constraints: (Array.isArray(value['constraints']) ? value['constraints'] : []).map((c) => (record(c) ? c : {})),
     actions: (Array.isArray(value['actions']) ? value['actions'] : []).map((a) => (record(a) ? a : {})),
   } as unknown as ControlledTermSet;

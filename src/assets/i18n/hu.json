@@ -226,6 +226,17 @@
     "notRecorded": "Nincs rögzítve",
     "maximumDepth": "Ág mélysége",
     "depthHint": "A 0 érték a teljes ágat jelöli.",
+    "branchScope": "Ág hatóköre",
+    "operator": {
+      "isA": "A gyökér és leszármazottai",
+      "descendantOf": "Csak leszármazottak (a gyökér nélkül)",
+      "descendantLeaf": "Csak levélfogalmak"
+    },
+    "operatorBadge": {
+      "descendantOf": "csak leszármazottak",
+      "descendantLeaf": "csak levélfogalmak"
+    },
+    "depthBadge": "mélység: {{depth}}",
     "removeConstraint": "{{number}}. megkötés eltávolítása",
     "removeConstraintTitle": "Megkötés eltávolítása",
     "empty": "Nincs kiválasztott megkötés. Hozzáadáshoz keressen alább.",
@@ -243,6 +254,14 @@
     "removeExclusionTitle": "Kizárás eltávolítása",
     "exclusionInvalid": "Adjon meg érvényes abszolút fogalom-IRI-t.",
     "exclusionDuplicate": "Ez a fogalom-IRI már ki van zárva.",
+    "includeInactive": "Visszavont / elavult fogalmak bevonása",
+    "includesInactive": "Visszavont / elavult fogalmakat is tartalmaz",
+    "includeInactiveEnable": "Visszavont fogalmak bevonása",
+    "obsoleteWarning": {
+      "one": "{{labels}} visszavont vagy elavult fogalom.",
+      "many": "{{labels}} visszavont vagy elavult fogalmak."
+    },
+    "obsoleteExcluded": "A visszavont és elavult fogalmak ki vannak zárva, amíg a „Visszavont / elavult fogalmak bevonása” ki van kapcsolva.",
     "done": "Kész",
     "cancel": "Mégse",
     "savedActions": {

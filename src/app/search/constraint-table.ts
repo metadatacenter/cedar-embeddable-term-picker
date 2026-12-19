@@ -1,5 +1,5 @@
 import { ConstraintMetadata } from './constraint-metadata';
-import type { VersionInfo } from './search-types';
+import type { ClassHit, VersionInfo } from './search-types';
 import { sourceSystemLabel } from './source-key';
 import { Icon } from '../icon';
 import { TranslatePipe } from '@ngx-translate/core';
@@ -16,12 +16,25 @@ import {
   signal,
 } from '@angular/core';
 import { Localizer } from '../i18n/localization';
-import type { ControlledTermConfig, ControlledTermSet } from './constraint-set';
-import { constraintKind, constraintLabel, constraintUri, constraintAcronym } from './constraint-presentation';
+import type { BranchOperator, ControlledTermConfig, ControlledTermSet } from './constraint-set';
+import {
+  constraintKind,
+  constraintLabel,
+  constraintUri,
+  constraintAcronym,
+  constraintIdentity,
+} from './constraint-presentation';
 import { validIri } from './constraint-validation';
 
 /** Whatever a keyboard can reach, in the order it reaches it. */
 const CONTROLS = 'button:not(:disabled), input:not(:disabled), select:not(:disabled), summary, [tabindex="0"]';
+
+/** Each branch operator, and the key of the words that describe it, in the order the menu offers them. */
+const BRANCH_OPERATORS: readonly { value: BranchOperator; key: string; badge: string | null }[] = [
+  { value: 'is-a', key: 'table.operator.isA', badge: null },
+  { value: 'descendant-of', key: 'table.operator.descendantOf', badge: 'table.operatorBadge.descendantOf' },
+  { value: 'descendant-leaf', key: 'table.operator.descendantLeaf', badge: 'table.operatorBadge.descendantLeaf' },
+];
 
 /** Displays a draft and emits editing intents; the picker owns application and cancellation, and their buttons. */
 @Component({
@@ -44,10 +57,20 @@ export class ConstraintTableComponent {
   /** The row the picker's message about the draft is about, and the message's id, to describe it. */
   readonly errorRow = input<number | null>(null);
   readonly errorId = input<string | null>(null);
+  /**
+   * The identities of the term constraints the picker knows to be retired, from the search hit
+   * each was chosen from. The table adds those it learns of itself, from an expanded row's read.
+   */
+  readonly obsoleteTerms = input<ReadonlySet<string>>(new Set());
   readonly removed = output<number>();
   readonly actionRemoved = output<number>();
   readonly depthChanged = output<{ index: number; depth: number }>();
   readonly exclusionsChanged = output<{ index: number; exclusions: string[] }>();
+  readonly operatorChanged = output<{ index: number; operator: BranchOperator }>();
+  readonly includeInactiveChanged = output<boolean>();
+  protected readonly branchOperators = BRANCH_OPERATORS;
+  /** Term constraints an expanded row's read found retired, or found current, by identity. */
+  private readonly resolvedObsolete = signal<ReadonlyMap<string, boolean>>(new Map());
   protected readonly exclusionErrorKey = signal<ReadonlyMap<number, string>>(new Map());
   protected readonly sourceSystemLabel = sourceSystemLabel;
   protected readonly constraintKind = constraintKind;
@@ -151,6 +174,80 @@ export class ConstraintTableComponent {
     this.depthChanged.emit({ index, depth });
   }
 
+  /** The operator a branch row applies, which is `is-a` where the row states none. */
+  protected operatorOf(c: ControlledTermConfig): BranchOperator {
+    return c.sourceType === 'ontology-branch' && c.operator !== undefined ? c.operator : 'is-a';
+  }
+
+  /** The key of the words that describe a row's operator, or of the default's where it names none the table knows. */
+  protected operatorKey(c: ControlledTermConfig): string {
+    const operator = this.operatorOf(c);
+    return (BRANCH_OPERATORS.find((entry) => entry.value === operator) ?? BRANCH_OPERATORS[0]!).key;
+  }
+
+  /**
+   * What the collapsed row says of a branch that does not accept every term under its root: a
+   * scope other than the default, a depth other than the whole branch, or both. Empty otherwise.
+   */
+  protected branchScope(c: ControlledTermConfig): string {
+    if (c.sourceType !== 'ontology-branch') return '';
+    const parts: string[] = [];
+    const badge = BRANCH_OPERATORS.find((entry) => entry.value === c.operator)?.badge;
+    if (badge) parts.push(this.localizer.t(badge));
+    if (typeof c.searchDepth === 'number' && Number.isSafeInteger(c.searchDepth) && c.searchDepth > 0)
+      parts.push(this.localizer.t('table.depthBadge', { depth: c.searchDepth }));
+    return parts.join(' · ');
+  }
+
+  protected changeOperator(index: number, event: Event): void {
+    if (this.readOnly()) return;
+    const value = (event.target as HTMLSelectElement).value;
+    const operator = BRANCH_OPERATORS.find((entry) => entry.value === value)?.value;
+    if (operator !== undefined) this.operatorChanged.emit({ index, operator });
+  }
+
+  protected changeIncludeInactive(event: Event): void {
+    if (this.readOnly()) return;
+    this.includeInactiveChanged.emit((event.target as HTMLInputElement).checked);
+  }
+
+  /**
+   * Includes retired terms from the warning that says they are excluded. The warning and its button
+   * leave once the set includes them, so focus moves to the checkbox that now says so.
+   */
+  protected enableIncludeInactive(): void {
+    if (this.readOnly()) return;
+    this.includeInactiveChanged.emit(true);
+    this.focusAfterRender(() => this.host.nativeElement.querySelector<HTMLElement>('.include-inactive input'));
+  }
+
+  /** Records whether an expanded term row's read found its term retired. */
+  protected noteResolved(c: ControlledTermConfig, hit: ClassHit): void {
+    if (c.sourceType !== 'ontology-term' || hit.termIri !== c.sourceId) return;
+    const identity = constraintIdentity(c);
+    if (this.resolvedObsolete().get(identity) === hit.obsolete) return;
+    this.resolvedObsolete.set(new Map(this.resolvedObsolete()).set(identity, hit.obsolete));
+  }
+
+  /**
+   * The term constraints known to be retired. A read of the term settles it; otherwise the hit it
+   * was chosen from does.
+   */
+  protected readonly obsoleteRows = computed(() =>
+    this.set().constraints.filter((c) => {
+      if (c?.sourceType !== 'ontology-term' || typeof c.sourceId !== 'string') return false;
+      const identity = constraintIdentity(c);
+      return this.resolvedObsolete().get(identity) ?? this.obsoleteTerms().has(identity);
+    }),
+  );
+
+  /** The labels of the retired term constraints, as one list the warning names them in. */
+  protected readonly obsoleteLabels = computed(() =>
+    this.obsoleteRows()
+      .map((c) => constraintLabel(c))
+      .join(', '),
+  );
+
   protected exclusionsOf(c: ControlledTermConfig): readonly string[] {
     if ((c.sourceType === 'ontology' || c.sourceType === 'value-set') && Array.isArray(c.exclusions)) {
       return c.exclusions;
@@ -249,7 +346,7 @@ export class ConstraintTableComponent {
   }
 }
 
-/** What a row names, less the depth it edits in place. */
+/** What a row names, less the depth and operator it edits in place. */
 function rowNames(c: ControlledTermConfig): string {
   return JSON.stringify([
     c.sourceType,

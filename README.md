@@ -203,6 +203,15 @@ and pinned versions. Existing exclusions and result-position actions are retaine
 their authoring controls and constraint reordering are not available in this
 release. Serialization belongs to the host's model library.
 
+A branch constraint can carry an `operator`, which sets the terms of the branch
+a field accepts. `is-a`, the default when the operator is absent, accepts the
+root and its descendants. `descendant-of` accepts the descendants alone, and
+`descendant-leaf` accepts only the descendants that have no children. A set can
+carry `includeInactive: true` to accept terms their ontology marks retired or
+obsolete. Without it, the field accepts none. The picker writes neither member
+at its default, and sends both to the terminology server when it searches within
+a field's constraints.
+
 `termTypes` chooses among `ontology`, `branch`, `class`, `valueSet`, and `property`.
 Omitted, it enables all five in `constraints` mode, every kind but `property` in
 `constraint` mode, and `class` alone in `term` mode. An empty array enables none. `maximumTerms` is an

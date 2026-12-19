@@ -1,5 +1,26 @@
 <section class="constraint-set" [attr.aria-label]="'table.label' | translate">
   <h2>{{ 'table.heading' | translate }}</h2>
+  @if (!readOnly()) {
+  <label class="include-inactive">
+    <input type="checkbox" [checked]="set().includeInactive === true" (change)="changeIncludeInactive($event)" />
+    {{ localizer.t('table.includeInactive') }}
+  </label>
+  } @else if (set().includeInactive === true) {
+  <div class="include-inactive-status">{{ localizer.t('table.includesInactive') }}</div>
+  }
+  <!-- Not live: the picker's one live region says so when a retired term is added. -->
+  @if (set().includeInactive !== true && obsoleteRows().length; as count) {
+  <div class="obsolete-warning">
+    <cetp-icon name="warning" size="small" aria-hidden="true" />
+    <p>
+      {{ localizer.plural('table.obsoleteWarning', count, { labels: obsoleteLabels() }) }} {{
+      localizer.t('table.obsoleteExcluded') }}
+    </p>
+    @if (!readOnly()) {
+    <button type="button" (click)="enableIncludeInactive()">{{ localizer.t('table.includeInactiveEnable') }}</button>
+    }
+  </div>
+  }
   <table class="constraint-table">
     <thead>
       <tr>
@@ -36,7 +57,8 @@
               c.version.effectiveDate || localizer.t('common.pinned') }} } @else {
               <em>{{ localizer.t('common.latest') }}</em> } @if (versions()[i]?.id; as hash) { ·
               <code class="hash" [title]="hash">{{ shortHash(hash) }}</code> } @if (exclusionsOf(c).length; as
-              excludedCount) { · {{ localizer.plural('table.excludedCount', excludedCount) }} }
+              excludedCount) { · {{ localizer.plural('table.excludedCount', excludedCount) }} } @if (branchScope(c); as
+              scope) { · <span class="branch-scope">{{ scope }}</span> }
             </small>
           </div>
         </td>
@@ -69,6 +91,7 @@
               [releaseId]="c.version?.id || versions()[i]?.id"
               [endpoint]="endpoint()"
               #metadata="cetpMetadata"
+              (resolved)="noteResolved(c, $event)"
             >
               @let resolved = metadata.result(); @let release = resolved?.version;
 
@@ -131,6 +154,22 @@
                   (change)="changeDepth(i, $event)"
                 />
                 <p class="depth-hint" [id]="'depth-hint-' + i">{{ localizer.t('table.depthHint') }}</p>
+                }
+              </dd>
+              <dt class="operator-caption">
+                @if (readOnly()) { {{ localizer.t('table.branchScope') }} } @else {
+                <label [attr.for]="'branch-operator-' + i">{{ localizer.t('table.branchScope') }}</label>
+                }
+              </dt>
+              <dd class="operator-editor">
+                @if (readOnly()) { {{ localizer.t(operatorKey(c)) }} } @else { @let operator = operatorOf(c);
+                <select [id]="'branch-operator-' + i" (change)="changeOperator(i, $event)">
+                  @for (option of branchOperators; track option.value) {
+                  <option [value]="option.value" [selected]="option.value === operator">
+                    {{ localizer.t(option.key) }}
+                  </option>
+                  }
+                </select>
                 }
               </dd>
               } @if (c.sourceType === 'ontology' || c.sourceType === 'value-set') {
