@@ -36,7 +36,7 @@ import {
   untracked,
 } from '@angular/core';
 import type { CetpDiagnostic, CetpValidationReport } from './cetp-public-api';
-import { BranchOperator, ControlledTermSet, ControlledTermConfig, ControlledTermAction } from './search/constraint-set';
+import { BranchOperator, ControlledTermSet, ControlledTermConfig } from './search/constraint-set';
 import { toControlledTermConfig, valueSetName } from './search/picked-constraint';
 import { plainCopy } from './search/plain-copy';
 import { serverBase } from './search/server-base';
@@ -587,8 +587,7 @@ export class CedarEmbeddableTermPicker {
     }
   }
   protected readonly editing = signal<number | null>(null);
-  protected readonly actionMode = signal<'delete' | 'move' | null>(null);
-  protected readonly actionPosition = signal(0);
+  protected readonly actionMode = signal<'delete' | null>(null);
 
   protected numberOf(event: Event): number {
     const value = (event.target as HTMLInputElement | HTMLSelectElement).value;
@@ -707,11 +706,6 @@ export class CedarEmbeddableTermPicker {
     });
     this.editing.set(null);
     this.actionMode.set(null);
-  }
-
-  protected updateAction(index: number, changes: Partial<ControlledTermAction>): void {
-    if (changes.to !== undefined && (!Number.isInteger(changes.to) || changes.to < 0)) return;
-    this.editDraft((d) => ({ ...d, actions: d.actions.map((a, i) => (i === index ? { ...a, ...changes } : a)) }));
   }
 
   protected removeAction(index: number): void {
@@ -844,20 +838,14 @@ export class CedarEmbeddableTermPicker {
   /**
    * The sources a chosen term may come from, or null where any may.
    *
-   * Those the search is held to, and for a field, those its arrangements move a term in from. A
-   * field can place a term from a vocabulary none of its constraints names, and the server offers
-   * that term among the field's values. The 2026-11-16 production snapshot holds 97 such
-   * arrangements, and refusing their terms refused values the field itself offers.
+   * Those the search is held to. A stored move action does not widen them: the server no longer
+   * applies moves, so a term a move once placed in the field from another vocabulary is not among
+   * the field's values.
    */
   private readonly vocabulary = computed<ReadonlySet<string> | null>(() => {
     const sources = this.effectiveSources();
     if (!sources.length) return null;
-    const acronyms = new Set(sources.map((source) => source.sourceAcronym));
-    for (const action of this.fieldScope()?.actions ?? []) {
-      if (action?.action === 'move' && typeof action.source === 'string' && servedAcronym(action.source))
-        acronyms.add(servedAcronym(action.source));
-    }
-    return acronyms;
+    return new Set(sources.map((source) => source.sourceAcronym));
   });
 
   /**
@@ -4142,10 +4130,6 @@ export class CedarEmbeddableTermPicker {
     const action = this.actionMode();
     if (action) {
       if (hit.type !== 'class') return;
-      if (action === 'move' && (!Number.isInteger(this.actionPosition()) || this.actionPosition() < 0)) {
-        this.error.set(phrase('errors.positionNotWhole'));
-        return;
-      }
       const target = this.draft().constraints[this.actionConstraint()];
       // The same question the constraint row asks, so it is asked in one place.
       const sourceUri = target === undefined ? undefined : this.constraintUri(target);
@@ -4164,7 +4148,6 @@ export class CedarEmbeddableTermPicker {
             sourceUri,
             source: hit.sourceAcronym,
             type: hit.termType === 'value' ? 'Value' : 'OntologyClass',
-            ...(action === 'move' ? { to: this.actionPosition() } : {}),
           },
         ],
       }));
