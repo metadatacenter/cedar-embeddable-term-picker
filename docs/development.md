@@ -1,7 +1,7 @@
 # Developing the CEDAR Embeddable Term Picker
 
 For installing the published component, start with the [README](../README.md) and
-the [installation guide](https://metadatacenter.readthedocs.io/en/latest/cedar-embeddable-term-picker/).
+the [installation guide](https://metadatacenter.readthedocs.io/en/latest/cedar-embeddable-value-constraint-designer/).
 This page covers work on the component source.
 
 ## Requirements
