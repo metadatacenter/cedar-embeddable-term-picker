@@ -1,5 +1,29 @@
 # CEDAR Embeddable Term Picker (CETP)
 
+> **Deprecated — moved into [`cedar-embeddable-value-constraint-designer`](https://www.npmjs.com/package/cedar-embeddable-value-constraint-designer).**
+>
+> `<cedar-embeddable-term-picker>` is now maintained and published as a sibling custom element inside the
+> [`cedar-embeddable-value-constraint-designer`](https://github.com/metadatacenter/cedar-embeddable-value-constraint-designer)
+> package (CEVCD), alongside `<cedar-embeddable-value-constraint-designer>`. This standalone package will receive no
+> further releases.
+>
+> **Migrating:**
+>
+> 1. Replace the npm dependency:
+>    ```shell
+>    npm uninstall cedar-embeddable-term-picker
+>    npm install cedar-embeddable-value-constraint-designer
+>    ```
+> 2. Load `cedar-embeddable-value-constraint-designer.js` (or `cedar-embeddable-value-constraint-designer.host-fonts.js`)
+>    instead of `cedar-embeddable-term-picker.js`. The `<cedar-embeddable-term-picker>` tag name, properties, and events
+>    remain the same.
+> 3. Update TypeScript type imports from `'cedar-embeddable-term-picker'` to `'cedar-embeddable-value-constraint-designer'`.
+>
+> See the
+> [CEDAR Embeddable Value Constraint Designer documentation](https://metadatacenter.readthedocs.io/en/latest/cedar-embeddable-value-constraint-designer/)
+> and
+> [Controlled-Term Selections](https://metadatacenter.readthedocs.io/en/latest/cedar-embeddable-value-constraint-designer/selections/).
+
 [![Test](https://github.com/metadatacenter/cedar-embeddable-term-picker/actions/workflows/test.yml/badge.svg?branch=develop)](https://github.com/metadatacenter/cedar-embeddable-term-picker/actions/workflows/test.yml)
 
 The CEDAR Embeddable Term Picker (CETP) puts vocabulary search and selection
