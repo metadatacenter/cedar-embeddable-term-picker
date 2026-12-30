@@ -576,11 +576,11 @@ it('asks for a term tree by source and IRI, adding a release, an offset and a ki
   }));
   const client = configured();
   expect(await client.hierarchy('DOID', 'urn:DOID_4')).toMatchObject({ kind: 'found' });
-  await client.hierarchy('DOID', 'urn:DOID_4', 'pin', undefined, 50, 'valueSet');
+  await client.hierarchy('DOID', 'urn:DOID_4', 'pin', undefined, 50);
   await client.hierarchy('DOID', 'urn:DOID_4', '', undefined, 0);
   expect(sent.map((request) => request.url)).toEqual([
     '/search/hierarchy?source_acronym=DOID&term_iri=urn%3ADOID_4',
-    '/search/hierarchy?source_acronym=DOID&term_iri=urn%3ADOID_4&version_id=pin&offset=50&kind=valueSet',
+    '/search/hierarchy?source_acronym=DOID&term_iri=urn%3ADOID_4&version_id=pin&offset=50',
     '/search/hierarchy?source_acronym=DOID&term_iri=urn%3ADOID_4',
   ]);
 });
@@ -883,9 +883,9 @@ it('forwards non-default source_system on hierarchy, property search, property h
   await client.propertyVersions('AGROVOC', undefined, 'agroportal');
   expect(at(sent, 2).url).toContain('source_system=agroportal');
 
-  await client.hierarchy('AGROVOC', 'urn:crop', 'v1', undefined, undefined, undefined, 'agroportal');
+  await client.hierarchy('AGROVOC', 'urn:crop', 'v1', undefined, undefined, 'agroportal');
   expect(at(sent, 3).url).toContain('source_system=agroportal');
 
-  await client.hierarchy('DOID', 'urn:crop', 'v1', undefined, undefined, undefined, 'bioportal');
+  await client.hierarchy('DOID', 'urn:crop', 'v1', undefined, undefined, 'bioportal');
   expect(at(sent, 4).url).not.toContain('source_system=');
 });

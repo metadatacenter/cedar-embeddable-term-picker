@@ -177,7 +177,7 @@
                 </select>
                 }
               </dd>
-              } @if (c.sourceType === 'ontology' || c.sourceType === 'value-set') {
+              } @if (c.sourceType === 'ontology') {
               <dt>{{ localizer.t('table.exclusions') }}</dt>
               <dd class="exclusions-editor">
                 @let exclusions = exclusionsOf(c); @if (exclusions.length) {

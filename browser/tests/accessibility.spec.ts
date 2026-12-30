@@ -49,7 +49,6 @@ const ANSWER = {
       distinctLabelCount: 1,
     }),
     ontology: results([ontologyHit('MELO', 38, true), ontologyHit('NCIT', 950, false)]),
-    valueSet: results([]),
   },
 };
 
@@ -290,7 +289,7 @@ test('the picker opened is accessible', async ({ page }) => {
   await expectAccessible(page, 'opened');
 });
 
-const answerTabs = ['Terms', 'Branches', 'Ontologies', 'Value sets'];
+const answerTabs = ['Terms', 'Branches', 'Ontologies'];
 for (const [index, label] of answerTabs.entries()) {
   test(`the ${label} tab of an answer is accessible`, async ({ page }) => {
     await stubSearch(page, () => ANSWER);

@@ -29,7 +29,6 @@
   },
   "detail": {
     "ontologyIri": "Ontology IRI",
-    "valueSetIri": "Value set IRI",
     "hierarchy": "Hierarchy",
     "matched": "Matched",
     "alsoCalled": "Also called",
@@ -66,7 +65,6 @@
       "term": "Selected term",
       "branch": "Selected branch",
       "ontology": "Selected ontology",
-      "valueSet": "Selected value set",
       "property": "Selected property"
     },
     "supersededTitle": "A later reading of these same source bytes exists. This pin still resolves.",
@@ -75,7 +73,6 @@
       "term": "Term details",
       "branch": "Branch details",
       "ontology": "Ontology details",
-      "valueSet": "Value set details",
       "property": "Property details"
     }
   },
@@ -110,7 +107,6 @@
     "class": "Terms",
     "branch": "Branches",
     "ontology": "Ontologies",
-    "valueSet": "Value sets",
     "property": "Properties",
     "label": "Result kinds"
   },
@@ -147,10 +143,6 @@
     "terms": {
       "one": "{{count}} term",
       "many": "{{count}} terms"
-    },
-    "values": {
-      "one": "{{count}} value",
-      "many": "{{count}} values"
     }
   },
   "results": {
@@ -168,14 +160,13 @@
       "datatype": "datatype property",
       "annotation": "annotation property"
     },
-    "noProperties": "No properties match.",
-    "noValueSets": "No value set matches."
+    "noProperties": "No properties match."
   },
   "errors": {
     "terminologyNotConfigured": "Terminology search is unavailable until terminologyBaseUrl is configured.",
     "terminologyBaseUrl": "terminologyBaseUrl must be an http or https URL, or a path such as /terminology/, without credentials, a query or a fragment.",
     "maximumTerms": "maximumTerms must be a positive whole number, or omitted for no limit.",
-    "termTypes": "termTypes must be an array of class, branch, ontology, valueSet or property.",
+    "termTypes": "termTypes must be an array of class, branch, ontology or property.",
     "tooManyToApply": {
       "one": "Select at most {{maximum}} term. Remove entries from the table before continuing.",
       "many": "Select at most {{maximum}} terms. Remove entries from the table before continuing."
@@ -272,7 +263,6 @@
       "ontologyTerm": "term",
       "ontologyBranch": "branch",
       "ontology": "ontology",
-      "valueSet": "value set",
       "ontologyProperty": "property"
     },
     "removeAction": "Remove action {{number}}",

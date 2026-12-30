@@ -79,7 +79,7 @@ export class ConstraintTableComponent {
   protected readonly constraintAcronym = constraintAcronym;
 
   protected constraintSourceName(c: ControlledTermConfig): string {
-    // sourceName is the label of the term or value set. ontologyName names the vocabulary.
+    // sourceName is the label of the term. ontologyName names the vocabulary.
     const name = typeof c.ontologyName === 'string' ? c.ontologyName.trim() : '';
     const acronym = constraintAcronym(c);
     if (name && name !== acronym) return name;
@@ -249,7 +249,7 @@ export class ConstraintTableComponent {
   );
 
   protected exclusionsOf(c: ControlledTermConfig): readonly string[] {
-    if ((c.sourceType === 'ontology' || c.sourceType === 'value-set') && Array.isArray(c.exclusions)) {
+    if (c.sourceType === 'ontology' && Array.isArray(c.exclusions)) {
       return c.exclusions;
     }
     return [];
@@ -263,7 +263,7 @@ export class ConstraintTableComponent {
       return;
     }
     const row = this.set().constraints[index];
-    if (!row || (row.sourceType !== 'ontology' && row.sourceType !== 'value-set')) return;
+    if (!row || row.sourceType !== 'ontology') return;
     const current = this.exclusionsOf(row);
     if (current.includes(raw)) {
       this.setExclusionError(key, 'table.exclusionDuplicate');
@@ -277,7 +277,7 @@ export class ConstraintTableComponent {
   protected removeExclusion(index: number, key: number, iri: string): void {
     if (this.readOnly()) return;
     const row = this.set().constraints[index];
-    if (!row || (row.sourceType !== 'ontology' && row.sourceType !== 'value-set')) return;
+    if (!row || row.sourceType !== 'ontology') return;
     this.setExclusionError(key, null);
     this.exclusionsChanged.emit({ index, exclusions: this.exclusionsOf(row).filter((entry) => entry !== iri) });
   }

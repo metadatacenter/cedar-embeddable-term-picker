@@ -15,7 +15,7 @@ import { DEFAULT_SOURCE_SYSTEM, sourceKey } from './source-key';
  * The route the metadata editor offers a field's values through. A picker choosing one term for a
  * field, such as its default, asks the same question, so an author is offered exactly what an
  * instance of the field may hold: the terms under each branch to its depth, each listed class, the
- * values of each value set and the terms of each ontology, at the release each constraint pins,
+ * terms of each ontology, at the release each constraint pins,
  * less the terms the field's actions remove. Searching the constraints' ontologies instead offered
  * all 1,569 DOID terms for "disease" to a field constrained to one of them, and refused the choice
  * only after it was made.
@@ -37,7 +37,6 @@ export function integratedSearchRequest(query: string, set: ControlledTermSet, l
     ontologies: [] as object[],
     branches: [] as object[],
     classes: [] as object[],
-    valueSets: [] as object[],
     // Only exclusions. A stored move is kept in the set and written back with it, but the server no
     // longer applies one, so it is not sent.
     actions: set.actions.filter((action) => action.action === 'delete').map(wireAction),
@@ -51,7 +50,7 @@ export function integratedSearchRequest(query: string, set: ControlledTermSet, l
   return { valueConstraints, inputText: query, limit, offset };
 }
 
-type WireList = 'ontologies' | 'branches' | 'classes' | 'valueSets';
+type WireList = 'ontologies' | 'branches' | 'classes';
 
 /**
  * One constraint as the server's request model takes it, or null where it cannot take it.
@@ -114,20 +113,6 @@ function wireConstraint(c: ControlledTermConfig): { list: WireList; entry: objec
           }
         : null;
     }
-    case 'value-set':
-      return c.sourceId && c.ontologyId
-        ? {
-            list: 'valueSets',
-            entry: {
-              uri: c.sourceId,
-              vsCollection: c.ontologyId,
-              ...(c.sourceName ? { name: c.sourceName } : {}),
-              ...(typeof c.numTerms === 'number' ? { numTerms: c.numTerms } : {}),
-              ...(c.exclusions?.length ? { exclusions: [...c.exclusions] } : {}),
-              ...common,
-            },
-          }
-        : null;
     case 'ontology-property':
       return null;
   }

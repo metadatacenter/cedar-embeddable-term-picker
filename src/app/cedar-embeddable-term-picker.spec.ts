@@ -176,7 +176,7 @@ describe('CedarEmbeddableTermPicker', () => {
     await fixture.whenStable();
     expect(shadow(fixture).querySelector('.chosen')?.textContent).toContain('Melanoma');
 
-    for (const tab of ['branch', 'ontology', 'valueSet', 'property'] as const) {
+    for (const tab of ['branch', 'ontology', 'property'] as const) {
       picker['showTab'](tab);
       await fixture.whenStable();
       expect(shadow(fixture).querySelector('.selection-heading')).toBeNull();
@@ -239,13 +239,13 @@ describe('CedarEmbeddableTermPicker', () => {
     expect(selected).toHaveBeenCalledOnce();
   });
 
-  it('names the five kinds a query answers', async () => {
+  it('names the four kinds a query answers', async () => {
     const fixture = createPicker();
     await fixture.whenStable();
     const tabs = [...shadow(fixture).querySelectorAll('.tab')].map(
       (tab) => (tab.textContent ?? '').trim().split(/\s+/)[0],
     );
-    expect(tabs).toEqual(TAB_ORDER.map((kind) => (kind === 'valueSet' ? 'Value' : tabsLabel(kind))));
+    expect(tabs).toEqual(TAB_ORDER.map((kind) => tabsLabel(kind)));
   });
 
   it('collapses identical labels into one row, counting the ontologies that offer it', async () => {
@@ -341,90 +341,6 @@ describe('CedarEmbeddableTermPicker', () => {
     // One release is nothing to open, so that row shows its version and no way in.
     expect(shadow(fixture).querySelectorAll('button.of').length).toBe(1);
     expect(shadow(fixture).querySelectorAll('.version').length).toBe(2);
-  });
-
-  it("states a value set's line and the selection's source in full, as titles", async () => {
-    client.response = {
-      ...client.response,
-      sources: [{ ...at(client.response.sources, 0), authorityLabel: 'BioPortal' }, at(client.response.sources, 1)],
-      results: {
-        valueSet: {
-          totalCount: 3,
-          countCapped: false,
-          page: 1,
-          pageSize: 25,
-          collection: [
-            {
-              type: 'valueSet',
-              sourceSystem: 'bioportal',
-              sourceAcronym: 'NCIT',
-              termBaseIri: 'http://ncit/C-melanoma-stage',
-              termBaseLabel: 'Melanoma Clinical Stage Value Set',
-              termCount: 12,
-              matchedTerms: [
-                { termIri: 'http://ncit/C-stage-1', termLabel: 'Stage I Cutaneous Melanoma' },
-                { termIri: 'http://ncit/C-stage-2' },
-              ],
-            },
-            // No name, no authority and no matched term: the IRI stands for the name, and the line is
-            // what is left. A blank name is no name.
-            { type: 'valueSet', sourceSystem: 'bioportal', sourceAcronym: 'DOID', termBaseIri: 'http://doid/vs' },
-            {
-              type: 'valueSet',
-              sourceSystem: 'bioportal',
-              sourceAcronym: 'DOID',
-              termBaseIri: 'http://doid/vs-blank',
-              termBaseLabel: '  ',
-            },
-          ],
-        },
-      },
-    };
-    const fixture = createPicker();
-    fixture.componentRef.setInput('selectionMode', 'constraint');
-    fixture.componentRef.setInput('query', 'melanoma');
-    await fixture.whenStable();
-    await settle();
-    await fixture.whenStable();
-
-    const tabs = [...shadow(fixture).querySelectorAll<HTMLButtonElement>('.tab')];
-    at(tabs, TAB_ORDER.indexOf('valueSet')).click();
-    await fixture.whenStable();
-
-    // The name and the source, whose copy it is, then the terms that matched, an IRI where a term has no label.
-    const lines = [...shadow(fixture).querySelectorAll<HTMLElement>('.row.pick > .grow.ellipsis')];
-    expect(lines.map((line) => line.title)).toEqual([
-      'Melanoma Clinical Stage Value Set NCIT · BioPortal · Stage I Cutaneous Melanoma, http://ncit/C-stage-2',
-      'http://doid/vs DOID',
-      'http://doid/vs-blank DOID',
-    ]);
-    // The name keeps its own title inside the line.
-    const names = lines.map((line) => line.querySelector<HTMLElement>('.title'));
-    expect(names.map((name) => name?.title)).toEqual([
-      'Melanoma Clinical Stage Value Set',
-      'http://doid/vs',
-      'http://doid/vs-blank',
-    ]);
-    expect(names.map((name) => name?.textContent?.trim())).toEqual([
-      'Melanoma Clinical Stage Value Set',
-      'http://doid/vs',
-      'http://doid/vs-blank',
-    ]);
-
-    // The source line's title is its text: a name with its acronym, or the acronym alone.
-    const about = () => shadow(fixture).querySelector<HTMLElement>('.chosen .about');
-    at(shadow(fixture).querySelectorAll<HTMLElement>('.row.pick'), 0).click();
-    await fixture.whenStable();
-    expect(about()?.textContent?.trim()).toBe('National Cancer Institute Thesaurus (NCIT)');
-    expect(about()?.title).toBe('National Cancer Institute Thesaurus (NCIT)');
-    at(shadow(fixture).querySelectorAll<HTMLElement>('.row.pick'), 1).click();
-    await fixture.whenStable();
-    expect(about()?.textContent?.trim()).toBe('DOID');
-    expect(about()?.title).toBe('DOID');
-    // The selection bar names a nameless set as its row does.
-    at(shadow(fixture).querySelectorAll<HTMLElement>('.row.pick'), 2).click();
-    await fixture.whenStable();
-    expect(shadow(fixture).querySelector<HTMLElement>('.chosen strong')?.title).toBe('http://doid/vs-blank');
   });
 
   it('lists the results, each with its name as the button that opens it', async () => {
@@ -1278,11 +1194,11 @@ describe('CedarEmbeddableTermPicker', () => {
     expect(picker.draft().constraints[0]).toEqual(seed.constraints[0]);
     picker.editConstraint(1);
     picker.choose({
-      type: 'valueSet',
-      sourceAcronym: 'VS',
+      type: 'branch',
+      sourceAcronym: 'NCIT',
       sourceSystem: 'bioportal',
-      termBaseIri: 'urn:vs',
-      termBaseLabel: 'Set',
+      termBaseIri: 'urn:new-root',
+      termBaseLabel: 'Other branch',
     });
     expect(picker.draft().constraints[0]).toEqual(seed.constraints[0]);
     picker.moveConstraint(2, -1);

@@ -28,7 +28,7 @@
 
 The CEDAR Embeddable Term Picker (CETP) puts vocabulary search and selection
 inside a web application. Authors search once across ontologies, branches,
-individual terms, value sets, and ontology properties, then choose the entries
+individual terms, and ontology properties, then choose the entries
 their application needs.
 
 A controlled-term field needs more than labels: it must identify which
@@ -126,7 +126,7 @@ absolute service base URL:
   const picker = document.querySelector('cedar-embeddable-term-picker');
 
   picker.terminologyBaseUrl = new URL('/terminology/', location.origin).href;
-  picker.termTypes = ['ontology', 'branch', 'class', 'valueSet'];
+  picker.termTypes = ['ontology', 'branch', 'class'];
   picker.constraintSet = { constraints: [], actions: [] };
   picker.addEventListener('constraintsSelected', (event) => {
     console.log('Selected constraints:', event.detail);
@@ -237,7 +237,7 @@ obsolete. Without it, the field accepts none. The picker writes neither member
 at its default, and sends both to the terminology server when it searches within
 a field's constraints.
 
-`termTypes` chooses among `ontology`, `branch`, `class`, `valueSet`, and `property`.
+`termTypes` chooses among `ontology`, `branch`, `class`, and `property`.
 Omitted, it enables all five in `constraints` mode, every kind but `property` in
 `constraint` mode, and `class` alone in `term` mode. An empty array enables none. `maximumTerms` is an
 optional positive whole-number limit on table entries. A whole ontology counts
